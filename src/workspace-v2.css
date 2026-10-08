@@ -8,3 +8,7 @@
 @media(prefers-reduced-motion:reduce){.spinning{animation:none!important}}
 .model-trigger{font-size:14px;gap:7px}.model-trigger>.mode-label{font-size:12px}.composer textarea{padding-right:247px}.has-messages .composer textarea{padding-right:7px}
 @media(max-width:760px){.composer textarea{padding-right:1px}.workspace-header{height:115px}.workspace-header>.workspace-tabs{top:63px;height:42px;width:210px}.header-brand,.sidebar.collapsed~.workspace .header-brand{display:block;font-size:17px}.workspace-header>div:first-child{gap:9px}.model-trigger{font-size:13px}.model-trigger>.mode-label{font-size:11px}}
+
+/* Compact direct module navigation. */
+.workspace-header>.workspace-tabs{width:284px;height:34px;padding:2px;top:26px}.workspace-tabs>button{font-size:12px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;flex:1 0 auto}.workspace-tabs>button:last-child{flex-grow:0}.workspace-tabs>button svg{width:13px;height:13px}
+@media(max-width:760px){.workspace-header{height:105px}.workspace-header>.workspace-tabs{top:62px;width:276px;height:33px}.workspace-tabs>button{font-size:11px;padding:0 10px}}

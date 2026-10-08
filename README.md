@@ -31,6 +31,6 @@ Connecter un backend sécurisé pour AIKIDA 1, les comptes et les fichiers ; ajo
 
 ## Interface révisée
 
-L’entrée `/` mène directement au chat. La présentation initiale reste accessible sur `/decouvrir`. L’onglet Work (`/work`) regroupe OpenMind et Lux. La page `/abonnement` présente l’offre gratuite et les futurs agents, sans tarifs inventés ni paiement.
+L’entrée `/` mène directement au chat. La présentation initiale reste accessible sur `/decouvrir`. La navigation compacte propose Alexandrie (messages), OpenMind (code) et LUX (agent ordinateur). Le hub `/work` reste accessible depuis les offres. La page `/abonnement` présente l’offre gratuite et les futurs agents, sans tarifs inventés ni paiement.
 
 Le sélecteur propose deux modes de démonstration AIKIDA 1 : Rapide et Réflexion. Le mode est mémorisé localement et attaché aux réponses ; les délais et le rythme de diffusion diffèrent. Il ne change pas de véritable modèle, car aucune API n’est branchée. Le thème clair est le nouveau thème initial ; le thème sombre reste disponible.
