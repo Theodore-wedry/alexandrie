@@ -28,3 +28,9 @@ Aucune API IA, authentification réelle, collecte email distante ou facturation.
 ## Suite avant lancement
 
 Connecter un backend sécurisé pour AIKIDA 1, les comptes et les fichiers ; ajouter une base pour les conversations et listes d’attente ; mettre en place des droits de modules côté serveur (Alexandrie actif, OpenMind/Lux à venir), puis les abonnements. Remplacer les informations légales provisoires. Ne jamais exposer une clé API dans le navigateur.
+
+## Interface révisée
+
+L’entrée `/` mène directement au chat. La présentation initiale reste accessible sur `/decouvrir`. L’onglet Work (`/work`) regroupe OpenMind et Lux. La page `/abonnement` présente l’offre gratuite et les futurs agents, sans tarifs inventés ni paiement.
+
+Le sélecteur propose deux modes de démonstration AIKIDA 1 : Rapide et Réflexion. Le mode est mémorisé localement et attaché aux réponses ; les délais et le rythme de diffusion diffèrent. Il ne change pas de véritable modèle, car aucune API n’est branchée. Le thème clair est le nouveau thème initial ; le thème sombre reste disponible.
