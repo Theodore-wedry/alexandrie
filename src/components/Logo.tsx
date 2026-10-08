@@ -1,0 +1,1 @@
+export function Logo({symbol=false,spinning=false}:{symbol?:boolean,spinning?:boolean}){return <span aria-label={symbol?'Symbole Alexandrie':'Alexandrie.'} className={`${symbol?'brand-symbol':'brand-word'} ${spinning?'spinning':''}`}><img alt="" src={`/assets/alexandrie-${symbol?'symbol':'wordmark'}.png`}/></span>}
