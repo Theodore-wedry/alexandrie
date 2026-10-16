@@ -1,0 +1,547 @@
+/* Landing v2 : code mis en avant, Lux et sa mascotte, Aikida 1, final, bêta. */
+
+/* En-tête : bouton bêta-testeur */
+.lp-beta{font-size:12px;font-weight:500;padding:9px 14px;border-radius:20px;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--border));color:var(--text);background:color-mix(in srgb,var(--accent) 8%,transparent);white-space:nowrap;transition:background .2s}
+.lp-beta:hover{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+@media(max-width:900px){.lp-beta{display:none}}
+
+/* Mémoire : figée au défilement sur grand écran */
+@media(min-width:901px) and (min-height:700px){.lp-memory{min-height:100svh;padding:80px 6vw 60px;box-sizing:border-box}}
+.memory-benefits>div:nth-child(4) strong{color:var(--text)}
+.memory-stats{display:flex;gap:28px;margin-top:30px;padding-top:22px;border-top:1px solid var(--border)}
+.memory-stats span{display:flex;flex-direction:column;gap:2px;font-size:11.5px;color:var(--muted)}
+.memory-stats strong{font-size:26px;font-weight:500;letter-spacing:-1px;color:var(--text)}
+
+/* OpenMind : l’éditeur prend la moitié de la fenêtre, le code s’écrit en grand */
+.lp-code .code-workbench{grid-template-columns:1.05fr 1fr;min-height:470px}
+.lp-code .code-request{padding:22px 22px 18px}
+.lp-code .code-request>p{font-size:13px;max-width:none}
+.lp-code .code-reply{font-size:12px}
+.lp-code .code-editor-head{font-size:11px;padding:11px 0}
+.typed-code{flex:1;margin:14px 0;font:13px/1.85 'Geist Mono',monospace;white-space:pre;overflow:hidden;color:var(--text)}
+.typed-line{display:block;min-height:1.85em;opacity:.18;transition:opacity .2s}
+.typed-line.is-typed{opacity:1}
+.typed-num{display:inline-block;width:30px;color:var(--muted);opacity:.45;user-select:none}
+.tk-kw{color:#a855f7}.tk-str{color:var(--accent)}.tk-tag{color:#2f7de1}.tk-attr{color:#d97706}.tk-punc{color:var(--muted)}
+[data-theme=dark] .tk-kw{color:#c4a1ff}[data-theme=dark] .tk-tag{color:#7cb7ff}[data-theme=dark] .tk-attr{color:#f3b46c}
+.typed-cursor{display:inline-block;width:8px;height:1.15em;margin-left:1px;vertical-align:-.2em;background:var(--accent);animation:caret 1s steps(1) infinite}
+@keyframes caret{50%{opacity:0}}
+@media(max-width:900px){.lp-code .code-workbench{grid-template-columns:1fr}.typed-code{font-size:11.5px}}
+
+/* Lux : cadran nuit → jour avec la mascotte */
+.lp-lux-demo.v2{position:relative}
+.lux-stage{position:relative;display:grid;place-items:center;min-height:520px}
+.lux-dial{position:relative;width:min(400px,78vw);aspect-ratio:1}
+.lux-dial-ring{position:absolute;inset:0;width:100%;height:100%;color:var(--muted)}
+.lux-dial-ring line{stroke:currentColor;opacity:.35}
+.lux-dial-track{fill:none;stroke:var(--border);stroke-width:2}
+.lux-dial-progress{fill:none;stroke:var(--accent);stroke-width:3;stroke-linecap:round;stroke-dasharray:100 100;transform:rotate(-90deg);transform-origin:200px 200px;transition:stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1)}
+.lux-hour{position:absolute;font:10px 'Geist Mono',monospace;color:var(--muted)}
+.lux-hour.h0{top:-18px;left:50%;transform:translateX(-50%)}.lux-hour.h1{right:-22px;top:50%;transform:translateY(-50%)}
+.lux-hour.h2{bottom:-18px;left:50%;transform:translateX(-50%)}.lux-hour.h3{left:-22px;top:50%;transform:translateY(-50%)}
+.lux-orb{position:absolute;inset:13%;border-radius:50%;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;transition:background 1s ease,box-shadow 1s ease}
+.sky-0 .lux-orb{background:radial-gradient(circle at 50% 30%,#22325c,#0d1530 75%);box-shadow:0 30px 80px #0d153055}
+.sky-1 .lux-orb{background:radial-gradient(circle at 50% 30%,#ffd9bd,#f3a988 80%);box-shadow:0 30px 80px #f3a98855}
+.sky-2 .lux-orb{background:radial-gradient(circle at 50% 30%,#f2fbff,#bfe3f7 80%);box-shadow:0 30px 80px #9fd3ee55}
+.lux-stars{position:absolute;inset:0;background-image:radial-gradient(1.5px 1.5px at 20% 30%,#fff9,transparent),radial-gradient(1px 1px at 70% 20%,#fff8,transparent),radial-gradient(1.5px 1.5px at 80% 60%,#fff7,transparent),radial-gradient(1px 1px at 35% 75%,#fff6,transparent),radial-gradient(1px 1px at 55% 45%,#fff5,transparent);transition:opacity 1s}
+.sky-1 .lux-stars,.sky-2 .lux-stars{opacity:0}
+.lux-orb-time{position:relative;font:500 12px 'Geist Mono',monospace;padding:4px 10px;border-radius:20px;background:#ffffff26;color:#fff;backdrop-filter:blur(6px)}
+.sky-1 .lux-orb-time,.sky-2 .lux-orb-time{background:#ffffff8c;color:#1d1f23}
+.lux-orb-mascot{position:relative;animation:lux-float 3.2s ease-in-out infinite}
+@keyframes lux-float{50%{transform:translateY(-7px)}}
+.lux-orb-status{position:relative;display:flex;align-items:center;gap:7px;font-size:11.5px;color:#ffffffd0}
+.sky-1 .lux-orb-status,.sky-2 .lux-orb-status{color:#1d1f23b3}
+.lux-orb-status i{width:6px;height:6px;border-radius:50%;background:#3ee08f;box-shadow:0 0 8px #3ee08f;animation:pulse 1.6s ease-in-out infinite}
+.lux-note{position:absolute;display:flex;align-items:flex-start;gap:10px;width:220px;padding:11px 12px;border:1px solid var(--border);border-radius:14px;background:var(--bg);box-shadow:0 14px 40px #0000001a;opacity:0;transform:translateY(8px) scale(.97);transition:opacity .5s ease,transform .5s cubic-bezier(.2,.8,.2,1);text-align:left}
+.lux-note.is-on{opacity:1;transform:none}
+.lux-note-icon{display:grid;place-items:center;width:28px;height:28px;flex-shrink:0;border-radius:9px;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
+.lux-note small{display:block;font-size:10px;color:var(--muted)}
+.lux-note strong{display:block;font-size:12.5px;font-weight:500;margin-top:2px}
+.lux-note span:not(.lux-note-icon){display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.lux-note.pos-tl{top:4%;left:-2%}.lux-note.pos-tr{top:10%;right:-4%}.lux-note.pos-bl{bottom:12%;left:-4%}.lux-note.pos-br{bottom:4%;right:-2%}.lux-note.pos-ml{top:44%;right:-8%}
+.lux-missions{margin-top:24px}
+.lux-missions>span{display:block;font-size:11px;color:var(--muted);margin-bottom:10px}
+.lux-missions>div{display:flex;flex-wrap:wrap;gap:7px;max-width:420px}
+.lux-missions em{display:inline-flex;align-items:center;gap:6px;font-style:normal;font-size:12px;padding:6px 10px;border:1px solid var(--border);border-radius:20px;background:var(--bg)}
+.lux-missions em svg{color:var(--accent)}
+@media(max-width:900px){
+  .lux-stage{min-height:0;padding:20px 0 10px;display:flex;flex-direction:column;gap:10px}
+  .lux-note{position:static;width:100%;opacity:1;transform:none}
+  .lux-note:not(.is-on){display:none}
+}
+
+/* Aikida 1 et nos modèles */
+.lp-models{padding:120px 6vw 60px;border-top:1px solid var(--border);text-align:center}
+.lp-models-hero .lp-kicker{display:inline-flex;align-items:center;gap:8px}
+.lp-models-hero h2{font-family:Manrope,Geist,sans-serif;font-size:clamp(64px,10vw,140px);font-weight:600;letter-spacing:-.05em;line-height:1;margin:22px 0 18px}
+.lp-models-hero p{font-size:clamp(16px,1.6vw,21px);line-height:1.5;color:var(--muted)}
+.lp-models-steps{display:flex;justify-content:center;flex-wrap:wrap;gap:12px 26px;margin-top:28px;font-size:13.5px}
+.lp-models-steps span{display:inline-flex;align-items:center;gap:8px}
+.lp-models-steps svg{color:var(--accent)}
+.lp-models-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;max-width:1100px;margin:64px auto 0;text-align:left}
+.lp-model{padding:26px;border:1px solid var(--border);border-radius:22px;background:var(--bg);transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s}
+.lp-model:hover{transform:translateY(-3px);box-shadow:0 20px 60px #00000012}
+.lp-model:first-child{background:linear-gradient(160deg,color-mix(in srgb,var(--text) 6%,var(--bg)),var(--bg))}
+.lp-model-top{display:flex;align-items:center;justify-content:space-between}
+.lp-model-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;border:1px solid var(--border);background:var(--lp-soft,var(--surface))}
+.lp-model-tag{font-size:11px;color:var(--muted);padding:4px 9px;border:1px solid var(--border);border-radius:20px}
+.lp-model h3{font-size:22px;font-weight:500;letter-spacing:-.6px;margin:26px 0 8px}
+.lp-model p{font-size:13.5px;line-height:1.65;color:var(--muted)}
+.lp-model small{display:inline-flex;align-items:center;gap:6px;margin-top:18px;font-size:12px}
+.lp-model small svg{color:var(--accent)}
+@media(max-width:900px){.lp-models{padding:80px 20px 40px}.lp-models-grid{grid-template-columns:1fr;margin-top:40px}}
+
+/* Final : logo, nom, date de lancement */
+.lp-final.v2{height:auto;min-height:92svh;border-top:0}
+.lp-final-word{font-family:Manrope,Geist,sans-serif;font-size:clamp(44px,6vw,80px)!important;font-weight:600;letter-spacing:-.045em!important;margin-top:28px!important}
+.lp-final-word span,.lp-final-date span{color:var(--accent)}
+.lp-final-kicker{margin-top:44px!important;font-size:14px;color:var(--muted)}
+.lp-final-date{font-family:Manrope,Geist,sans-serif;font-size:clamp(56px,9vw,128px)!important;font-weight:600;letter-spacing:-.05em;line-height:1;color:var(--text)!important;margin-top:6px!important}
+.lp-final-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:40px}
+.lp-final-actions .primary{margin-top:0!important}
+.lp-final-actions .secondary{gap:10px}
+
+/* OpenMind : code nettement plus grand */
+.lp-code .lp-scene-inner{max-width:1400px}
+.lp-code .code-workbench{grid-template-columns:1.35fr 1fr;min-height:540px}
+.lp-code .code-request>p{font-size:15px}
+.lp-code .code-reply{font-size:13.5px}
+.lp-code .code-editor-head{font-size:12.5px}
+.typed-code{font-size:16px;line-height:1.75}
+.typed-num{width:36px}
+@media(max-width:1200px){.typed-code{font-size:14px}}
+@media(max-width:900px){.typed-code{font-size:12px}}
+
+/* Offres : sans l’offre Gratuite */
+.lp-price-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;max-width:1080px}
+@media(max-width:900px){.lp-price-grid{grid-template-columns:1fr!important}}
+
+/* Lux en détail : la présentation de la page Lux */
+.lp-lux-more{padding:110px 6vw 60px;border-top:1px solid var(--border)}
+.lp-lux-more-inner{max-width:1000px;margin:40px auto 0;text-align:center}
+.lp-lux-more-inner .lux-highlights{margin-top:0}
+
+/* Aikida 1 : relié aux meilleures IA */
+.aikida-orbit{position:relative;width:min(760px,100%);aspect-ratio:4/3;margin:20px auto 0}
+.aikida-links{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.aikida-link{fill:none;stroke:var(--border);stroke-width:1.2}
+.aikida-pulse{fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round;stroke-dasharray:8 92;stroke-dashoffset:100;animation:aikida-flow 2.7s ease-in-out infinite}
+@keyframes aikida-flow{0%{stroke-dashoffset:-100;opacity:0}15%{opacity:1}70%{opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+.aikida-core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:170px;height:170px;border-radius:50%;background:radial-gradient(circle,var(--bg) 55%,transparent 72%);color:var(--text)}
+.aikida-core .infinity-mark{animation:aikida-breathe 3.2s ease-in-out infinite}
+@keyframes aikida-breathe{50%{transform:scale(1.05);color:var(--accent)}}
+.aikida-node{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:6px;animation:fade-up .6s cubic-bezier(.2,.8,.2,1) both}
+.aikida-node-logo{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;background:var(--bg);border:1px solid var(--border);box-shadow:0 8px 24px #0000000f;color:var(--text)}
+.aikida-node small{font-size:12px;color:var(--muted)}
+.lp-modes{max-width:1000px;margin:70px auto 0;display:grid;grid-template-columns:1fr 1.4fr;gap:40px;align-items:center;text-align:left;padding:30px;border:1px solid var(--border);border-radius:24px;background:var(--lp-soft,var(--surface))}
+.lp-modes-head h3{font-size:26px;font-weight:500;letter-spacing:-.8px;margin:10px 0 8px}
+.lp-modes-head p{font-size:14px;color:var(--muted)}
+.lp-modes-efforts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.lp-modes-efforts>div{display:flex;flex-direction:column;gap:6px;padding:16px;border:1px solid var(--border);border-radius:16px;background:var(--bg)}
+.lp-mode-bars{display:flex;align-items:flex-end;gap:3px;height:16px;margin-bottom:6px}
+.lp-mode-bars i{width:4px;border-radius:2px;background:var(--border)}
+.lp-mode-bars i:nth-child(1){height:7px}.lp-mode-bars i:nth-child(2){height:11px}.lp-mode-bars i:nth-child(3){height:16px}
+.lp-mode-bars i.on{background:var(--accent)}
+.lp-modes-efforts strong{font-size:15px;font-weight:500}
+.lp-modes-efforts small{font-size:12.5px;color:var(--muted);line-height:1.5}
+.lp-models-grid{margin-top:20px}
+.lp-models-note{font-size:11px;color:var(--muted);margin-top:26px}
+@media(max-width:900px){.aikida-orbit{aspect-ratio:1}.aikida-node-logo{width:42px;height:42px}.lp-modes{grid-template-columns:1fr}.lp-modes-efforts{grid-template-columns:1fr}}
+
+/* Carrousel de cas d’usage, inspiré de ChatGPT */
+.lp-cases{padding:110px 0 80px;border-top:1px solid var(--border);overflow:hidden}
+.lp-cases-nav{display:flex;justify-content:center;gap:14px;margin:28px 0 22px}
+.lp-cases-nav button{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;color:var(--muted);transition:background .2s,color .2s}
+.lp-cases-nav button:hover{background:var(--lp-soft,var(--surface));color:var(--text)}
+.lp-cases-track{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:max(6vw,calc((100vw - 1500px)/2));padding:0 max(6vw,calc((100vw - 1500px)/2)) 20px;scrollbar-width:none}
+.lp-cases-track::-webkit-scrollbar{display:none}
+.uc-card{flex:0 0 min(480px,84vw);height:600px;scroll-snap-align:start;position:relative;display:flex;flex-direction:column;padding:38px 40px 0;border-radius:6px;background:#3a3a3a;color:#f4f4f4;overflow:hidden}
+[data-theme=light] .uc-card{background:#f2f2f0;color:#151515}
+.uc-card h3{font-size:30px;font-weight:400;letter-spacing:-.6px}
+.uc-card>p{font-size:16px;line-height:1.75;margin-top:16px;opacity:.88}
+.uc-visual{position:relative;margin-top:auto;height:330px}
+.uc-visual{height:calc(330px * var(--s,1))}
+.uc-visual-inner{position:absolute;right:0;bottom:0;width:calc(100% / var(--s,1));height:330px;transform:scale(var(--s,1));transform-origin:100% 100%}
+.uc-visual-inner>div{position:absolute;right:-1px;bottom:0;left:60px}
+.uc-bubble{position:absolute;left:-46px;bottom:26px;width:300px;padding:16px 18px 12px;border-radius:22px;background:#2b2b2b;color:#f2f2f2;box-shadow:0 18px 40px #00000040;z-index:2}
+[data-theme=light] .uc-bubble{background:#fff;color:#151515}
+.uc-bubble p{font-size:14.5px;line-height:1.55}
+.uc-bubble>div{display:flex;align-items:center;justify-content:space-between;margin-top:14px;font-size:20px;opacity:.85}
+.uc-send{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#f2f2f2;color:#151515}
+[data-theme=light] .uc-send{background:#151515;color:#fff}
+.uc-doc{top:20px;padding:30px 28px;border-radius:24px 0 0 0;background:#262626;color:#f2f2f2}
+[data-theme=light] .uc-doc{background:#fff;color:#151515}
+.uc-file{position:absolute;left:-90px;top:96px;display:flex;align-items:center;gap:14px;padding:12px 18px 12px 12px;border-radius:18px;background:#333;box-shadow:0 18px 40px #00000040;z-index:2}
+[data-theme=light] .uc-file{background:#fff;border:1px solid #e6e6e6}
+.uc-file-icon{display:grid;place-items:center;width:52px;height:52px;border-radius:12px;background:#4b8df8;color:#fff}
+.uc-file strong{display:block;font-size:15px;font-weight:500}
+.uc-file small{font-size:14px;opacity:.7}
+.uc-doc-body strong{font-size:16px;font-weight:500}
+.uc-doc-body p{font-size:14.5px;line-height:1.6;margin-top:6px;opacity:.85}
+.uc-doc-body ul{margin:84px 0 0;padding-left:18px;font-size:14.5px;line-height:1.75;opacity:.6}
+.uc-finance{top:30px}
+.uc-table{margin-left:40px;border-radius:20px 0 0 0;overflow:hidden;background:#262626;font-size:13px}
+[data-theme=light] .uc-table{background:#fff}
+.uc-table>div{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:8px;padding:13px 18px;border-bottom:1px solid #ffffff14}
+[data-theme=light] .uc-table>div{border-bottom-color:#00000010}
+.uc-table>div:first-child{font-weight:500;opacity:.7}
+.uc-finance .uc-bubble{bottom:40px}
+.uc-plugins{top:10px;padding:18px 20px;border-radius:22px 0 0 0;background:#262626;display:flex;flex-direction:column}
+[data-theme=light] .uc-plugins{background:#fff}
+.uc-plugins>div{display:flex;align-items:center;gap:14px;padding:11px 0;border-bottom:1px solid #ffffff12}
+[data-theme=light] .uc-plugins>div{border-bottom-color:#00000010}
+.uc-plugins>div>span{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:#fff}
+.uc-plugins strong{display:block;font-size:13.5px;font-weight:500}
+.uc-plugins small{font-size:12px;opacity:.65}
+.uc-plugins-foot{margin-top:12px}
+.uc-code{top:30px;border-radius:20px 0 0 0;background:#1e1e1e;color:#e6e6e6;font:13px/1.9 'Geist Mono',monospace;padding:16px 0 0}
+.uc-code-head{padding:0 18px 10px;font-family:Geist,sans-serif;font-size:14px;opacity:.85}
+.uc-code-head strong{font-weight:500}
+.uc-code-head .add{color:#3ee08f;margin-left:10px}.uc-code-head .del{color:#ff6b6b;margin-left:6px}
+.uc-code pre{margin:0;white-space:pre}
+.uc-code pre span{display:block;padding:0 18px}
+.uc-code pre b{display:inline-block;width:34px;font-weight:400;opacity:.45}
+.uc-code pre .add{background:#1f5c3a66}.uc-code pre .del{background:#7a1f2a88}
+.uc-code .uc-bubble{bottom:30px}
+.uc-swot{top:36px;padding:20px;border-radius:22px 0 0 0;background:#262626}
+[data-theme=light] .uc-swot{background:#fff}
+.uc-swot-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.uc-swot-grid>div{display:flex;flex-direction:column;gap:6px;padding:16px;border-radius:14px;background:#ffffff0d;font-size:13px}
+[data-theme=light] .uc-swot-grid>div{background:#f4f4f2}
+.uc-swot-grid strong{font-size:14px;font-weight:500;color:var(--accent)}
+.uc-swot .uc-bubble{bottom:20px}
+@media(max-width:900px){.uc-card{height:560px;padding:28px 26px 0}.uc-card h3{font-size:24px}.uc-card>p{font-size:14.5px}.uc-visual-inner>div{left:30px}.uc-bubble{left:-20px;width:240px}.uc-file{left:-30px}}
+
+/* ——— v3 ——— */
+/* OpenMind : code bien plus grand */
+.lp-code .code-workbench{grid-template-columns:1.7fr 1fr;min-height:0}
+.typed-code{font-size:21px;line-height:1.7;margin:18px 0}
+.typed-num{width:44px}
+.lp-code .code-request>p{font-size:17px}
+.lp-code .code-editor-head{font-size:14px}
+@media(max-width:1400px){.typed-code{font-size:18px}}
+@media(max-width:1100px){.typed-code{font-size:15px}}
+@media(max-width:900px){.typed-code{font-size:12.5px}}
+
+/* Logo officiel de Lux */
+.lux-logo-tile{display:inline-block;width:250px;aspect-ratio:2000/560;border-radius:18px;overflow:hidden;background:#fbfbfa;border:1px solid var(--border)}
+.lux-logo-tile img{width:100%;height:100%;object-fit:cover;mix-blend-mode:multiply}
+.lux-logo-tile.in-label{width:230px;border-radius:14px}
+
+/* Téléphone : conversation avec Lux */
+.lux-phone-scene{position:relative;display:flex;justify-content:center;align-items:flex-end;min-height:600px}
+.iphone{position:relative;width:300px;height:610px;padding:11px;border-radius:52px;background:#0d0d0f;box-shadow:0 0 0 2px #2a2a2e,0 40px 90px #00000040;z-index:1}
+.iphone-screen{position:relative;height:100%;border-radius:42px;overflow:hidden;background:#f6f6f4;color:#151515;display:flex;flex-direction:column}
+.iphone-status{display:flex;align-items:center;justify-content:space-between;padding:14px 26px 6px;font:600 14px/1 Geist,sans-serif}
+.iphone-island{width:96px;height:28px;border-radius:20px;background:#0d0d0f}
+.iphone-icons{display:flex;gap:3px}
+.iphone-icons i{width:5px;height:9px;border-radius:2px;background:#151515}
+.iphone-icons i:nth-child(1){height:5px;align-self:flex-end}.iphone-icons i:nth-child(2){height:7px;align-self:flex-end}
+.iphone-header{display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid #e7e7e4}
+.iphone-avatar{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#e9f9f0}
+.iphone-header strong{display:block;font-size:15px}
+.iphone-header small{display:flex;align-items:center;gap:5px;font-size:11.5px;color:#6b6b6b}
+.iphone-header small i{width:6px;height:6px;border-radius:50%;background:#2fbf71}
+.iphone-chat{flex:1;display:flex;flex-direction:column;gap:9px;padding:14px 14px;overflow:hidden;justify-content:flex-end}
+.ip-msg{max-width:84%;padding:10px 13px;border-radius:18px;font-size:13.5px;line-height:1.45;background:#fff;box-shadow:0 1px 2px #0000000d;animation:fade-up .45s cubic-bezier(.2,.8,.2,1) both}
+.ip-msg.me{align-self:flex-end;background:#151515;color:#fff;border-bottom-right-radius:6px}
+.ip-msg:not(.me){border-bottom-left-radius:6px}
+.ip-msg ul{margin:6px 0 0;padding-left:17px}
+.ip-card{display:flex;gap:10px;align-items:flex-start;max-width:88%;padding:10px 12px;border-radius:14px;background:#fff;border:1px solid #ececea;animation:fade-up .45s cubic-bezier(.2,.8,.2,1) both}
+.ip-card>span{display:grid;place-items:center;width:28px;height:28px;flex-shrink:0;border-radius:9px;background:#e9f9f0;color:#1f7a47}
+.ip-card small{display:block;font-size:10.5px;color:#8a8a8a}
+.ip-card strong{display:block;font-size:13px;font-weight:500}
+.ip-card em{display:block;font-style:normal;font-size:12px;color:#6b6b6b}
+.ip-typing{display:flex;gap:4px;padding:12px 14px;width:fit-content;border-radius:16px;background:#fff}
+.ip-typing i{width:6px;height:6px;border-radius:50%;background:#b5b5b5;animation:pulse 1.2s ease-in-out infinite}
+.ip-typing i:nth-child(2){animation-delay:.2s}.ip-typing i:nth-child(3){animation-delay:.4s}
+.iphone-input{display:flex;align-items:center;justify-content:space-between;margin:8px 12px 18px;padding:9px 9px 9px 16px;border-radius:24px;background:#fff;border:1px solid #e7e7e4;font-size:13px;color:#9a9a9a}
+.ip-send{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#151515;color:#fff}
+.lux-phone-mascot{position:absolute;left:calc(50% - 300px);bottom:10px;animation:lux-float 3.2s ease-in-out infinite}
+@media(max-width:900px){.lux-phone-scene{min-height:0}.iphone{width:270px;height:560px}.lux-phone-mascot{display:none}}
+
+/* Lux en détail : tient sur un écran, figé au défilement */
+.lp-lux-more{min-height:100svh;padding:90px 6vw 40px;display:flex;flex-direction:column;justify-content:center;box-sizing:border-box}
+.lp-lux-more-head{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px}
+.lp-lux-more-head h2{font-size:clamp(34px,4vw,52px);font-weight:500;letter-spacing:-1.6px;line-height:1.1}
+.lp-lux-more-head p{font-size:15px;color:var(--muted);max-width:560px}
+.lp-lux-more-inner{max-width:1000px;width:100%;margin:28px auto 0}
+.lux-more-switch{display:grid;margin-top:8px}
+.lux-more-panel{grid-area:1/1;opacity:0;transform:translateY(10px);transition:opacity .5s ease,transform .5s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+.lux-more-panel.is-on{opacity:1;transform:none;pointer-events:auto}
+.lux-more-steps{justify-content:center;margin-top:18px}
+@media(max-width:900px){.lux-more-switch{display:block}.lux-more-panel{opacity:1;transform:none;pointer-events:auto;margin-bottom:24px}.lux-more-steps{display:none}}
+
+/* Carrousel figé : les cartes défilent à l’horizontale */
+@media(min-width:901px) and (min-height:700px){
+  .lp-cases{min-height:100svh;padding:70px 0 40px;display:flex;flex-direction:column;justify-content:center;box-sizing:border-box}
+  .lp-cases .lp-section-heading h2{font-size:clamp(34px,4vw,52px)}
+  .lp-cases-nav{display:none}
+  .lp-cases-track{overflow:visible;margin-top:36px;will-change:transform}
+}
+
+/* Aikida 1 : nom, logo et schéma sur un seul écran */
+.lp-models{padding-top:0}
+.lp-models-stage{min-height:100svh;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:80px 0 30px;box-sizing:border-box}
+.lp-models-hero h2{font-size:clamp(56px,10vh,120px)!important;margin:14px 0 10px!important}
+.lp-models-hero p{font-size:clamp(15px,1.4vw,19px)}
+.lp-models-stage .aikida-orbit{width:min(760px,calc((100svh - 330px)*4/3));margin:10px auto 0}
+.lp-models-stage .lp-models-steps{margin-top:6px}
+.aikida-core{width:180px;height:180px}
+
+/* Priorité sur l’ancienne règle « .code-request pre » (8 px) */
+.lp-code .code-request pre.typed-code{font:21px/1.7 'Geist Mono',monospace;margin:18px 0;white-space:pre;overflow:hidden}
+@media(max-width:1400px){.lp-code .code-request pre.typed-code{font-size:18px}}
+@media(max-width:1100px){.lp-code .code-request pre.typed-code{font-size:15px}}
+@media(max-width:900px){.lp-code .code-request pre.typed-code{font-size:12.5px}}
+
+/* OpenMind : l’éditeur occupe toute la hauteur disponible, le code reste entier et grand */
+@media(min-width:901px){
+  .lp-code{padding-top:84px;padding-bottom:28px}
+  .lp-code .lp-scene-inner{gap:14px}
+  .lp-code .scene-headings{min-height:42px}
+  .lp-code .scene-headings h2{font-size:clamp(26px,2.4vw,36px)}
+  .lp-code .code-request{padding:16px 22px 12px}
+  .lp-code .code-request>p{font-size:15.5px;margin-top:6px}
+  .lp-code .code-reply{margin:8px 0 10px}
+  .lp-code .code-request pre.typed-code{font-size:clamp(13px,calc((100svh - 430px) / 26),20px);line-height:1.6;margin:12px 0}
+}
+@media(min-width:901px){
+  .lp-code .lp-scene-copy>p{display:none}
+  .lp-code .scene-headings{min-height:34px}
+  .lp-code .scene-headings h2{font-size:clamp(24px,2.2vw,32px)}
+  .lp-code .lp-demo-caption{padding:6px 0;font-size:11px}
+  .lp-code .code-request pre.typed-code{font-size:clamp(12px,calc((100svh - 520px) / 24),20px)}
+}
+@media(min-width:901px) and (max-height:1000px){.lp-code .code-capabilities{display:none}}
+@media(min-width:901px) and (max-height:1000px){.lp-code .scene-bottom{display:none}}
+
+/* Accueil : le logo qui tourne, en grand */
+.lp-hero-logo{display:flex;justify-content:center;margin-bottom:6px;color:var(--text);animation:fade .9s ease both}
+@media(max-width:900px){.lp-hero-logo .infinity-loader{width:170px!important;height:170px!important}.lp-hero-logo canvas{width:170px!important;height:170px!important}}
+
+/* Accueil : le vrai logo officiel (fond transparent), qui tourne à plat sans se déformer */
+.lp-hero-logo{margin-bottom:10px}
+.hero-symbol{display:block;width:270px;height:auto;filter:var(--logo-filter);animation:hero-spin 5s cubic-bezier(.65,0,.35,1) infinite}
+@keyframes hero-spin{0%,45%{transform:rotate(0)}95%,100%{transform:rotate(-360deg)}}
+@media(prefers-reduced-motion:reduce){.hero-symbol{animation:none}}
+@media(max-width:900px){.hero-symbol{width:190px}}
+
+/* Lux : les façons de lui parler */
+.lux-ways{list-style:none;padding:0;margin:22px 0 0;display:flex;flex-direction:column;gap:12px;max-width:380px}
+.lux-ways li{display:flex;align-items:flex-start;gap:12px}
+.lux-ways li>span{display:grid;place-items:center;width:30px;height:30px;flex-shrink:0;border-radius:9px;border:1px solid var(--border);background:var(--lp-soft);color:var(--accent)}
+.lux-ways strong{display:block;font-size:13px;font-weight:500}
+.lux-ways small{display:block;font-size:12px;line-height:1.5;color:var(--muted);margin-top:1px}
+
+/* Lux : le bureau à gauche, le téléphone à droite */
+.lux-phone-scene{align-items:center;gap:28px}
+.lux-scene-tag{display:inline-flex;align-items:center;gap:7px;font-size:11.5px;color:var(--muted);white-space:nowrap}
+.iphone-wrap{display:flex;flex-direction:column;align-items:center;gap:12px;flex-shrink:0}
+.lux-desk{flex:1 1 0;min-width:0;max-width:440px;display:flex;flex-direction:column;align-items:center;gap:12px}
+.lux-desk-screen{width:100%;border:1px solid var(--border);border-radius:16px;background:var(--bg);overflow:hidden;box-shadow:0 25px 70px #0000000d}
+.lux-desk-bar{height:40px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 14px;border-bottom:1px solid var(--border);background:var(--lp-soft);font-size:11px;color:var(--muted)}
+.lux-desk-live{display:inline-flex;align-items:center;gap:6px;font-size:10.5px}
+.lux-desk-live i{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:pulse 1.6s ease-in-out infinite}
+.desk-2 .lux-desk-live i{animation:none}
+.lux-desk-area{position:relative;height:400px;background:radial-gradient(circle at 75% 85%,color-mix(in srgb,var(--accent) 8%,transparent),transparent 55%),var(--lp-soft)}
+.lux-desk-files{position:absolute;top:18px;left:14px;display:flex;flex-direction:column;gap:14px}
+.lux-desk-files span{display:flex;flex-direction:column;align-items:center;gap:4px;width:84px;font-size:10.5px;color:var(--muted);text-align:center;transition:color .3s}
+.lux-desk-files svg{color:var(--muted);fill:color-mix(in srgb,var(--text) 6%,transparent);transition:color .3s,transform .3s}
+.lux-desk-files .is-busy{color:var(--text)}
+.lux-desk-files .is-busy svg{color:var(--accent);fill:color-mix(in srgb,var(--accent) 14%,transparent);animation:lux-folder 1s ease-in-out infinite}
+@keyframes lux-folder{50%{transform:translateY(-3px)}}
+.lux-drop{position:absolute;left:28%;bottom:44px;display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border-radius:10px;border:1px solid var(--border);background:var(--bg);box-shadow:0 10px 26px #00000014;font-size:11.5px;animation:lux-drop 2.4s cubic-bezier(.45,0,.35,1) infinite}
+.lux-drop>svg:first-child{color:#e5534b}
+.lux-drop>svg:last-child{position:absolute;right:-10px;bottom:-12px;color:var(--text)}
+@keyframes lux-drop{0%,15%{transform:translate(-26px,-30px) rotate(-4deg);opacity:0}35%{opacity:1}70%,100%{transform:none;opacity:1}}
+.lux-desk-bubble{position:absolute;right:14px;bottom:136px;width:min(240px,calc(100% - 128px));padding:13px 14px;border:1px solid var(--border);border-radius:14px 14px 4px 14px;background:var(--bg);box-shadow:0 14px 36px #00000012;font-size:12.5px;animation:fade-up .45s cubic-bezier(.2,.8,.2,1) both}
+.lux-desk-bubble strong{display:block;font-weight:500}
+.lux-desk-bubble small{display:block;margin-top:8px;font-size:11px;color:var(--muted)}
+.lux-desk-menu,.lux-desk-done{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:3px}
+.lux-desk-menu li{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:9px;font-size:12px;color:var(--muted)}
+.lux-desk-menu li.on{background:color-mix(in srgb,var(--accent) 11%,transparent);color:var(--text)}
+.lux-desk-menu svg{color:var(--accent)}
+.lux-desk-done li{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:12px}
+.lux-desk-done svg{color:var(--accent)}
+.lux-desk-progress{display:block;height:4px;margin-top:12px;border-radius:4px;background:var(--border);overflow:hidden}
+.lux-desk-progress i{display:block;height:100%;width:66%;border-radius:4px;background:var(--accent);animation:lux-progress 1.4s cubic-bezier(.2,.8,.2,1) both}
+@keyframes lux-progress{from{width:8%}}
+.lux-desk-mascot{position:absolute;right:30px;bottom:16px;animation:lux-float 3.2s ease-in-out infinite}
+.iphone-input{gap:6px}
+.iphone-input>span:first-child{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ip-mic{display:grid;place-items:center;width:28px;height:28px;color:#8a8a8a}
+/* Le haut de la conversation s’efface au lieu d’être coupé net */
+.iphone-chat{-webkit-mask-image:linear-gradient(transparent,#000 42px);mask-image:linear-gradient(transparent,#000 42px)}
+@media(min-width:901px) and (max-width:1180px){.lux-desk{display:none}}
+@media(max-width:900px){.lux-phone-scene{flex-direction:column;gap:36px}.lux-desk{width:100%;flex:none}.lux-desk-area{height:360px}}
+@media(prefers-reduced-motion:reduce){.lux-drop,.lux-desk-mascot,.lux-desk-files .is-busy svg{animation:none}}
+
+/* Carrousel figé : tout tient dans l’écran, cartes entières dès l’arrivée */
+@media(min-width:901px) and (min-height:700px){
+  .lp-cases{height:100svh;min-height:0;padding:100px 0 34px;justify-content:flex-start}
+  .lp-cases .lp-section-heading{margin-bottom:0;flex-shrink:0}
+  .lp-cases .lp-kicker{margin-bottom:16px}
+  .lp-cases .lp-section-heading h2{font-size:clamp(32px,min(3.6vw,5.4vh),52px)}
+  .lp-cases-track{flex:0 1 600px;min-height:0;margin-top:clamp(20px,4vh,40px);padding-bottom:0;align-items:stretch}
+  .uc-card{height:auto}
+}
+
+/* Accueil : le logo tourne dès l’arrivée, puis s’arrête net */
+.hero-symbol{animation:hero-spin 5.5s infinite}
+@keyframes hero-spin{0%{transform:rotate(0);animation-timing-function:cubic-bezier(.45,.05,.25,1)}60%,100%{transform:rotate(-720deg)}}
+
+/* ——— « Elle te connaît » : mini-conversation avec la mémoire ——— */
+.mem-demo{padding-bottom:0}
+.mem-window{display:flex;flex-direction:column;box-shadow:0 30px 80px #0000000d}
+.mem-body{padding:28px 28px 8px;min-height:390px;display:flex;flex-direction:column;gap:18px}
+.mem-ask{align-self:flex-end;max-width:82%;display:flex;flex-direction:column;align-items:flex-end;gap:8px;animation:mem-in .45s var(--ease-out,cubic-bezier(.2,.8,.2,1)) both}
+.mem-ask p{margin:0;background:var(--raised);padding:12px 16px;border-radius:16px 16px 4px 16px;font-size:14px;line-height:1.5}
+.mem-file{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg)}
+.mem-recall{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;font-size:12.5px;color:var(--muted);animation:mem-in .45s .15s both}
+.mem-recall .brand-symbol{width:26px;height:15px}
+.mem-recall .brand-symbol img{width:52px;left:-13px;top:-16px}
+.mem-recall>div{display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%;padding-left:36px}
+.mem-recall em{font-style:normal;font-size:12px;color:var(--text);padding:5px 10px;border-radius:999px;background:color-mix(in srgb,var(--accent) 10%,transparent);border:1px solid color-mix(in srgb,var(--accent) 28%,transparent);animation:mem-pop .4s both}
+.mem-answer{padding-left:36px}
+.mem-answer h3{margin:0 0 12px;font-size:19px;font-weight:500;letter-spacing:-.4px;animation:mem-in .45s .55s both}
+.mem-answer ul{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+.mem-answer li{position:relative;padding-left:16px;font-size:14px;line-height:1.55;color:var(--muted);animation:mem-in .45s both}
+.mem-answer li::before{content:'';position:absolute;left:0;top:.62em;width:5px;height:5px;border-radius:50%;background:var(--accent)}
+.mem-answer strong{color:var(--text);font-weight:500}
+.mem-follow{margin:16px 0 0;font-size:13.5px;color:var(--text);animation:mem-in .45s 1.25s both}
+.mem-switch{display:flex;gap:4px;margin:14px 18px 18px;padding:4px;border:1px solid var(--border);border-radius:999px;background:var(--lp-soft,var(--surface))}
+.mem-switch button{flex:1;font-size:12.5px;padding:9px 10px;border-radius:999px;color:var(--muted);transition:background .25s,color .25s;white-space:nowrap}
+.mem-switch button[aria-selected=true]{background:var(--bg);color:var(--text);box-shadow:0 1px 4px #0000000f}
+.mem-demo .memory-control{margin-top:14px;text-align:center;font-size:11px;color:var(--muted)}
+@keyframes mem-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes mem-pop{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.mem-body *{animation:none!important}}
+@media(max-width:600px){.mem-body{padding:20px 16px 4px;min-height:400px}.mem-recall>div,.mem-answer{padding-left:0}.mem-switch button{font-size:11px;padding:8px 6px}.mem-answer h3{font-size:17px}.mem-answer li,.mem-ask p{font-size:13px}}
+
+/* Démo du chat (scène du haut) : réflexion entre le souvenir et la réponse. */
+.mem-thinking{display:flex;align-items:center;gap:12px;padding-left:36px;font-size:13px;color:var(--muted);animation:mem-in .4s .3s both}
+.mem-thinking .lp-orbit{width:40px;height:40px}
+.mem-thinking .lp-orbit .brand-symbol{width:28px;height:16px}
+.mem-thinking .lp-orbit .brand-symbol img{width:55px;left:-13px;top:-16px}
+
+/* ——— Panneau Mémoire (section « Elle te connaît ») ——— */
+.mem-panel{display:flex;flex-direction:column;box-shadow:0 30px 80px #0000000d}
+.mem-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:22px 24px 18px;border-bottom:1px solid var(--border)}
+.mem-panel-head>div{display:grid;gap:3px}
+.mem-panel-head strong{font-size:18px;font-weight:500;letter-spacing:-.3px}
+.mem-panel-head>div>span{font-size:12.5px;color:var(--muted)}
+.mem-on{display:inline-flex;align-items:center;gap:7px;font-size:12px;padding:6px 11px;border-radius:999px;border:1px solid color-mix(in srgb,var(--accent) 35%,var(--border));color:var(--text)}
+.mem-on i{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
+.mem-groups{display:grid;gap:10px;padding:16px}
+.mem-group{display:block;width:100%;text-align:left;padding:14px 16px;border-radius:14px;border:1px solid var(--border);background:var(--bg);opacity:.55;transition:opacity .35s,border-color .35s,box-shadow .35s,transform .35s}
+.mem-group:hover{opacity:.85}
+.mem-group.is-focus{opacity:1;border-color:color-mix(in srgb,var(--accent) 40%,var(--border));box-shadow:0 10px 30px #0000000a;transform:translateY(-1px)}
+.mem-group-head{display:flex;align-items:center;gap:10px}
+.mem-group-head strong{font-size:14.5px;font-weight:500}
+.mem-group-head small{margin-left:auto;font-size:12px;color:var(--muted)}
+.mem-icon{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--raised);color:var(--text)}
+.mem-group.is-focus .mem-icon{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.mem-group ul{list-style:none;margin:10px 0 0;padding:0 0 0 38px;display:grid;gap:6px}
+.mem-group li{font-size:13px;line-height:1.5;color:var(--muted)}
+.mem-group li.is-new{color:var(--text);display:flex;align-items:center;gap:8px;flex-wrap:wrap;animation:mem-in .45s .15s both}
+.mem-group li.is-new span{font-size:11px;font-weight:500;padding:2px 8px;border-radius:999px;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.mem-panel-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 24px 18px;border-top:1px solid var(--border);font-size:12.5px;color:var(--muted)}
+.mem-panel-foot strong{color:var(--text);font-weight:500}
+.mem-actions{display:flex;gap:14px}
+.mem-actions>span{display:inline-flex;align-items:center;gap:5px}
+@media(max-width:600px){.mem-panel-head{padding:18px 16px 14px}.mem-groups{padding:12px;gap:8px}.mem-group{padding:12px}.mem-group ul{padding-left:0}.mem-group-head small{display:none}.mem-panel-foot{padding:12px 16px 14px}.mem-thinking{padding-left:0}}
+
+/* ——— Démo du chat : une vraie demande, ses fichiers, le livrable ——— */
+.work-body{gap:12px;min-height:440px;padding-top:22px;text-align:left}
+.work-body .mem-ask{max-width:94%}
+.work-files{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.work-files .mem-file{gap:6px;padding:7px 10px}
+.work-files .mem-file b{font-weight:500}
+.work-files .mem-file small{color:var(--muted);font-size:11.5px}
+.work-reading{list-style:none;margin:0;padding:0;display:grid;gap:7px;font-size:12.5px}
+.work-reading li{display:flex;align-items:center;gap:8px;color:var(--text);animation:mem-in .4s both}
+.work-reading li svg{color:var(--muted)}
+.work-reading li small{margin-left:auto;color:var(--muted);font-size:11.5px}
+.work-reading li.is-busy{color:var(--muted)}
+.work-reading li.is-busy i{width:11px;height:11px;margin:0 1px;border-radius:50%;border:1.5px solid var(--border);border-top-color:var(--text);animation:work-spin .8s linear infinite}
+@keyframes work-spin{to{transform:rotate(360deg)}}
+.work-done{display:flex;align-items:center;gap:7px;margin:0;font-size:12px;color:var(--muted);animation:mem-in .35s both}
+.work-doc{border:1px solid var(--border);border-radius:12px;background:var(--bg);box-shadow:0 12px 34px #00000009;animation:mem-in .5s .15s both;overflow:hidden}
+.work-doc header{padding:13px 18px 10px;border-bottom:1px solid var(--border)}
+.work-doc header span{font:10px 'Geist Mono',monospace;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
+.work-doc h3{margin:5px 0 2px;font-size:17px;font-weight:500;letter-spacing:-.3px}
+.work-doc header small{font-size:12px;color:var(--muted)}
+.work-table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+.work-table th{font-weight:400;color:var(--muted);font-size:11px;text-align:right;padding:9px 18px 6px 8px}
+.work-table td{padding:6px 18px 6px 8px;text-align:right;border-top:1px solid var(--border);white-space:nowrap}
+.work-table th:first-child,.work-table td:first-child{text-align:left;padding-left:18px;color:var(--text)}
+.work-table td.up{color:#1f8a4c}
+.work-table td.down{color:#c2412d}
+.work-table tr.is-pick td{background:var(--lp-soft,var(--surface));font-weight:500}
+.lp .work-note{text-align:left}
+.work-note{margin:0;padding:10px 18px 11px;font-size:12.5px;line-height:1.55;color:var(--muted);border-top:1px solid var(--border)}
+.work-note strong{color:var(--text);font-weight:500}
+.work-clauses{list-style:none;margin:0;padding:4px 0}
+.work-clauses li{display:flex;gap:14px;padding:10px 18px;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.work-clauses li+li{border-top:1px solid var(--border)}
+.work-clauses li>span{flex:0 0 58px;white-space:nowrap;font:11px 'Geist Mono',monospace;color:var(--text);padding-top:1px}
+.work-clauses strong{color:var(--text);font-weight:500}
+.work-doc footer{display:flex;justify-content:space-between;align-items:center;padding:10px 18px;border-top:1px solid var(--border);background:var(--lp-soft,var(--surface));font-size:12px}
+.work-doc footer span{display:inline-flex;align-items:center;gap:6px}
+.work-doc footer small{color:var(--muted);font-size:11.5px;margin-left:4px}
+.work-doc footer span:last-child{color:var(--muted)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .work-table td.up{color:#4cc27f}:root:not([data-theme=light]) .work-table td.down{color:#ef7a64}}
+:root[data-theme=dark] .work-table td.up{color:#4cc27f}
+:root[data-theme=dark] .work-table td.down{color:#ef7a64}
+@media(max-width:600px){.work-body{min-height:0}.work-table th,.work-table td{padding-right:10px;padding-left:4px}.work-table th:first-child,.work-table td:first-child{padding-left:12px}.work-doc header,.work-note,.work-doc footer,.work-clauses li{padding-left:12px;padding-right:12px}.work-files .mem-file small{display:none}}
+
+/* ——— Mémoire : comment ça marche, sans effet « IA » ——— */
+.memory-copy h2>span{color:var(--muted)}
+.lpm-steps{list-style:none;margin:34px 0 0;padding:0;display:grid;max-width:400px;border-top:1px solid var(--border)}
+.lpm-steps li{border-bottom:1px solid var(--border)}
+.lpm-steps button{display:flex;gap:18px;width:100%;text-align:left;padding:16px 0;opacity:.45;transition:opacity .3s}
+.lpm-steps button:hover{opacity:.75}
+.lpm-steps button.is-on{opacity:1}
+.lpm-steps button>span{font:11px 'Geist Mono',monospace;color:var(--muted);padding-top:3px}
+.lpm-steps strong{display:block;font-size:15px;font-weight:500}
+.lpm-steps p{margin:4px 0 0;font-size:13px;line-height:1.55;color:var(--muted)}
+.lpm-body{min-height:440px;padding:24px;animation:mem-in .35s both}
+.lpm-chat{display:flex;flex-direction:column;gap:14px}
+.lpm-msg{align-self:flex-end;max-width:86%;margin:0;background:var(--raised);padding:12px 16px;border-radius:16px 16px 4px 16px;font-size:14px;line-height:1.55}
+.lpm-msg mark{background:none;color:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--text) 35%,transparent);text-underline-offset:3px;text-decoration-thickness:1px}
+.lpm-reply{margin:0;font-size:14px;line-height:1.55;max-width:86%}
+.lpm-toast{display:flex;align-items:center;gap:8px;align-self:flex-start;margin-top:6px;padding:9px 12px;border:1px solid var(--border);border-radius:10px;font-size:12.5px;animation:mem-in .4s .5s both}
+.lpm-toast span{color:var(--muted)}
+.lpm-toast button{margin-left:10px;font-size:12.5px;text-decoration:underline;text-underline-offset:3px;color:var(--text);padding:0;pointer-events:none}
+.lpm-page{display:grid;gap:14px}
+.lpm-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.lpm-head strong{display:block;font-size:17px;font-weight:500;letter-spacing:-.3px}
+.lpm-head span{font-size:12.5px;color:var(--muted)}
+.lpm-switch{flex-shrink:0;width:32px;height:19px;border-radius:999px;background:var(--text);position:relative}
+.lpm-switch i{position:absolute;top:2px;right:2px;width:15px;height:15px;border-radius:50%;background:var(--bg)}
+.lpm-card{border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.lpm-card-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.lpm-card-head strong{font-size:13.5px;font-weight:500}
+.lpm-card-head small{font-size:11.5px;color:var(--muted)}
+.lpm-card ul{list-style:none;margin:0;padding:0}
+.lpm-card li{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border);font-size:13px}
+.lpm-card li p{flex:1;margin:0;line-height:1.45}
+.lpm-card li small{font-size:11px;color:var(--muted);white-space:nowrap}
+.lpm-card li.is-new{animation:mem-in .4s .25s both}
+.lpm-card li.is-new small{color:var(--text)}
+.lpm-tools{display:flex;gap:8px;color:var(--muted)}
+.lpm-prefs{display:grid;gap:9px}
+.lpm-prefs>div{display:flex;align-items:center;gap:6px;font-size:12px}
+.lpm-prefs span{width:70px;color:var(--muted)}
+.lpm-prefs em{font-style:normal;padding:4px 10px;border-radius:7px;color:var(--muted)}
+.lpm-prefs em.on{background:var(--raised);color:var(--text)}
+.lpm-used{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.lpm-used span{padding:3px 8px;border:1px solid var(--border);border-radius:6px;color:var(--text)}
+.lpm-note{border:1px solid var(--border);border-radius:12px;padding:16px 18px;animation:mem-in .45s .3s both}
+.lpm-note strong{font-weight:500}
+.lpm-note>strong{display:block;font-size:15px}
+.lpm-note small{font-size:11.5px;color:var(--muted)}
+.lpm-note p{margin:10px 0 0;font-size:13px;line-height:1.6;color:var(--muted)}
+.lpm-note p strong{color:var(--text)}
+@media(max-width:600px){.lpm-body{padding:18px 14px;min-height:0}.lpm-card li small{display:none}.lpm-msg,.lpm-reply{font-size:13px}}
