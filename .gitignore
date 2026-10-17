@@ -13,3 +13,6 @@ dist-admin/
 
 # Données du serveur (comptes, usage) : jamais dans git
 data/
+
+# Cache local de la CLI Supabase
+supabase/.temp/
