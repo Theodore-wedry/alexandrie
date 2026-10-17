@@ -1,13 +1,16 @@
 import {useRef, useState} from 'react';
-import {ArrowUpRight, ChevronDown, LogOut, Moon, MoreHorizontal, PanelLeftClose, Pencil, Pin, PinOff, Plus, Search, Settings, Sparkles, Brain, Sparkle, Puzzle, Sun, Trash2, BarChart3} from 'lucide-react';
+import {ArrowUpRight, ChevronDown, LogOut, MoreHorizontal, PanelLeftClose, Pencil, Pin, PinOff, Plus, Search, Settings, Sparkles, Trash2, BarChart3, Shield} from 'lucide-react';
 import type {Conversation} from '../storage';
 import {groupConversations, updateConversation} from '../lib/conversations';
-import {requiredPlan} from '../lib/plans';
+import {InfinityMark} from './InfinityLoader';
+import {MemoryIcon, PluginsIcon, ProjectsIcon, SkillsIcon} from './BrandIcons';
 import type {Plan} from '../lib/plans';
 
 type Props={
   convs:Conversation[],
   activeId:string|null,
+  /** Conversation dont la réponse est en cours d’écriture (même si elle n’est pas ouverte). */
+  streamingId?:string|null,
   collapsed:boolean,
   mobileOpen:boolean,
   name:string,
@@ -21,8 +24,9 @@ type Props={
   onOpen:(id:string)=>void,
   onDelete:(id:string)=>void,
   onNavigate:(path:string)=>void,
-  onToggleTheme:()=>void,
   onLogout:()=>void,
+  /** Compte administrateur : ajoute l’accès à l’espace Analyse. */
+  isAdmin?:boolean,
   route:string,
 };
 
@@ -60,17 +64,18 @@ export function Sidebar(p:Props){
     <button className="search-chats" onClick={p.onSearch}><Search size={17} strokeWidth={1.7}/>Rechercher<span>{p.shortcut} K</span></button>
     <nav className="sidebar-links" aria-label="Espaces">
       {[
-        {path:'/memoire',label:'Mémoire',icon:Brain,tag:p.plan.entitlements.memory?null:requiredPlan(e=>e.memory).name},
-        {path:'/skills',label:'Skills',icon:Sparkle,tag:'Bientôt'},
-        {path:'/plugins',label:'Plugins',icon:Puzzle,tag:'Bientôt'},
-      ].map(l=><button key={l.path} className={p.route===l.path?'active':''} aria-current={p.route===l.path?'page':undefined} onClick={()=>p.onNavigate(l.path)}>
-        <l.icon size={17} strokeWidth={1.6}/>{l.label}{l.tag&&<span className="sidebar-tag">{l.tag}</span>}
+        {path:'/projets',label:'Projets',icon:ProjectsIcon},
+        {path:'/memoire',label:'Mémoire',icon:MemoryIcon},
+        {path:'/skills',label:'Skills',icon:SkillsIcon},
+        {path:'/plugins',label:'Plugins',icon:PluginsIcon},
+      ].map(l=><button key={l.path} className={p.route.startsWith(l.path)?'active':''} aria-current={p.route.startsWith(l.path)?'page':undefined} onClick={()=>p.onNavigate(l.path)}>
+        <l.icon size={18}/>{l.label}
       </button>)}
     </nav>
 
     <nav className="history" aria-label="Historique des conversations">
       {groups.length===0?<div className="history-empty-state">
-        <svg viewBox="0 0 64 32" aria-hidden="true"><path d="M32 16c-6-7-11-10-16-10a10 10 0 0 0 0 20c5 0 10-3 16-10s11-10 16-10a10 10 0 0 1 0 20c-5 0-10-3-16-10Z"/></svg>
+        <InfinityMark width={52} count={10} stroke={.6}/>
         <p>Tes conversations apparaîtront ici.</p>
         <span>Pose une première question pour commencer.</span>
       </div>:groups.map(g=><section key={g.label} className="history-group">
@@ -83,6 +88,7 @@ export function Sidebar(p:Props){
           :<div key={c.id} className={`history-item ${p.activeId===c.id?'active':''} ${menuFor===c.id?'menu-open':''}`}>
             <button className="history-title" onClick={()=>p.onOpen(c.id)} title={c.title}>
               {c.titlePending?<span className="title-pending">Nouvelle conversation</span>:<span key={c.title} className={initialTitles.current.get(c.id)===c.title?'':'title-in'}>{c.title}</span>}
+              {p.streamingId===c.id&&<i className="history-live" role="status" aria-label="Réponse en cours"/>}
             </button>
             <div className="history-actions">
               <button aria-label={`Renommer ${c.title}`} title="Renommer" onClick={()=>{setMenuFor(null);setEditing(c.id);setDraft(c.title)}}><Pencil size={13}/></button>
@@ -99,10 +105,10 @@ export function Sidebar(p:Props){
       {profile&&<>
         <button className="model-dismiss" aria-label="Fermer le menu" onClick={()=>setProfile(false)}/>
         <div className="profile-menu" role="menu">
+          {p.isAdmin&&<button role="menuitem" onClick={()=>go('/analyse')}><Shield size={16}/>Espace administrateur</button>}
           <button role="menuitem" onClick={()=>go('/parametres')}><Settings size={16}/>Paramètres</button>
           <button role="menuitem" onClick={()=>go('/parametres/utilisation')}><BarChart3 size={16}/>Utilisation</button>
           <button role="menuitem" onClick={()=>go('/abonnement')}><Sparkles size={16}/>Abonnement</button>
-          <button role="menuitem" onClick={()=>{p.onToggleTheme();setProfile(false)}}>{p.theme==='dark'?<Sun size={16}/>:<Moon size={16}/>}Mode {p.theme==='dark'?'clair':'sombre'}</button>
           <hr/>
           <button role="menuitem" onClick={()=>{setProfile(false);p.onLogout()}}><LogOut size={16}/>Se déconnecter</button>
         </div>

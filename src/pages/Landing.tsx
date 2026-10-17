@@ -3,6 +3,7 @@ import gsap from 'gsap';
 import {ScrollTrigger} from 'gsap/ScrollTrigger';
 import {ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, Check, ChevronDown, Code2, FileSpreadsheet, FileText, Folder, Monitor, Pencil, Plus, Trash2, TrendingUp, MessageSquare, X} from 'lucide-react';
 import {Logo} from '../components/Logo';
+import {InfinityLoader} from '../components/InfinityLoader';
 import {PLANS, PLAN_ORDER, formatPrice} from '../lib/plans';
 import '@fontsource/manrope/600.css';
 import './landing.css';
@@ -48,12 +49,11 @@ function PinnedStory({kind,children}:{kind:'chat'|'code'|'lux',children:(step:nu
 }
 /**
  * Démo du chat (scène du haut) : au défilement, une vraie demande avec ses documents (étape 1), la lecture
- * des fichiers (étape 2), puis le livrable (étape 3). Les onglets changent d’exemple et affichent l’échange complet.
+ * des fichiers (étape 2), puis le livrable (étape 3).
  */
 function ChatDemo({step}:{step:number}){
-  const [picked,setPicked]=useState<number|null>(null);
-  const selected=picked??0;
-  const stage=picked===null?step:2;
+  const selected=0;
+  const stage=step;
   const w=works[selected];
   return <div className="lp-chat-demo lp-window mem-window"><WindowBar name={w.thread}/>
     <div className="mem-body work-body" key={selected}>
@@ -61,7 +61,6 @@ function ChatDemo({step}:{step:number}){
       {stage===1&&<ul className="work-reading" role="status">{w.files.map((f,i)=><li key={f.name} style={{animationDelay:`${.1+i*.25}s`}}><Check size={13}/><span>{f.name}</span><small>{f.meta} · {f.read}</small></li>)}<li className="is-busy" style={{animationDelay:`${.1+w.files.length*.25}s`}}><i/><span>{w.reading}</span></li></ul>}
       {stage>=2&&<><article className="work-doc"><header><span>{w.doc.kicker}</span><h3>{w.doc.title}</h3><small>{w.doc.sub}</small></header>{w.doc.body}<footer><span><FileText size={13}/>{w.doc.file}<small>{w.done}</small></span><span>Ouvrir <ArrowUpRight size={12}/></span></footer></article></>}
     </div>
-    <div className="mem-switch" role="tablist" aria-label="Exemples de demandes">{works.map((item,i)=><button role="tab" aria-selected={selected===i} key={item.tab} onClick={()=>setPicked(i)}>{item.tab}</button>)}</div>
   </div>}
 type Work={tab:string,thread:string,ask:string,files:{name:string,meta:string,read:string}[],reading:string,done:string,doc:{kicker:string,title:string,sub:string,body:ReactNode,file:string}};
 /** Trois demandes de travail réelles, avec les fichiers joints et le document rendu. */
@@ -100,27 +99,27 @@ const memorySteps=[
   {title:'C’est noté, en clair.',text:'Une ligne de texte dans ta page Mémoire. Tu la relis, la corriges ou la supprimes quand tu veux.'},
   {title:'Elle s’en sert ensuite.',text:'Chaque nouvelle conversation part de ces notes. Tu n’as plus à te répéter.'},
 ];
-const savedNotes=['Tu es responsable financière chez Maison Verne.','Le comité veut des notes d’une page maximum.','Clôture des comptes chaque trimestre.','Tu travailles surtout sur Excel et Pennylane.'];
-function MemoryPanel({step}:{step:number}){
-  return <div className="lp-window mem-panel lpm" data-step={step}><WindowBar name={step===1?'Mémoire':step===0?'Clôture T3':'Nouvelle conversation'}/>
-    <div className="lpm-body" key={step}>
-      {step===0&&<div className="lpm-chat">
-        <p className="lpm-msg">Pour info, <mark>je suis responsable financière chez Maison Verne</mark>. On clôture chaque trimestre, et <mark>le comité veut des notes d’une page max</mark>. Tu peux reprendre les chiffres du fichier ?</p>
-        <p className="lpm-reply">Bien noté. Je reprends le grand-livre et je te fais une synthèse d’une page.</p>
-        <div className="lpm-toast"><Check size={13}/>Mémoire mise à jour<span>2 éléments ajoutés</span><button tabIndex={-1}>Voir</button></div>
-      </div>}
-      {step===1&&<div className="lpm-page">
-        <div className="lpm-head"><div><strong>Ce qu’Alexandrie sait de toi.</strong><span>Joint à chacun de tes messages.</span></div><span className="lpm-switch" aria-label="Mémoire activée"><i/></span></div>
-        <div className="lpm-card"><div className="lpm-card-head"><strong>Ce qu’Alexandrie retient</strong><small>{savedNotes.length} / 500</small></div>
-          <ul>{savedNotes.map((n,i)=><li key={n} className={i<2?'is-new':''}><p>{n}</p><small>{i<2?'Aujourd’hui':i===2?'12 sept.':'3 sept.'}</small><span className="lpm-tools"><Pencil size={13}/><Trash2 size={13}/></span></li>)}</ul></div>
-        <div className="lpm-card lpm-prefs"><div><span>Ton</span><em>Neutre</em><em className="on">Direct</em><em>Chaleureux</em></div><div><span>Longueur</span><em className="on">Courte</em><em>Équilibrée</em><em>Détaillée</em></div></div>
-      </div>}
-      {step===2&&<div className="lpm-chat">
-        <p className="lpm-msg">Prépare la note pour le comité de mardi.</p>
-        <p className="lpm-used">D’après ta mémoire : <span>responsable financière</span><span>Maison Verne</span><span>une page max</span></p>
-        <div className="lpm-note"><strong>Note au comité · Clôture T3</strong><small>Maison Verne · 1 page</small><p>Chiffre d’affaires au-dessus du budget (+6,1 %), mais marge brute en recul de 2,2 points, liée à 38 k€ de sous-traitance non prévue en août. Trésorerie solide : 612 k€ au 30 septembre.</p><p><strong>Décision attendue :</strong> intégrer la sous-traitance au budget T4 ou la réinternaliser.</p></div>
-      </div>}
+/**
+ * Ce que tu confies à Alexandrie, en bribes qui convergent vers son symbole ; chacune est ensuite « retenue »
+ * dans le bandeau du bas. Animation en CSS (période commune), le bandeau suit au même rythme.
+ */
+const memoryBits=['Responsable financière','Chez Maison Verne','Des notes d’une page','Clôture chaque trimestre','Excel et Pennylane','Un ton direct'];
+const BIT_MS=1300;
+function MemoryFlow(){
+  const [shown,setShown]=useState(0);
+  useLayoutEffect(()=>{
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    // Le premier souvenir arrive au centre à 70 % de sa course ; les suivants toutes les BIT_MS.
+    let t=window.setTimeout(function tick(){setShown(i=>(i+1)%memoryBits.length);t=window.setTimeout(tick,BIT_MS)},BIT_MS*memoryBits.length*.7);
+    return()=>clearTimeout(t);
+  },[]);
+  return <div className="lpf" style={{['--period' as string]:`${BIT_MS*memoryBits.length}ms`}}>
+    <div className="lpf-stage" aria-hidden="true">
+      {memoryBits.map((bit,i)=>{const angle=-90+i*(360/memoryBits.length)+18;return <span key={bit} className="lpf-bit"
+        style={{['--a' as string]:`${angle}deg`,animationDelay:`${i*BIT_MS}ms`}}><span>« {bit} »</span></span>})}
+      <div className="lpf-core"><span className="lpf-pulse"/><span className="lpf-pulse is-late"/><InfinityLoader size={132} label="Symbole Alexandrie"/></div>
     </div>
+    <div className="lpf-saved" role="status" aria-live="off"><span>Retenu</span><strong key={shown}>{memoryBits[shown]}</strong></div>
   </div>;
 }
 function MemorySection(){const [selected,setSelected]=useState(0);const ref=useRef<HTMLElement>(null);
@@ -130,8 +129,8 @@ function MemorySection(){const [selected,setSelected]=useState(0);const ref=useR
     return()=>st.kill()});return()=>mm.revert()},[]);
   return <section ref={ref} className="lp-memory">
   <div className="memory-copy"><h2>Dis-le une fois.<br/><span>Elle s’en souvient.</span></h2><p>Pas de magie : ce que tu lui confies est écrit en toutes lettres, dans une page que tu peux relire, corriger ou vider.</p>
-    <ol className="lpm-steps">{memorySteps.map((s,i)=><li key={s.title}><button className={i===selected?'is-on':''} aria-pressed={i===selected} onClick={()=>setSelected(i)}><span>0{i+1}</span><div><strong>{s.title}</strong><p>{s.text}</p></div></button></li>)}</ol></div>
-  <div className="memory-cards mem-demo"><MemoryPanel step={selected}/>
+    <ol className="lpm-steps">{memorySteps.map((s,i)=><li key={s.title}><button className={i===selected?'is-on':''} aria-pressed={i===selected} onClick={()=>setSelected(i)}><div><strong>{s.title}</strong><p>{s.text}</p></div></button></li>)}</ol></div>
+  <div className="memory-cards mem-demo"><MemoryFlow/>
     <p className="memory-control">Exemple illustratif · la mémoire se désactive en un clic.</p>
   </div></section>}
 function CodeDemo({step,progress}:{step:number,progress:number}){

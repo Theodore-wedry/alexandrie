@@ -2,3 +2,14 @@ node_modules/
 dist/
 .DS_Store
 *.tsbuildinfo
+dist-admin/
+
+# Clés et secrets locaux (seul le modèle .env.example est versionné)
+.env
+.env.*
+!.env.example
+.vercel/
+.deploy/
+
+# Données du serveur (comptes, usage) : jamais dans git
+data/

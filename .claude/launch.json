@@ -2,10 +2,54 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "alexandrie-mock",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "ALEXANDRIE_API_PROXY=http://127.0.0.1:5199",
+        "VITE_ADMIN=true",
+        "npx",
+        "vite",
+        "--port",
+        "5183",
+        "--strictPort"
+      ],
+      "port": 5183
+    },
+    {
       "name": "alexandrie",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["vite", "--port", "5179", "--strictPort"],
+      "runtimeArgs": [
+        "vite",
+        "--port",
+        "5179",
+        "--strictPort"
+      ],
       "port": 5179
+    },
+    {
+      "name": "alexandrie-admin",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:admin",
+        "--",
+        "--strictPort"
+      ],
+      "port": 5181
+    },
+    {
+      "name": "alexandrie-local",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "SUPABASE_URL=",
+        "SUPABASE_SECRET_KEY=",
+        "npx",
+        "vite",
+        "--port",
+        "5185",
+        "--strictPort"
+      ],
+      "port": 5185
     }
   ]
 }

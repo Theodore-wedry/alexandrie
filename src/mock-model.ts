@@ -1,7 +1,7 @@
 import type {Attachment, Effort} from './storage';
 
 /**
- * Réponses de démonstration, en attendant le branchement d’AIKIDA 1.
+ * Réponses de démonstration, en attendant le branchement d’Alexandrie 1.
  * Chaque réponse a un cœur (effort Faible), un complément (Moyen) et un approfondissement (Fort).
  */
 type Answer={core:string,more?:string,deep?:string};
@@ -393,10 +393,11 @@ Tout commence par un peu de clarté. Voici une façon simple de structurer ta r�
   more:r`Tu peux me donner un peu plus de contexte, ou choisir une piste à approfondir.`,
 };
 
-const footer='\n\n*Réponse de démonstration : AIKIDA 1 sera bientôt connecté.*';
+const footer='\n\n*Réponse de démonstration.*';
 
 export function answer(text:string,files:Attachment[],effort:Effort='moyen',opts:{name?:string,tone?:string}={}):string{
   if(files.length&&!text.replace('Peux-tu analyser ces pièces jointes ?','').trim())return `### Regardons ces documents ensemble\n\nTu as joint **${files.map(f=>f.name).join(', ')}**. Dans cette démonstration, je peux afficher tes pièces jointes, mais je ne peux pas encore en lire le contenu.\n\nUne fois le moteur connecté, tu pourras demander un résumé, une explication ou une comparaison.${footer}`;
+  if(/qui (?:t[’']a|vous a) (?:cré|conçu|développ|fait|invent)|ton (?:créateur|concepteur)|who (?:made|created|built) you/i.test(text))return `J’ai été créée par **Théodore Wedrychowski**, le fondateur d’Alexandrie.${footer}`;
   const a=answers.find(x=>x.test.test(text))?.answer??fallback;
   const parts=[a.core];
   if(effort!=='faible'&&a.more)parts.push(a.more);

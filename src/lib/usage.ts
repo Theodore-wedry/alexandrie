@@ -1,5 +1,5 @@
 import {read} from '../storage';
-import {createStore, useStore} from './store';
+import {createAccountStore, useStore} from './store';
 
 /**
  * Compteurs d’utilisation. Simulés dans le navigateur pour l’instant :
@@ -31,7 +31,7 @@ function current(c:UsageCounters,now=new Date()):UsageCounters{
 }
 
 const empty:UsageCounters={day:'',messages:0,month:'',openmindProjects:0,luxTasks:0};
-export const usageStore=createStore<UsageCounters>(current({...empty,...read<Partial<UsageCounters>>('alex-usage',{})}),{key:'alex-usage'});
+export const usageStore=createAccountStore<UsageCounters>({key:'alex-usage'},key=>current({...empty,...read<Partial<UsageCounters>>(key,{})}));
 
 export const getUsage=()=>current(usageStore.get());
 export const useUsage=()=>current(useStore(usageStore));

@@ -28,12 +28,12 @@ Raccourcis : Entrée pour envoyer, Maj+Entrée pour aller à la ligne, ⌘K (Ctr
 
 ## Offres et quotas
 
-| Offre | Prix | Messages / jour | Projets OpenMind / mois | Effort | Lux |
-| --- | --- | --- | --- | --- | --- |
-| Gratuit | 0 € | 4 | — | Faible, Moyen | — |
-| RAT | 2 € | 50 | 5 | Tous | — |
-| PRO | 20 € | 250 (5× RAT) | 25 (5× RAT) | Tous | — |
-| RAMSÈS | 99 € | 1 000 (20× RAT) | 100 (20× RAT) | Tous | Oui, quota à définir |
+| Offre | Prix | Messages / jour | Projets OpenMind / mois | Effort | Mémoire, Skills, Plugins | Lux |
+| --- | --- | --- | --- | --- | --- | --- |
+| Gratuit | 0 € | 4 | — | Faible, Moyen | — | — |
+| BASIC | 2 € | 50 | 5 | Tous | Oui | — |
+| PRO | 20 € | 250 (5× BASIC) | 25 (5× BASIC) | Tous | Oui | — |
+| MAX | 99 € | 1 000 (20× BASIC) | 100 (20× BASIC) | Tous | Oui | Oui, y compris dans le cloud |
 
 En développement, Paramètres → Abonnement propose « Simuler une offre » pour tester les accès.
 

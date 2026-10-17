@@ -3,6 +3,7 @@ import type {ReactNode} from 'react';
 import {usePlan} from '../lib/plans';
 import {formatReset, nextDailyReset, nextMonthlyReset, useUsage} from '../lib/usage';
 import {PlanBadge} from '../components/Sidebar';
+import {useAccount} from '../lib/account';
 
 function Meter({icon,label,used,limit,unit,reset,locked}:{icon:ReactNode,label:string,used:number,limit:number|null,unit:string,reset:string,locked?:{text:string,onClick:()=>void}}){
   const ratio=limit?Math.min(1,used/limit):0;
@@ -23,7 +24,16 @@ function Meter({icon,label,used,limit,unit,reset,locked}:{icon:ReactNode,label:s
 export function UsagePanel({nav}:{nav:(path:string)=>void}){
   const plan=usePlan();
   const usage=useUsage();
+  const account=useAccount();
   const e=plan.entitlements;
+  // Version école : seul le quota du serveur compte.
+  if(account.enabled&&account.quota){
+    const q=account.quota;
+    return <div className="usage-panel">
+      <Meter icon={<MessageSquare size={15}/>} label="Requêtes aujourd’hui" used={q.used} limit={q.limit} unit="requêtes" reset={formatReset(new Date(q.resetAt))}/>
+      <p className="usage-footnote">{q.limit===null?'Compte administrateur : pas de limite.':`${q.limit} requêtes par jour, remises à zéro chaque nuit à minuit (heure de Paris).`}</p>
+    </div>;
+  }
   const daily=formatReset(nextDailyReset()),monthly=formatReset(nextMonthlyReset());
   return <div className="usage-panel">
     <div className="usage-plan">
@@ -36,9 +46,9 @@ export function UsagePanel({nav}:{nav:(path:string)=>void}){
     </div>
     <Meter icon={<MessageSquare size={15}/>} label="Messages Alexandrie aujourd’hui" used={usage.messages} limit={e.messagesPerDay} unit="messages" reset={daily}/>
     <Meter icon={<Code2 size={15}/>} label="Projets OpenMind ce mois-ci" used={usage.openmindProjects} limit={e.openmindProjectsPerMonth||null} unit="projets" reset={monthly}
-      locked={e.openmindProjectsPerMonth?undefined:{text:'Disponible avec RAT',onClick:()=>nav('/abonnement#rat')}}/>
+      locked={e.openmindProjectsPerMonth?undefined:{text:'Disponible avec BASIC',onClick:()=>nav('/abonnement#rat')}}/>
     <Meter icon={<Monitor size={15}/>} label="Tâches Lux ce mois-ci" used={usage.luxTasks} limit={null} unit="tâches" reset={monthly}
-      locked={e.lux?undefined:{text:'Disponible avec RAMSÈS',onClick:()=>nav('/abonnement#ramses')}}/>
+      locked={e.lux?undefined:{text:'Disponible avec MAX',onClick:()=>nav('/abonnement#max')}}/>
     <p className="usage-footnote">Compteurs simulés dans ce navigateur en attendant le décompte serveur.</p>
   </div>;
 }

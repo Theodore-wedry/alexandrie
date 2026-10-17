@@ -1,4 +1,4 @@
-import {LineChart, Briefcase, Code2, PenLine, Search, type LucideIcon} from 'lucide-react';
+import {LineChart, Briefcase, Code2, PenLine, type LucideIcon} from 'lucide-react';
 
 export type PromptItem={text:string,/** Titre de conversation associé, utilisé par la génération simulée. */title:string};
 export type PromptCategory={id:string,label:string,icon:LucideIcon,prompts:PromptItem[]};
@@ -31,12 +31,5 @@ export const PROMPT_CATEGORIES:PromptCategory[]=[
     {text:'Reformule ce texte dans un ton plus professionnel : ',title:'Reformulation professionnelle'},
     {text:'Rédige une proposition commerciale pour ',title:'Proposition commerciale'},
     {text:'Écris une annonce LinkedIn pour présenter notre nouveau service.',title:'Annonce LinkedIn'},
-  ]},
-  {id:'analyse',label:'Analyse & Recherche',icon:Search,prompts:[
-    {text:'Fais une synthèse structurée de ce document en 5 points clés : ',title:'Synthèse de document'},
-    {text:'Réalise une étude de marché rapide sur ',title:'Étude de marché'},
-    {text:'Compare ces trois options selon le coût, le délai et le risque : ',title:'Comparaison d’options'},
-    {text:'Quelles sont les grandes tendances du secteur ',title:'Tendances sectorielles'},
-    {text:'Aide-moi à interpréter ces données et à en tirer des conclusions : ',title:'Interprétation de données'},
   ]},
 ];

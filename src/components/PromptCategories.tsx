@@ -10,7 +10,7 @@ export function PromptCategories({onPick}:{onPick:(text:string)=>void}){
   const category=PROMPT_CATEGORIES.find(c=>c.id===open);
   return <div className="prompt-zone">
     <div className="prompt-chips" aria-label="Catégories d’idées" inert={!!category}>
-      {PROMPT_CATEGORIES.map((c,i)=><button key={c.id} onClick={()=>setOpen(c.id)} aria-expanded={open===c.id} style={{animationDelay:`${i*30}ms`}}><c.icon size={14}/>{c.label}</button>)}
+      {PROMPT_CATEGORIES.map((c,i)=><button key={c.id} onClick={()=>setOpen(c.id)} aria-expanded={open===c.id} style={{animationDelay:`${i*30}ms`}}><c.icon size={16} strokeWidth={1.7}/>{c.label}</button>)}
     </div>
     {category&&<div className="prompt-panel" role="region" aria-label={`Idées · ${category.label}`}
       onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();setOpen(null)}}}>

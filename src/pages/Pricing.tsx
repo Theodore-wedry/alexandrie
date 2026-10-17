@@ -1,23 +1,87 @@
 import {useEffect, useState, type ReactNode} from 'react';
-import {ArrowLeft, Check, ChevronDown, CreditCard, Loader2} from 'lucide-react';
+import {ArrowLeft, BadgeCheck, CalendarClock, FileText, FolderKanban, Gem, HardDrive, Blocks, BookMarked, Check, ChevronDown, Cloud, Code2, CreditCard, Download, FileUp, FlaskConical, Gauge, History, Layers, LifeBuoy, Loader2, MessageSquare, Monitor, Palette, Rocket, SlidersHorizontal, Zap, type LucideIcon} from 'lucide-react';
 import {PLANS, PLAN_ORDER, formatPrice, type Plan, type PlanId} from '../lib/plans';
 import {openBillingPortal, startCheckout} from '../lib/billing';
 import {Modal} from '../components/Modal';
 
-function PlanCard({plan,current,highlighted,pending,onChoose}:{plan:Plan,current:boolean,highlighted:boolean,pending:boolean,onChoose:()=>void}){
-  const cta=current?'Ton offre actuelle':plan.price===0?'Revenir à l’offre Gratuite':`Choisir ${plan.name}`;
+const FEATURE_ICONS:[RegExp,LucideIcon][]=[
+  [/^Tout /,Layers],[/Ultra/,Gem],[/planifiées/,CalendarClock],[/cloud/i,Cloud],[/stockage/,HardDrive],[/Documents/,FileText],[/^Projets/,FolderKanban],[/Personnalisation de Lux/,Palette],[/Lux/,Monitor],[/OpenMind/,Code2],
+  [/utilisation|Usage/i,Gauge],[/effort/i,SlidersHorizontal],[/Mémoire/,BookMarked],[/Skills|Plugins/,Blocks],
+  [/Historique/,History],[/File prioritaire/,Zap],[/Fichiers/,FileUp],[/Export/,Download],[/Badge/,BadgeCheck],
+  [/Avant-première/,FlaskConical],[/nouveautés/,Rocket],[/Support/,LifeBuoy],[/Alexandrie/,MessageSquare],
+];
+const iconFor=(f:string)=>FEATURE_ICONS.find(([re])=>re.test(f))?.[1]??Check;
+
+function PlanCard({plan,current,highlighted,pending,onChoose,nav}:{plan:Plan,current:boolean,highlighted:boolean,pending:boolean,onChoose:()=>void,nav:(path:string)=>void}){
+  const cta=current?'Ton offre actuelle':`Passer à ${plan.name}`;
   return <article id={`offre-${plan.id}`} className={`price-card ${plan.highlight?`is-${plan.highlight}`:''} ${highlighted?'is-target':''} ${current?'is-current':''}`}>
     <header>
       <h2>{plan.name}</h2>
       {current?<span className="price-flag">Ton offre</span>:plan.highlight==='popular'&&<span className="price-flag popular"><span className="green-dot"/>Le plus populaire</span>}
     </header>
-    <div className="price-amount"><strong>{formatPrice(plan.price)}</strong><span>/mois</span></div>
     <p className="price-tagline">{plan.tagline}</p>
-    <button className={plan.highlight==='popular'?'primary':'secondary'} disabled={current||pending} onClick={onChoose}>
+    <div className="price-amount"><sup>€</sup><strong>{plan.price}</strong><span>/ mois</span></div>
+    <button className={plan.highlight==='popular'?'primary price-cta':'secondary price-cta'} disabled={current||pending} onClick={onChoose}>
       {pending&&<Loader2 size={16} className="spin-icon"/>}{cta}
     </button>
-    <ul className="price-features">{plan.features.map(f=><li key={f}><Check size={15}/>{f}</li>)}</ul>
+    <ul className="price-features">{plan.features.map(f=>{const Icon=iconFor(f);return <li key={f}><Icon size={18} strokeWidth={1.6}/>{f}</li>})}</ul>
+    <footer className="price-foot">
+      <span>{plan.id==='max'?'Utilisation étendue, sous réserve de mesures de prévention des abus.':'Sans engagement, résiliable à tout moment.'}</span>
+      <button className="inline-link" onClick={()=>nav('/parametres/utilisation')}>En savoir plus sur les limites</button>
+    </footer>
   </article>;
+}
+
+/** Offres proposées à l’achat : l’offre Gratuite n’est pas affichée. */
+const PAID=PLAN_ORDER.filter(id=>PLANS[id].price>0);
+
+type Cell=boolean|string;
+const COMPARE:{group:string,rows:[string,Cell,Cell,Cell,Cell][]}[]=[
+  {group:'Alexandrie',rows:[
+    ['Chat Alexandrie',true,true,true,true],
+    ['Modèles','Alexandrie 1, Flash','Alexandrie 1, Flash','Alexandrie 1, Flash','+ Alexandrie 1 Ultra'],
+    ['Utilisation','Découverte','Étendue','5× BASIC','20× BASIC'],
+    ['Niveaux d’effort','Faible, Moyen','Tous','Tous','Tous'],
+    ['Mémoire personnalisée',false,true,true,true],
+    ['Historique des conversations',true,'Illimité','Illimité','Illimité'],
+    ['Projets',false,true,true,true],
+    ['Stockage de fichiers',false,'5 Go','20 Go','100 Go'],
+    ['Documents volumineux',false,false,'500 pages','500 pages'],
+    ['Pièces jointes images et PDF',true,true,true,true],
+    ['Fichiers plus volumineux',false,false,true,true],
+    ['Export des conversations',false,false,true,true],
+    ['File prioritaire aux heures de pointe',false,false,true,true],
+  ]},
+  {group:'Outils',rows:[
+    ['OpenMind',false,true,'Plus de projets','Plus de projets'],
+    ['Skills et Plugins',false,true,true,true],
+    ['Lux',false,false,false,true],
+    ['Lux dans le cloud',false,false,false,true],
+    ['Tâches Lux planifiées',false,false,false,true],
+    ['Personnalisation de Lux',false,false,false,true],
+  ]},
+  {group:'Compte',rows:[
+    ['Accès anticipé aux nouveautés',false,true,true,true],
+    ['Avant-première sur les nouveaux modèles',false,false,false,true],
+    ['Badge sur le profil',false,'BASIC','PRO','MAX'],
+    ['Support direct',false,false,false,'Sous 24 h'],
+  ]},
+];
+
+function Compare({current}:{current:PlanId}){
+  const cell=(v:Cell)=>v===true?<Check size={16} aria-label="Inclus"/>:v===false?<span className="compare-none" aria-label="Non inclus">–</span>:<span>{v}</span>;
+  return <section className="compare" aria-label="Comparer les offres">
+    <h2>Comparer les offres</h2>
+    <div className="compare-scroll">
+      <table>
+        <thead><tr><th/>{PAID.map(id=><th key={id} className={id===current?'is-current':''}>{PLANS[id].name}<small>{formatPrice(PLANS[id].price)}{PLANS[id].price?' / mois':''}</small></th>)}</tr></thead>
+        {COMPARE.map(g=><tbody key={g.group}>
+          <tr className="compare-group"><th scope="rowgroup">{g.group}</th><td colSpan={3}/></tr>
+          {g.rows.map(([label,,...cells])=><tr key={label}><th scope="row">{label}</th>{cells.map((c,i)=><td key={i} className={PAID[i]===current?'is-current':''}>{cell(c)}</td>)}</tr>)}
+        </tbody>)}
+      </table>
+    </div>
+  </section>;
 }
 
 function Faq({items}:{items:{q:string,a:ReactNode}[]}){
@@ -53,11 +117,12 @@ export function Pricing({currentPlan,target,onBack,nav}:{currentPlan:PlanId,targ
     <div className="pricing-intro">
       <span className="section-kicker">Abonnement</span>
       <h1>Une offre pour chaque ambition.</h1>
-      <p>Commence gratuitement, change d’offre quand tu veux.</p>
+      <p>Plus de possibilités, sans engagement. Change d’offre quand tu veux.</p>
     </div>
     <div className="price-grid">
-      {PLAN_ORDER.map(id=><PlanCard key={id} plan={PLANS[id]} current={id===currentPlan} highlighted={id===target} pending={pending===id} onChoose={()=>choose(id)}/>)}
+      {PAID.map(id=><PlanCard key={id} plan={PLANS[id]} current={id===currentPlan} highlighted={id===target} pending={pending===id} onChoose={()=>choose(id)} nav={nav}/>)}
     </div>
+    <Compare current={currentPlan}/>
     <p className="pricing-note">Prix mensuels, sans engagement. Le paiement en ligne n’est pas encore ouvert : aucun prélèvement n’est effectué.</p>
     <Faq items={[
       {q:'Quelles sont les limites exactes ?',a:<>Chaque offre dispose de quotas de messages et de projets, réinitialisés chaque jour ou chaque mois. Tes limites exactes et ton utilisation en temps réel sont détaillées dans la <button className="inline-link" onClick={()=>nav('/parametres/utilisation')}>page Utilisation</button>.</>},

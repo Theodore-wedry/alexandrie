@@ -8,18 +8,28 @@ const TONE={neutre:'neutre',chaleureux:'chaleureux',direct:'direct'};
 /**
  * Texte de mémoire joint à chaque message (`ChatRequest.memory`).
  * Le serveur l’insérera dans le prompt système du modèle.
+ * Le profil rempli à l’accueil est toujours transmis ; les souvenirs dépendent de l’offre.
  */
-export function buildMemoryContext(s:Settings):string|undefined{
+export function buildMemoryContext(s:Settings,withMemories=true):string|undefined{
   if(!s.memoryEnabled)return;
   const lines=[
     s.firstName&&`Prénom : ${s.firstName}.`,
     s.nickname&&`À appeler : ${s.nickname}.`,
     s.job&&`Métier : ${s.job}.`,
     s.interests&&`Centres d’intérêt : ${s.interests}.`,
+    s.city&&`Ville : ${s.city}.`,
+    s.company&&`Entreprise : ${s.company}.`,
+    s.sector&&`Secteur : ${s.sector}.`,
+    s.goals&&`Objectifs : ${s.goals}`,
+    s.currentProjects&&`Projets en cours : ${s.currentProjects}`,
+    s.tools&&`Outils utilisés : ${s.tools}.`,
+    `Niveau d’expertise : ${s.expertise}.`,
+    s.formats.length>0&&`Formats préférés : ${s.formats.join(', ')}.`,
+    s.avoid&&`À éviter : ${s.avoid}`,
     s.aboutMe&&`À savoir : ${s.aboutMe}`,
     `Préférences : ton ${TONE[s.tone]}, ${LENGTH[s.responseLength]}, en ${LANGUAGE[s.responseLanguage]}.`,
     s.responseStyle&&`Consignes de réponse : ${s.responseStyle}`,
-    ...s.memories.map(m=>`Souvenir : ${m.text}`),
+    ...(withMemories?s.memories.map(m=>`Souvenir : ${m.text}`):[]),
   ].filter(Boolean);
   return lines.join('\n');
 }

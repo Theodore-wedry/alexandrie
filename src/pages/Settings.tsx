@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react';
-import {ArrowLeft, ArrowUpRight, Download, LogOut, Monitor, Moon, Sun, Trash2, User} from 'lucide-react';
+import {ArrowLeft, ArrowUpRight, Download, LogOut, Trash2, User} from 'lucide-react';
 import {APP_VERSION, SECTIONS, type SectionId} from './settings-sections';
 import {updateSettings, useSettings, type Settings as SettingsT} from '../lib/settings';
 import {PLANS, PLAN_ORDER, planStore, requiredPlan, usePlan} from '../lib/plans';
@@ -7,6 +7,7 @@ import {openBillingPortal} from '../lib/billing';
 import {UsagePanel} from './Usage';
 import {Avatar, PlanBadge} from '../components/Sidebar';
 import {ConfirmModal, Modal} from '../components/Modal';
+import {deleteMyAccount, exportMyData, useAccount} from '../lib/account';
 
 
 function Row({label,hint,children,stack}:{label:string,hint?:ReactNode,children:ReactNode,stack?:boolean}){
@@ -58,6 +59,20 @@ export function SettingsPage(p:Props){
   const s=useSettings();
   const plan=usePlan();
   const [confirm,setConfirm]=useState<'history'|'account'|null>(null);
+  const account=useAccount();
+  // Historique et compte enregistrés sur le serveur (base de données) pour un étudiant connecté.
+  const synced=account.history&&account.user?.role==='student';
+  const [password,setPassword]=useState('');
+  const [deleting,setDeleting]=useState(false);
+  const [deleteError,setDeleteError]=useState('');
+  const [exporting,setExporting]=useState(false);
+  const closeDelete=()=>{setConfirm(null);setPassword('');setDeleteError('')};
+  const deleteAccount=async()=>{
+    setDeleting(true);setDeleteError('');
+    try{await deleteMyAccount(password);setPassword('');p.onDeleteAccount()}
+    catch(e){setDeleteError(e instanceof Error?e.message:'Suppression impossible pour le moment.')}
+    finally{setDeleting(false)}
+  };
   const [portal,setPortal]=useState(false);
   const photoRef=useRef<HTMLInputElement>(null);
   const navRef=useRef<HTMLElement>(null);
@@ -68,13 +83,9 @@ export function SettingsPage(p:Props){
 
   const content:Record<SectionId,ReactNode>={
     general:<>
-      <Row label="Thème" hint="Système suit le réglage de ton appareil.">
-        <Segmented label="Thème" value={s.theme} onChange={set('theme')} options={[{id:'light',label:'Clair',icon:<Sun size={14}/>},{id:'dark',label:'Sombre',icon:<Moon size={14}/>},{id:'system',label:'Système',icon:<Monitor size={14}/>}]}/>
-      </Row>
       <Row label="Langue" hint="Langue de l’interface.">
         <select className="settings-select" aria-label="Langue" value={s.language} onChange={e=>set('language')(e.target.value as SettingsT['language'])}>
           <option value="fr">Français</option>
-          <option value="en" disabled>English (bientôt)</option>
         </select>
       </Row>
       <Row label="Taille du texte" hint="Appliquée aux conversations et au champ de saisie.">
@@ -85,7 +96,7 @@ export function SettingsPage(p:Props){
       <Row label="Ton prénom"><input className="settings-input" aria-label="Ton prénom" value={s.firstName} maxLength={30} placeholder="Ton prénom" autoComplete="given-name" onChange={e=>set('firstName')(e.target.value)}/></Row>
       <Row label="Comment Alexandrie doit t’appeler" hint="Un surnom, ton prénom, ou rien du tout."><input className="settings-input" aria-label="Comment Alexandrie doit t’appeler" value={s.nickname} maxLength={30} placeholder={s.firstName||'Ton surnom'} onChange={e=>set('nickname')(e.target.value)}/></Row>
       <Row stack label="Ce qu’Alexandrie doit savoir sur toi" hint="Ton métier, tes centres d’intérêt, tes objectifs…">
-        <TextArea label="Ce qu’Alexandrie doit savoir sur toi" value={s.aboutMe} onChange={set('aboutMe')} placeholder="Je suis étudiante en architecture à Lyon, je prépare mon diplôme…"/>
+        <TextArea label="Ce qu’Alexandrie doit savoir sur toi" value={s.aboutMe} onChange={set('aboutMe')} placeholder="Je suis architecte à Lyon, je lance mon agence…"/>
       </Row>
       <Row stack label="Comment elle doit répondre" hint="Longueur, format, niveau de détail…">
         <TextArea label="Comment elle doit répondre" value={s.responseStyle} onChange={set('responseStyle')} placeholder="Va droit au but, utilise des listes, donne des exemples concrets…"/>
@@ -112,7 +123,7 @@ export function SettingsPage(p:Props){
       <Row label="Adresse email" hint="Utilisée pour ton compte et tes factures.">
         <input className="settings-input" type="email" aria-label="Adresse email" value={s.email} placeholder="toi@exemple.fr" autoComplete="email" onChange={e=>set('email')(e.target.value)}/>
       </Row>
-      <Row label="Déconnexion" hint="Tes conversations restent sur cet appareil.">
+      <Row label="Déconnexion" hint={synced?'Tes conversations restent enregistrées dans ton compte.':'Tes conversations restent sur cet appareil.'}>
         <button className="secondary small" onClick={p.onLogout}><LogOut size={15}/>Se déconnecter</button>
       </Row>
       <Row label="Supprimer le compte" hint="Supprime ton profil, tes préférences et toutes tes conversations.">
@@ -139,8 +150,11 @@ export function SettingsPage(p:Props){
       <Row label="Exporter mes conversations" hint={`${p.conversationCount} conversation${p.conversationCount>1?'s':''}, au format JSON.`}>
         {plan.entitlements.exportConversations
           ?<button className="secondary small" disabled={!p.conversationCount} onClick={p.onExport}><Download size={15}/>Exporter</button>
-          :<button className="secondary small" onClick={()=>p.nav('/abonnement#pro')}>Inclus avec {requiredPlan(e=>e.exportConversations).name}<ArrowUpRight size={14}/></button>}
+          :<button className="secondary small" onClick={()=>p.nav(`/abonnement#${requiredPlan(e=>e.exportConversations).id}`)}>Inclus avec {requiredPlan(e=>e.exportConversations).name}<ArrowUpRight size={14}/></button>}
       </Row>
+      {synced&&<Row label="Télécharger toutes mes données" hint="Profil, conversations, requêtes et compteurs enregistrés sur le serveur, au format JSON.">
+        <button className="secondary small" disabled={exporting} onClick={async()=>{setExporting(true);try{await exportMyData();p.notify('Export prêt')}catch(e){p.notify(e instanceof Error?e.message:'Export impossible pour le moment.')}finally{setExporting(false)}}}><Download size={15}/>Télécharger</button>
+      </Row>}
       <Row label="Supprimer tout l’historique" hint="Cette action est définitive.">
         <button className="secondary small danger-text" disabled={!p.conversationCount} onClick={()=>setConfirm('history')}><Trash2 size={15}/>Tout supprimer</button>
       </Row>
@@ -157,6 +171,7 @@ export function SettingsPage(p:Props){
       <Row label="Version"><span className="settings-value">Alexandrie {APP_VERSION} · aperçu</span></Row>
       <Row label="Mentions légales"><button className="text-button" onClick={()=>p.nav('/mentions-legales')}>Consulter<ArrowUpRight size={14}/></button></Row>
       <Row label="Confidentialité"><button className="text-button" onClick={()=>p.nav('/confidentialite')}>Consulter<ArrowUpRight size={14}/></button></Row>
+      <Row label="Conditions d’utilisation"><button className="text-button" onClick={()=>p.nav('/conditions-utilisation')}>Consulter<ArrowUpRight size={14}/></button></Row>
       <p className="settings-footnote">Alexandrie est propulsée par des modèles d’IA tiers.</p>
     </>,
   };
@@ -171,8 +186,22 @@ export function SettingsPage(p:Props){
       <h2>{current.label}</h2>
       {content[p.section]}
     </div>
-    {confirm==='history'&&<ConfirmModal danger title="Supprimer tout l’historique ?" body="Toutes tes conversations seront définitivement supprimées de cet appareil." confirm="Tout supprimer" onConfirm={p.onDeleteHistory} onClose={()=>setConfirm(null)}/>}
-    {confirm==='account'&&<ConfirmModal danger title="Supprimer ton compte ?" body="Ton profil, tes préférences et toutes tes conversations seront supprimés. Cette action est définitive." confirm="Supprimer mon compte" onConfirm={p.onDeleteAccount} onClose={()=>setConfirm(null)}/>}
-    {portal&&<Modal label="Gestion de l’abonnement" onClose={()=>setPortal(false)}><div className="modal-icon"><User size={22}/></div><h2>Bientôt disponible</h2><p>La gestion de l’abonnement ouvrira avec le paiement en ligne.</p><div className="modal-actions"><button className="primary" onClick={()=>setPortal(false)}>Compris</button></div></Modal>}
+    {confirm==='history'&&<ConfirmModal danger title="Supprimer tout l’historique ?" body={synced?'Toutes tes conversations seront définitivement supprimées de ton compte, sur tous tes appareils.':'Toutes tes conversations seront définitivement supprimées de cet appareil.'} confirm="Tout supprimer" onConfirm={p.onDeleteHistory} onClose={()=>setConfirm(null)}/>}
+    {confirm==='account'&&!synced&&<ConfirmModal danger title="Supprimer ton compte ?" body="Ton profil, tes préférences et toutes tes conversations seront supprimés. Cette action est définitive." confirm="Supprimer mon compte" onConfirm={p.onDeleteAccount} onClose={()=>setConfirm(null)}/>}
+    {confirm==='account'&&synced&&<Modal label="Supprimer ton compte" onClose={closeDelete}>
+      <div className="modal-icon"><Trash2 size={22}/></div>
+      <h2>Supprimer ton compte ?</h2>
+      <p>Ton compte, ton profil, toutes tes conversations et tes compteurs seront définitivement effacés du serveur. Les statistiques d’usage restent, sans lien avec toi.</p>
+      <form onSubmit={e=>{e.preventDefault();if(password)void deleteAccount()}}>
+        <label htmlFor="delete-password">Confirme avec ton mot de passe</label>
+        <input id="delete-password" className="settings-input" type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/>
+        {deleteError&&<p role="status" className="signup-message">{deleteError}</p>}
+        <div className="modal-actions">
+          <button type="button" className="secondary" onClick={closeDelete}>Annuler</button>
+          <button className="primary danger" disabled={!password||deleting}>{deleting?'Suppression…':'Supprimer mon compte'}</button>
+        </div>
+      </form>
+    </Modal>}
+    {portal&&<Modal label="Gestion de l’abonnement" onClose={()=>setPortal(false)}><div className="modal-icon"><User size={22}/></div><h2>Gestion de l’abonnement</h2><p>La gestion de l’abonnement ouvrira avec le paiement en ligne.</p><div className="modal-actions"><button className="primary" onClick={()=>setPortal(false)}>Compris</button></div></Modal>}
   </section>;
 }

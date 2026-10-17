@@ -1,16 +1,22 @@
 import {lazy, Suspense, memo, useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {ArrowDown, Check, Code2, Copy, FileText, Menu, MessageSquare, Monitor, Moon, PanelLeftOpen, Pencil, RotateCcw, Sun, ThumbsDown, ThumbsUp, Upload, WifiOff} from 'lucide-react';
+import {ArrowDown, BarChart3, Check, Code2, Copy, FileText, Menu, MessageSquare, Monitor, PanelLeftOpen, Pencil, Shield, RotateCcw, ThumbsDown, ThumbsUp, Upload, WifiOff, X} from 'lucide-react';
 import {uid, remove, type Attachment, type Effort, type Message} from './storage';
 import {useStore} from './lib/store';
 import {convStore, storageErrorStore, updateConversation, updateMessage, useConversations} from './lib/conversations';
-import {effortLabel, resolveTheme, settingsStore, updateSettings, useSettings} from './lib/settings';
+import {effortLabel, resolveTheme, type ModelId, settingsStore, updateSettings, useSettings} from './lib/settings';
 import {PLANS, PLAN_ORDER, planStore, requiredPlan, usePlan, type PlanId} from './lib/plans';
 import {formatCountdown, formatReset, getUsage, nextDailyReset, recordMessage, useUsage} from './lib/usage';
-import {generateTitle, sendFeedback, streamChat} from './lib/api';
+import {attachmentPayload, ChatError, generateTitle, sendFeedback, storePayload, streamChat} from './lib/api';
+import {accountStore, initAccount, logout as accountLogout, useAccount} from './lib/account';
 import {createTypewriter} from './lib/typewriter';
 import {buildMemoryContext, rememberFrom} from './lib/memory';
+import {projectStore, updateProject, useProjects} from './lib/projects';
+import {ProjectsPage} from './pages/Projects';
+import {BetaPage} from './pages/Beta';
+import {ProjectsIcon} from './components/BrandIcons';
+import {ADMIN_BUILD, adminStore, isAdmin, useAdmin} from './lib/admin';
 import {Logo} from './components/Logo';
-import {InfinityLoader, InfinityMark} from './components/InfinityLoader';
+import {InfinityLoader} from './components/InfinityLoader';
 const MessageMarkdown=lazy(()=>import('./components/MessageMarkdown').then(m=>({default:m.MessageMarkdown})));
 import {Composer} from './components/Composer';
 import {PromptCategories} from './components/PromptCategories';
@@ -20,8 +26,12 @@ import {ConfirmModal, Modal} from './components/Modal';
 import {Pricing} from './pages/Pricing';
 import {SettingsPage} from './pages/Settings';
 import {isSection} from './pages/settings-sections';
-import {LegalPage} from './pages/Marketing';
-import {ModulePage} from './pages/ModulePage';
+import {LegalPage, LEGAL_ROUTES} from './pages/Legal';
+const ModulePage=lazy(()=>import('./pages/ModulePage').then(m=>({default:m.ModulePage})));
+// Espace Analyse : chargé seulement quand l’administrateur l’ouvre.
+const AnalysePage=lazy(()=>import('./admin/Analyse').then(m=>({default:m.AnalysePage})));
+// Recrutement (/rejoindre) : page publique, chargée à part.
+const RecruitPage=lazy(()=>import('./pages/Recruit').then(m=>({default:m.RecruitPage})));
 import {ExtensionsPage} from './pages/Extensions';
 import {MemoryPage} from './pages/Memory';
 import {Landing} from './pages/Landing';
@@ -33,7 +43,18 @@ type Stream={convId:string,msgId:string,text:string,phase:'thinking'|'writing'};
 const isMac=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent);
 const SHORTCUT=isMac?'⌘':'Ctrl';
 const MAX_FILES=4,MAX_FILE_SIZE=5*1024*1024;
+const TEXT_FILE=/\.(txt|md|csv|json|tex|py|js|ts|java|c|cpp|html|css)$/i;
 const APP_ROUTES=['/work','/openmind','/lux','/abonnement','/memoire','/skills','/plugins'];
+
+/** Modèle réellement utilisé : Ultra retombe sur Alexandrie 1 si l’offre ne l’inclut pas. */
+const effectiveModel=(model:ModelId|undefined,ultra:boolean):ModelId=>!model||(model==='aikida-1-ultra'&&!ultra)?'aikida-1':model;
+
+/** Instructions du projet de la conversation, jointes aux requêtes. */
+const projectContext=(convId:string)=>{
+  const pid=convStore.get().find(c=>c.id===convId)?.projectId;
+  const p=pid?projectStore.get().find(x=>x.id===pid):undefined;
+  return p?{name:p.name,instructions:p.instructions}:undefined;
+};
 
 /** Effort réellement utilisé : retombe sur Moyen si l’offre n’inclut pas le niveau mémorisé. */
 const effectiveEffort=(effort:Effort,allowed:Effort[]):Effort=>allowed.includes(effort)?effort:'moyen';
@@ -42,7 +63,6 @@ const AssistantMessage=memo(function AssistantMessage({m,text,phase,isLast,busy,
   m:Message,text:string,phase:Stream['phase']|null,isLast:boolean,busy:boolean,
   onCopy:(text:string)=>void,onRegenerate:(id:string)=>void,onFeedback:(id:string,value:'up'|'down')=>void,
 }){
-  const meta=m.effort?effortLabel(m.effort):m.mode;
   const thinking=phase==='thinking';
   // Le loader s’efface en fondu dès le premier mot, pendant que l’avatar réapparaît.
   const [leaving,setLeaving]=useState(false);
@@ -63,7 +83,7 @@ const AssistantMessage=memo(function AssistantMessage({m,text,phase,isLast,busy,
       </span>
       {thinking
         ?m.effort==='fort'&&<span className="thinking-label">Réflexion en cours…</span>
-        :<><strong>Alexandrie</strong><span>AIKIDA 1{meta?` · ${meta}`:''}</span>{phase&&<span className="green-dot pulse" aria-hidden="true"/>}</>}
+        :<><strong>Alexandrie</strong>{phase&&<span className="green-dot pulse" aria-hidden="true"/>}</>}
     </div>
     {!thinking&&<div className="message-text"><Suspense fallback={<p>{text}</p>}><MessageMarkdown text={text} streaming={!!phase}/></Suspense></div>}
     {m.stopped&&!phase&&<p className="message-status">Génération arrêtée.</p>}
@@ -88,7 +108,9 @@ export function App(){
   const convs=useConversations();
   const storageError=useStore(storageErrorStore);
   const [systemDark,setSystemDark]=useState(resolveTheme('system')==='dark');
-  const theme=settings.theme==='system'?(systemDark?'dark':'light'):settings.theme;
+  // L’app suit le thème de l’appareil ; seul l’espace admin (Analyse) garde un bouton clair / sombre.
+  const adminRoute=route==='/analyse'||route.startsWith('/analyse/');
+  const theme=adminRoute&&settings.theme!=='system'?settings.theme:systemDark?'dark':'light';
 
   const [sidebar,setSidebar]=useState(true);
   const [mobile,setMobile]=useState(false);
@@ -103,6 +125,10 @@ export function App(){
   const [limitModal,setLimitModal]=useState(false);
   const [dragging,setDragging]=useState(false);
   const [showJump,setShowJump]=useState(false);
+  /** Projet de la prochaine conversation, choisi depuis la page Projets. */
+  const [pendingProject,setPendingProject]=useState<string|null>(null);
+  const projects=useProjects();
+  const pendingProjectInfo=projects.find(p=>p.id===pendingProject);
 
   const abortRef=useRef<AbortController|null>(null);
   const stopRef=useRef<(()=>void)|null>(null);
@@ -116,9 +142,15 @@ export function App(){
   const messages=current?.messages??[];
   const chat=route.startsWith('/chat');
   const settingsRoute=route.startsWith('/parametres');
-  const appPage=chat||settingsRoute||APP_ROUTES.includes(route);
-  const limit=plan.entitlements.messagesPerDay;
-  const remaining=Math.max(0,limit-usage.messages);
+  const projectsRoute=route.startsWith('/projets');
+  const appPage=chat||settingsRoute||projectsRoute||APP_ROUTES.includes(route);
+  const admin=useAdmin();
+  const account=useAccount();
+  // Serveur configuré : comptes et quota de requêtes gérés côté serveur (seule source de vérité).
+  const server=account.enabled;
+  const limit=server?account.quota?.limit??Infinity:plan.entitlements.messagesPerDay;
+  // Mode admin : messages illimités.
+  const remaining=server?(account.quota?.remaining??(account.user?Infinity:0)):admin?Infinity:Math.max(0,limit-usage.messages);
   const name=settings.nickname||settings.firstName;
   const effort=effectiveEffort(settings.effort,plan.entitlements.efforts);
 
@@ -128,6 +160,10 @@ export function App(){
     setRoute(p);setHash(h);setMobile(false);
     if(!h)window.scrollTo(0,0);
   },[]);
+
+  useEffect(()=>{initAccount()},[]);
+  // L’espace de travail est réservé aux étudiants connectés.
+  useEffect(()=>{if(account.ready&&!account.user&&appPage)nav('/connexion')},[account.ready,account.user,appPage,nav]);
 
   useEffect(()=>{
     const pop=()=>{setRoute(location.pathname);setHash(location.hash.slice(1))};
@@ -146,7 +182,9 @@ export function App(){
   useEffect(()=>{if(notice){const t=setTimeout(()=>setNotice(''),2600);return()=>clearTimeout(t)}},[notice]);
 
   const stop=useCallback(()=>{abortRef.current?.abort();stopRef.current?.()},[]);
-  const newChat=useCallback(()=>{stop();setInput('');setAttachments([]);setError('');nav('/chat');setTimeout(()=>textareaRef.current?.focus())},[stop,nav]);
+  // Changer de conversation ou de page n’arrête pas une réponse en cours : elle continue et s’enregistre dans sa conversation.
+  const newChat=useCallback(()=>{setInput('');setAttachments([]);setError('');setPendingProject(null);nav('/chat');setTimeout(()=>textareaRef.current?.focus())},[nav]);
+  const newProjectChat=(projectId:string)=>{newChat();setPendingProject(projectId)};
 
   useEffect(()=>{
     const key=(e:KeyboardEvent)=>{
@@ -187,16 +225,22 @@ export function App(){
     try{
       const req={
         conversationId:convId,
-        messages:history.filter(m=>m.text||m.attachments?.length).map(m=>({role:m.role,content:m.text,attachments:m.attachments?.map(({name,type})=>({name,type}))})),
+        // Seul le dernier message transmet le contenu de ses fichiers ; les précédents, leur nom.
+        messages:history.filter(m=>m.text||m.attachments?.length).map((m,i,all)=>({role:m.role,content:m.text,attachments:m.attachments?.map(a=>i===all.length-1?attachmentPayload(a):{name:a.name,type:a.type})})),
         effort,
+        model:effectiveModel(s.model,PLANS[planStore.get()].entitlements.ultra),
         personalization:{name:s.nickname||s.firstName||undefined,aboutMe:s.aboutMe||undefined,responseStyle:s.responseStyle||undefined,tone:s.tone},
-        memory:PLANS[planStore.get()].entitlements.memory?buildMemoryContext(s):undefined,
+        memory:buildMemoryContext(s,PLANS[planStore.get()].entitlements.memory),
+        project:projectContext(convId),
+        mode:s.alma&&accountStore.get().user?.role==='admin'?'alma' as const:undefined,
       };
       for await(const chunk of streamChat(req,controller.signal))tw.push(chunk);
       await tw.finish();
-    }catch{
+    }catch(e){
       tw.stop();
-      if(!controller.signal.aborted)failure='La réponse a été interrompue. Réessaie dans un instant.';
+      if(!controller.signal.aborted)failure=e instanceof ChatError?e.message:'La réponse a été interrompue. Réessaie dans un instant.';
+      if(e instanceof ChatError&&e.code==='quota')setTimeout(openLimit,300);
+      if(e instanceof ChatError&&e.code==='auth')nav('/connexion');
     }
     const stopped=controller.signal.aborted;
     updateMessage(convId,msgId,{text:tw.shown,stopped:stopped||undefined,error:failure});
@@ -204,11 +248,12 @@ export function App(){
     abortRef.current=null;stopRef.current=null;
     setStream(null);
     // Dernier message du jour utilisé : on le signale une fois la réponse affichée.
-    if(getUsage().messages>=PLANS[planStore.get()].entitlements.messagesPerDay)setTimeout(openLimit,600);
+    if(accountStore.get().enabled?accountStore.get().quota?.remaining===0:!isAdmin()&&getUsage().messages>=PLANS[planStore.get()].entitlements.messagesPerDay)setTimeout(openLimit,600);
   }
 
   function send(){
     if((!input.trim()&&!attachments.length)||stream)return;
+    if(server&&!account.user){nav('/connexion');return}
     if(remaining<=0){openLimit();return}
     if(offline){setError('Tu es hors ligne. Reconnecte-toi pour réessayer.');return}
     setError('');
@@ -221,7 +266,10 @@ export function App(){
       updateConversation(id,c=>({...c,updated:now,messages:[...c.messages,userMsg,reply]}));
     }else{
       const newId=id=uid();
-      convStore.set(cs=>[{id:newId,title:'',titlePending:true,created:now,updated:now,messages:[userMsg,reply]},...cs]);
+      const projectId=pendingProject??undefined;
+      convStore.set(cs=>[{id:newId,title:'',titlePending:true,created:now,updated:now,projectId,messages:[userMsg,reply]},...cs]);
+      if(projectId)updateProject(projectId,{});
+      setPendingProject(null);
       nav('/chat/'+newId);
       generateTitle(text).then(title=>updateConversation(newId,c=>c.titlePending?{...c,title,titlePending:false}:c));
     }
@@ -235,7 +283,8 @@ export function App(){
   const regenerate=useCallback((msgId:string)=>{
     const conv=convStore.get().find(c=>c.id===active);
     if(!conv||abortRef.current)return;
-    if(getUsage().messages>=PLANS[planStore.get()].entitlements.messagesPerDay){openLimit();return}
+    const q=accountStore.get();
+    if(q.enabled?q.quota?.remaining===0:!isAdmin()&&getUsage().messages>=PLANS[planStore.get()].entitlements.messagesPerDay){openLimit();return}
     if(!navigator.onLine){setError('Tu es hors ligne. Reconnecte-toi pour régénérer.');return}
     const index=conv.messages.findIndex(m=>m.id===msgId);
     recordMessage();
@@ -266,9 +315,14 @@ export function App(){
     if(!files)return;
     const accepted:Attachment[]=[];
     for(const file of Array.from(files)){
-      if(!file.type.startsWith('image/')&&file.type!=='application/pdf'){setNotice('Choisis une image ou un PDF.');continue}
+      const text=file.type.startsWith('text/')||TEXT_FILE.test(file.name);
+      if(!file.type.startsWith('image/')&&file.type!=='application/pdf'&&!text){setNotice('Choisis une image, un PDF ou un fichier texte.');continue}
       if(file.size>MAX_FILE_SIZE){setNotice('Maximum 5 Mo par fichier.');continue}
-      accepted.push({name:file.name,type:file.type,url:file.type.startsWith('image/')?await readFile(file):undefined});
+      if(file.type.startsWith('image/')){accepted.push({name:file.name,type:file.type,url:await readFile(file)});continue}
+      // PDF et texte : contenu gardé en mémoire pour l’envoi, pas dans le stockage du navigateur.
+      const ref=uid();
+      storePayload(ref,text?{text:(await file.text()).slice(0,200_000)}:{data:await readFile(file)});
+      accepted.push({name:file.name,type:text?'text/plain':file.type,ref});
     }
     setAttachments(a=>{const next=[...a,...accepted];if(next.length>MAX_FILES)setNotice(`Maximum ${MAX_FILES} fichiers par message.`);return next.slice(0,MAX_FILES)});
     textareaRef.current?.focus();
@@ -282,12 +336,13 @@ export function App(){
   }:{};
 
   const toggleTheme=()=>updateSettings({theme:theme==='dark'?'light':'dark'});
-  const openConversation=(id:string)=>{stop();setInput('');setAttachments([]);setError('');nav('/chat/'+id)};
-  const logout=()=>{stop();remove('alex-user');updateSettings({firstName:'',nickname:''});nav('/decouvrir')};
+  const openConversation=(id:string)=>{setInput('');setAttachments([]);setError('');nav('/chat/'+id)};
+  // Avec un serveur, le profil reste attaché au compte : il disparaît de l'écran en quittant son espace, sans être effacé.
+  const logout=()=>{stop();remove('alex-user');if(server)accountLogout().then(()=>nav('/connexion'));else{updateSettings({firstName:'',nickname:''});nav('/')}};
   const clearAll=()=>{
     stop();convStore.set([]);
     Object.keys(localStorage).filter(k=>k.startsWith('alex-')).forEach(remove);
-    location.assign('/decouvrir');
+    location.assign('/');
   };
   const exportConversations=()=>{
     const data=JSON.stringify({application:'Alexandrie',exportedAt:new Date().toISOString(),conversations:convs.map(({id,title,created,updated,pinned,messages})=>({id,title,created:new Date(created).toISOString(),updated:new Date(updated??created).toISOString(),pinned:!!pinned,messages:messages.map(({role,text,attachments,effort})=>({role,text,effort,attachments:attachments?.map(a=>a.name)}))}))},null,2);
@@ -301,18 +356,19 @@ export function App(){
 
   const nextPlan=PLANS[PLAN_ORDER[Math.min(PLAN_ORDER.indexOf(plan.id)+1,PLAN_ORDER.length-1)]];
   const lockedTab=(id:'openmind'|'lux')=>id==='openmind'?!plan.entitlements.openmindProjectsPerMonth:!plan.entitlements.lux;
-  const openModule=(id:'openmind'|'lux')=>{stop();nav(`/${id}`)};
+  const openModule=(id:'openmind'|'lux')=>{nav(`/${id}`)};
 
   const composer=(variant:'welcome'|'bottom')=><Composer variant={variant} value={input} onChange={setInput} textareaRef={textareaRef}
     attachments={attachments} onRemoveAttachment={i=>setAttachments(a=>a.filter((_,j)=>j!==i))} onAddFiles={addFiles}
     onSend={send} onStop={stop} busy={!!stream}
-    effort={effort} allowedEfforts={plan.entitlements.efforts} onEffortChange={effort=>updateSettings({effort})} onLockedEffort={()=>nav('/abonnement#rat')} lockedPlanName={requiredPlan(e=>e.efforts.includes('fort')).name}
-    remaining={remaining} onLimit={openLimit} error={error} onRetry={()=>{setError('');send()}}/>;
+    effort={effort} allowedEfforts={plan.entitlements.efforts} onEffortChange={effort=>updateSettings({effort})} onLockedEffort={()=>nav('/abonnement#rat')} model={effectiveModel(settings.model,plan.entitlements.ultra)} ultraAllowed={plan.entitlements.ultra} onModelChange={model=>updateSettings({model})} alma={account.user?.role==='admin'?settings.alma:undefined} onAlmaChange={alma=>updateSettings({alma})} onLockedModel={()=>nav('/abonnement#max')} lockedPlanName={requiredPlan(e=>e.efforts.includes('fort')).name}
+    remaining={remaining} school={server} onLimit={openLimit} error={error} onRetry={()=>{setError('');send()}}/>;
 
   const lastUser=messages.map(m=>m.role).lastIndexOf('user');
 
   const chatView=<div className={`chat-content ${messages.length?'has-messages':''}`} {...dragProps}>
     {!messages.length?<div className="welcome">
+      {pendingProjectInfo&&<div className="project-context"><ProjectsIcon size={15}/>Dans le projet <strong>{pendingProjectInfo.name}</strong><button aria-label="Quitter le projet" onClick={()=>setPendingProject(null)}><X size={14}/></button></div>}
       <h1>Qu’as-tu en tête{name?`, ${name}`:''} ?</h1>
       {composer('welcome')}
       <PromptCategories onPick={text=>{setInput(text);requestAnimationFrame(()=>{const el=textareaRef.current;if(el){el.focus();el.setSelectionRange(text.length,text.length)}})}}/>
@@ -340,6 +396,7 @@ export function App(){
 
   const settingsSection=route.split('/')[2]??'general';
   const reset=nextDailyReset();
+  const serverReset=account.quota?new Date(account.quota.resetAt):reset;
 
   let page;
   if(chat)page=chatView;
@@ -348,11 +405,12 @@ export function App(){
     onLogout={logout} onDeleteAccount={clearAll} notify={setNotice} shortcut={SHORTCUT}/>;
   else if(route==='/abonnement')page=<Pricing currentPlan={plan.id} target={(hash in PLANS?hash:null) as PlanId|null} onBack={()=>history.length>1?history.back():nav('/chat')} nav={nav}/>;
   else if(route==='/work')page=<WorkHome open={nav}/>;
+  else if(projectsRoute)page=<ProjectsPage key={route} projectId={route.split('/')[2]??null} convs={convs} nav={nav} onNewChat={newProjectChat} onOpen={openConversation} notify={setNotice}/>;
   else if(route==='/memoire')page=<MemoryPage nav={nav} notify={setNotice}/>;
-  else if(route==='/skills'||route==='/plugins')page=<ExtensionsPage key={route} kind={route==='/skills'?'skills':'plugins'} nav={nav}/>;
+  else if(route==='/skills'||route==='/plugins')page=<ExtensionsPage key={route} kind={route==='/skills'?'skills':'plugins'} nav={nav} notify={setNotice}/>;
   else{
     const kind=route==='/openmind'?'openmind':'lux';
-    page=<ModulePage key={kind} kind={kind} hasAccess={!lockedTab(kind)} nav={nav}/>;
+    page=<Suspense fallback={<div className="module-loading" role="status">Chargement…</div>}><ModulePage key={kind} kind={kind} hasAccess={!lockedTab(kind)} nav={nav}/></Suspense>;
   }
 
   return <>
@@ -360,7 +418,7 @@ export function App(){
       <div className={`mobile-shade ${mobile?'visible':''}`} onClick={()=>setMobile(false)}/>
       <Sidebar convs={convs} activeId={chat?active:null} collapsed={!sidebar} mobileOpen={mobile} name={settings.firstName} avatar={settings.avatar} plan={plan} theme={theme} shortcut={SHORTCUT}
         onCollapse={()=>{setSidebar(false);setMobile(false)}} onNewChat={newChat} onSearch={()=>{setMobile(false);setPalette(true)}} onOpen={openConversation}
-        onDelete={setDeleting} onNavigate={p=>{stop();nav(p)}} onToggleTheme={toggleTheme} onLogout={logout} route={route}/>
+        onDelete={setDeleting} onNavigate={nav} streamingId={stream?.convId??null} onLogout={logout} route={route} isAdmin={account.user?.role==='admin'}/>
       <main className="workspace">
         <header className="workspace-header">
           <div>
@@ -369,32 +427,35 @@ export function App(){
             <button className="header-brand" onClick={newChat}>Alexandrie<span>.</span></button>
           </div>
           <div className="workspace-tabs" aria-label="Modules Alexandrie">
-            <button aria-pressed={chat} className={chat?'active':''} onClick={()=>{stop();nav(active?'/chat/'+active:'/chat')}}><MessageSquare size={13}/>Alexandrie</button>
+            <button aria-pressed={chat} className={chat?'active':''} onClick={()=>nav(active?'/chat/'+active:'/chat')}><MessageSquare size={13}/>Alexandrie</button>
             <button aria-pressed={route==='/openmind'} className={route==='/openmind'?'active':''} title="OpenMind" onClick={()=>openModule('openmind')}><Code2 size={13}/>OpenMind</button>
             <button aria-pressed={route==='/lux'} className={route==='/lux'?'active':''} title="LUX" onClick={()=>openModule('lux')}><Monitor size={13}/>LUX</button>
           </div>
-          <div className="header-right"><button className="icon-button" onClick={toggleTheme} aria-label="Changer le thème">{theme==='dark'?<Sun size={19}/>:<Moon size={19}/>}</button></div>
+          <div className="header-right">{account.user?.role==='admin'&&<button className="admin-toggle" title="Espace administrateur : inscrits, connexions, activité" onClick={()=>nav('/analyse')}><BarChart3 size={14}/>Analyse</button>}{!server&&ADMIN_BUILD&&<button className={`admin-toggle ${admin?'on':''}`} aria-pressed={admin} title="Mode admin : messages illimités" onClick={()=>{adminStore.set(!admin);setNotice(admin?'Mode admin désactivé':'Mode admin : messages illimités')}}><Shield size={14}/>Admin{admin&&<span>Illimité</span>}</button>}</div>
         </header>
         {offline&&<div className="offline"><WifiOff size={15}/>Tu es hors ligne. Tes conversations restent accessibles.</div>}
         {storageError&&<div className="offline">{storageError}</div>}
         {page}
       </main>
     </div>
+    :route==='/analyse'||route.startsWith('/analyse/')?<Suspense fallback={null}><AnalysePage route={route} nav={nav} theme={theme} toggleTheme={toggleTheme}/></Suspense>
+    :route==='/beta'?<BetaPage nav={nav}/>
+    :route==='/rejoindre'?<Suspense fallback={null}><RecruitPage nav={nav}/></Suspense>
     :(route==='/inscription'||route==='/connexion')?<Signup key={route} nav={nav} login={route==='/connexion'}/>
-    :['/mentions-legales','/confidentialite','/contact'].includes(route)?<LegalPage route={route} nav={nav} onClear={clearAll}/>
-    :<Landing nav={nav} toggleTheme={toggleTheme} theme={theme}/>}
+    :LEGAL_ROUTES.includes(route)?<LegalPage route={route} nav={nav} onClear={clearAll}/>
+    :<Landing nav={nav}/>}
 
     {notice&&<div className="toast" role="status"><Check size={16}/>{notice}</div>}
     {palette&&<SearchPalette convs={convs} onOpen={openConversation} onNewChat={newChat} onClose={()=>setPalette(false)}/>}
     {deleting&&<ConfirmModal danger title="Supprimer cette conversation ?" body={`« ${convs.find(c=>c.id===deleting)?.title||'Nouvelle conversation'} » sera définitivement supprimée.`} confirm="Supprimer"
-      onConfirm={()=>{convStore.set(cs=>cs.filter(c=>c.id!==deleting));if(active===deleting)newChat()}} onClose={()=>setDeleting(null)}/>}
+      onConfirm={()=>{if(stream?.convId===deleting)stop();convStore.set(cs=>cs.filter(c=>c.id!==deleting));if(active===deleting)newChat()}} onClose={()=>setDeleting(null)}/>}
     {limitModal&&<Modal label="Limite quotidienne atteinte" onClose={()=>setLimitModal(false)} className="limit-modal">
-      <div className="limit-visual"><InfinityMark width={76}/></div>
-      <h2>Tu as utilisé tes {limit} messages du jour</h2>
-      <p>Tes messages reviennent <strong>{formatReset(reset)}</strong> ({formatCountdown(reset)}).{plan.id!=='ramses'&&<> Avec <strong>{nextPlan.name}</strong>, passe à {nextPlan.entitlements.messagesPerDay} messages par jour.</>}</p>
+      <div className="limit-brand"><Logo symbol/><Logo/></div>
+      <h2>Tu as utilisé tes {server?account.quota?.limit??'':limit} {server?'requêtes':'messages'} du jour</h2>
+      <p>{server?'Elles':'Tes messages'} reviennent <strong>{formatReset(server?serverReset:reset)}</strong> ({formatCountdown(server?serverReset:reset)}).{plan.id!=='max'&&<> Passe au niveau supérieur pour continuer sans attendre : avec <strong>{nextPlan.name}</strong>{server?', tu profites de bien plus de requêtes chaque jour.':<>, jusqu’à {nextPlan.entitlements.messagesPerDay} messages par jour.</>}</>}</p>
       <div className="modal-actions">
         <button className="secondary" onClick={()=>setLimitModal(false)}>Plus tard</button>
-        <button className="primary" onClick={()=>{setLimitModal(false);nav(`/abonnement#${nextPlan.id}`)}}>Voir les offres</button>
+        {plan.id!=='max'&&<button className="primary" onClick={()=>{setLimitModal(false);nav(`/abonnement#${nextPlan.id}`)}}>Passer au niveau supérieur</button>}
       </div>
     </Modal>}
   </>;

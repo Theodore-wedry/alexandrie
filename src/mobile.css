@@ -1,0 +1,19 @@
+/* Ajustements tactiles et mobiles. Chargé en dernier ; rien ici ne s’applique à un ordinateur avec souris. */
+@media(hover:none) and (pointer:coarse){
+  /* Safari iOS zoome sur tout champ dont le texte fait moins de 16 px. */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{font-size:16px!important}
+  /* Pas de délai ni de double-tap zoom sur les contrôles, pas de flash gris au toucher. */
+  a,button,[role=button],label,summary,select{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+}
+@media(max-width:760px){
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  /* Liens de pied de page et de navigation légale : cibles tactiles plus confortables. */
+  .legal-page footer a,.lp-footer a{display:inline-block;padding:6px 0}
+  /* Accueil : la colonne unique ne doit pas s’élargir au-delà de l’écran, ni le titre « Alexandrie 1 » être coupé. */
+  /* Préfixe .lp : landing-v2.css est chargé après ce fichier, il faut une spécificité plus forte. */
+  .lp .lp-scene-inner{grid-template-columns:minmax(0,1fr)}
+  .lp .lp-models-hero{min-width:0;max-width:100%}
+  .lp .lp-models-hero h2{font-size:min(15vw,72px)!important}
+  .lp .lp-models-stage .aikida-orbit{width:100%}
+  .an-gate .modal-actions,.an-gate div:has(>button+button){display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+}
