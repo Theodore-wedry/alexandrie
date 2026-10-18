@@ -9,7 +9,7 @@
 .omw-modes{display:flex;background:var(--raised);padding:3px;border-radius:30px}
 .omw-modes>button{padding:6px 15px;border-radius:30px;font-size:13px;font-weight:500;color:var(--muted);border:1px solid transparent}
 .omw-modes>button.active{background:var(--bg);color:var(--text);border-color:var(--border)}
-.omw-modes>button:last-child.active{color:var(--accent)}
+.omw-modes>button:first-child.active{color:var(--accent)}
 .omw-new{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);padding:7px 10px;border-radius:9px}
 .omw-new:not(:disabled):hover{background:var(--raised);color:var(--text)}
 
@@ -33,9 +33,41 @@
 .omw-other>input{flex:1;padding:9px 13px;border-radius:12px;font-size:13.5px;background:var(--bg)}
 .omw-other>button{width:38px;border-radius:12px;background:var(--button);color:var(--button-text);display:grid;place-items:center}
 
-.omw-input{position:relative;display:flex;align-items:flex-end;gap:8px;border:1px solid var(--border);border-radius:26px;background:var(--raised);padding:10px 10px 10px 18px}
+.omw-input{position:relative;display:flex;flex-direction:column;gap:8px;border:1px solid var(--border);border-radius:26px;background:var(--raised);padding:10px}
+.omw-input-row{display:flex;align-items:flex-end;gap:6px}
+.omw-input.is-locked{opacity:.6}
+.omw-attach{width:34px;height:34px;flex-shrink:0;display:grid;place-items:center;border-radius:50%;color:var(--muted)}
+.omw-attach:not(:disabled):hover{background:var(--surface);color:var(--text)}
+.omw-pending{display:flex;gap:8px;flex-wrap:wrap;padding:2px 4px 0}
+.omw-pending>div{display:flex;align-items:center;gap:7px;padding:5px 6px 5px 5px;border:1px solid var(--border);border-radius:10px;background:var(--surface);font:11px 'Geist Mono',monospace;max-width:230px}
+.omw-pending img{width:30px;height:30px;object-fit:cover;border-radius:6px}
+.omw-pending span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.omw-pending button{color:var(--muted);display:grid;place-items:center;padding:2px}
+.omw-attached{display:flex;flex-direction:column;gap:5px;margin:4px 0 6px;font:11px 'Geist Mono',monospace;color:var(--muted)}
+.omw-attached img{max-width:200px;max-height:150px;border-radius:10px;object-fit:cover}
+.omw-notice{display:flex;align-items:center;gap:10px;font-size:12.5px;background:var(--raised);border-radius:12px;padding:10px 12px;margin:0 0 8px}
+.omw-notice>button{margin-left:auto;color:var(--muted);display:grid;place-items:center}
+.omw-image{margin:16px 0;text-align:center}
+.omw-image img{max-width:100%;max-height:60vh;border-radius:10px;border:1px solid var(--border)}
+.omw-image figcaption{font:12px 'Geist Mono',monospace;color:var(--muted);margin-top:8px}
+.omw-modes>button{display:flex;align-items:center;gap:6px}
+.omw-modes em{font-style:normal;font-size:10.5px;font-weight:500;padding:1px 6px;border-radius:8px;border:1px solid var(--border);color:var(--muted)}
+.omw-modes em.free{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,var(--border))}
+.omw-intro{max-width:440px;margin:6vh auto 0;padding:0 6px}
+.omw-kicker{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);padding:5px 10px;border-radius:20px}
+.omw-intro h2{font-size:26px;font-weight:500;letter-spacing:-.8px;line-height:1.2;margin:16px 0 10px}
+.omw-intro>p{font-size:14px;color:var(--muted)}
+.omw-steps{list-style:none;padding:0;margin:24px 0;display:flex;flex-direction:column;gap:14px}
+.omw-steps li{display:flex;gap:13px;align-items:flex-start}
+.omw-steps li>span{width:26px;height:26px;flex-shrink:0;display:grid;place-items:center;border-radius:50%;background:var(--raised);font-size:12.5px;font-weight:600}
+.omw-steps strong{font-size:14px;font-weight:500}
+.omw-steps p{font-size:12.5px;color:var(--muted);line-height:1.55;margin-top:3px}
+.omw-link{font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+.omw-link:hover{color:var(--text)}
+.omw-intro-actions{display:flex;flex-wrap:wrap;gap:10px;margin:24px 0 12px}
+.omw-intro small{display:block;font-size:12px;color:var(--muted);line-height:1.6}
 .omw-input:focus-within{border-color:color-mix(in srgb,var(--accent) 45%,var(--border))}
-.omw-input textarea{flex:1;background:none;border:0;outline:none;resize:none;font-size:15px;line-height:24px;max-height:160px;padding:5px 0;field-sizing:content}
+.omw-input textarea{flex:1;background:none;border:0;outline:none;resize:none;font-size:15px;line-height:24px;max-height:160px;padding:5px 0;field-sizing:content;min-width:0}
 .omw-input textarea:focus-visible{outline:none}
 .omw-input textarea::placeholder{color:var(--muted)}
 .omw-input .send{width:34px;height:34px;border-radius:50%;flex-shrink:0}
@@ -63,3 +95,5 @@
   .omw-work.show-chat .omw-result-pane,.omw-work.show-result .omw-chat-pane{display:none}
 }
 .omw-work pre{tab-size:4}
+.omw-chat-head{flex-wrap:wrap;row-gap:6px}
+.omw-modes>button,.omw-new{white-space:nowrap}

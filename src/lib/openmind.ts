@@ -1,8 +1,11 @@
 import {read, save, uid} from '../storage';
 
 export type OpenMindMode='normal'|'alma';
-export type OpenMindMessage={id:string,role:'user'|'assistant',text:string,error?:string};
-export type OpenMindProject={id:string,mode:OpenMindMode,messages:OpenMindMessage[]};
+/** `images` : noms des images jointes à ce message (dans le dossier images/ du projet). */
+export type OpenMindMessage={id:string,role:'user'|'assistant',text:string,error?:string,images?:string[]};
+/** Image du projet : son chemin (images/stade.jpg) et son contenu, réduit pour tenir dans le navigateur. */
+export type ProjectImage={name:string,url:string};
+export type OpenMindProject={id:string,mode:OpenMindMode,messages:OpenMindMessage[],images?:ProjectImage[]};
 export type CodeFile={name:string,lang:string,code:string};
 export type Question={question:string,choix:string[]};
 
@@ -10,7 +13,9 @@ const KEY='alexandrie-openmind';
 export const newProject=(mode:OpenMindMode):OpenMindProject=>({id:uid(),mode,messages:[]});
 export const loadProject=():OpenMindProject=>{
   const p=read<OpenMindProject|null>(KEY,null);
-  return p&&Array.isArray(p.messages)?{...p,messages:p.messages.filter(m=>m.text||m.error)}:newProject('normal');
+  // Un projet vide repart en mode ALMA, le mode guidé proposé par défaut.
+  if(!p||!Array.isArray(p.messages)||!p.messages.length)return newProject('alma');
+  return {...p,messages:p.messages.filter(m=>m.text||m.error)};
 };
 export const saveProject=(p:OpenMindProject)=>save(KEY,p);
 
@@ -53,16 +58,44 @@ export function extractFiles(messages:OpenMindMessage[]):{files:CodeFile[],lates
   return {files:[...files.values()],latest};
 }
 
+/* ───────── Images jointes ───────── */
+export const IMAGE_TYPES=['image/jpeg','image/png','image/webp'];
+export const MAX_IMAGE_BYTES=8*1024*1024;
+const MAX_SIDE=1600;
+
+/** Nom simple pour le dossier images/ : minuscules, sans accent ni espace (« Photo Stade.JPG » → images/photo-stade.jpg). */
+export function imageName(fileName:string,taken:string[]){
+  const dot=fileName.lastIndexOf('.');
+  const ext=(dot>0?fileName.slice(dot+1):'jpg').toLowerCase().replace('jpeg','jpg');
+  const base=(dot>0?fileName.slice(0,dot):fileName).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40)||'image';
+  let name=`images/${base}.${ext}`;
+  for(let i=2;taken.includes(name);i++)name=`images/${base}-${i}.${ext}`;
+  return name;
+}
+
+/** Image réduite à 1600 px de côté au plus (PNG gardé en PNG pour la transparence, sinon JPEG ou WebP). */
+export async function shrinkImage(file:File):Promise<{url:string,type:string}>{
+  const bitmap=await createImageBitmap(file);
+  const scale=Math.min(1,MAX_SIDE/Math.max(bitmap.width,bitmap.height));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+  canvas.getContext('2d')!.drawImage(bitmap,0,0,canvas.width,canvas.height);
+  bitmap.close();
+  const type=file.type==='image/png'||file.type==='image/webp'?file.type:'image/jpeg';
+  return {url:canvas.toDataURL(type,.85),type};
+}
+
 export const isPage=(name:string)=>/\.(html?|php)$/i.test(name);
 
 const escapeHtml=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]!);
 
 /**
  * Page à afficher dans l’aperçu (iframe sandbox, srcdoc) : PHP retiré, CSS et JS du projet intégrés,
- * images du projet remplacées par un cadre gris à leur nom, liens entre pages interceptés.
+ * images jointes affichées, images absentes remplacées par un cadre gris à leur nom, liens entre pages interceptés.
  */
-export function buildPreview(page:string,files:CodeFile[]):string{
+export function buildPreview(page:string,files:CodeFile[],images:ProjectImage[]=[]):string{
   const byName=new Map(files.map(f=>[f.name.toLowerCase(),f]));
+  const imageUrl=(src:string)=>images.find(i=>i.name.toLowerCase()===src.trim().replace(/^\.?\//,'').toLowerCase())?.url;
   const source=byName.get(page.toLowerCase())?.code??'';
   const html=source.replace(/<\?(?:php|=)?[\s\S]*?(?:\?>|$)/gi,'');
   const doc=new DOMParser().parseFromString(html,'text/html');
@@ -80,6 +113,8 @@ export function buildPreview(page:string,files:CodeFile[]):string{
   doc.querySelectorAll('img').forEach(img=>{
     const src=img.getAttribute('src');
     if(src&&!local(src))return;
+    const found=src?imageUrl(src):undefined;
+    if(found){img.setAttribute('src',found);return}
     const box=doc.createElement('span');
     box.setAttribute('data-om-missing','');
     box.setAttribute('style',(img.getAttribute('style')??'')+';'+['width','height'].map(d=>img.getAttribute(d)?`${d}:${/^\d+$/.test(img.getAttribute(d)!)?img.getAttribute(d)+'px':img.getAttribute(d)};`:'').join(''));
@@ -97,3 +132,23 @@ export function buildPreview(page:string,files:CodeFile[]):string{
 }
 
 export const placeholderPage=(text:string)=>`<!doctype html><body style="margin:0;height:100vh;display:grid;place-items:center;text-align:center;padding:0 24px;box-sizing:border-box;font:14px system-ui,sans-serif;color:#8f9590;background:#fafaf8">${escapeHtml(text)}</body>`;
+
+/* ───────── Tarifs : ALMA gratuit, Normal payant (comptes listés côté serveur) ───────── */
+export type OpenMindAccess={pricing:boolean,priceCents:number,priceLabel:string,unlocked:boolean,billing:boolean};
+export const FREE_ACCESS:OpenMindAccess={pricing:false,priceCents:0,priceLabel:'',unlocked:true,billing:false};
+
+export async function fetchOpenMindAccess():Promise<OpenMindAccess>{
+  try{
+    const res=await fetch('/api/openmind/access',{credentials:'same-origin'});
+    return res.ok?await res.json() as OpenMindAccess:FREE_ACCESS;
+  }catch{return FREE_ACCESS}
+}
+
+/** Paiement Stripe du mode Normal : renvoie l’adresse de paiement, ou le message à afficher. */
+export async function startNormalCheckout():Promise<{url:string}|{error:string}>{
+  try{
+    const res=await fetch('/api/billing/openmind-checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'});
+    const data=await res.json().catch(()=>null) as {url?:string,error?:string}|null;
+    return res.ok&&data?.url?{url:data.url}:{error:data?.error??'Le paiement n’a pas pu démarrer. Réessaie dans un instant.'};
+  }catch{return {error:'Connexion impossible au service de paiement.'}}
+}

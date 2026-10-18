@@ -7,6 +7,7 @@ import {createAdmin, createJournal} from './admin.ts';
 import {listEnv} from './auth.ts';
 import {createStore} from './store.ts';
 import {sdkClient} from './llm.ts';
+import {pricingFrom} from './openmind-pricing.ts';
 import {createSupabase, supabaseConfigFrom} from './supabase.ts';
 import {createDataStore} from './supabase-store.ts';
 import {createSupabaseAdmin} from './admin-supabase.ts';
@@ -55,6 +56,8 @@ export function claudeApi():Plugin{
       // Relue à chaque requête : coller la clé dans .env.local suffit, sans redémarrer.
       apiKey:()=>process.env.ANTHROPIC_API_KEY||loadEnv(mode,root,'').ANTHROPIC_API_KEY||'',
       client:sdkClient,
+      // Tarifs OpenMind : comptes concernés et prix lus dans les variables d’environnement (OPENMIND_*).
+      openmind:()=>pricingFrom(read),
     });
     // Espace Analyse (admin) : ses routes, puis le journal d’activité, observé autour de l’API.
     admin=db

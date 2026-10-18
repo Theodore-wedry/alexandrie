@@ -5,6 +5,7 @@ import {createAdmin, createJournal} from './admin.ts';
 import {listEnv} from './auth.ts';
 import {createStore} from './store.ts';
 import {sdkClient} from './llm.ts';
+import {pricingFrom} from './openmind-pricing.ts';
 import {createSupabase, supabaseConfigFrom} from './supabase.ts';
 import {createDataStore} from './supabase-store.ts';
 import {createSupabaseAdmin} from './admin-supabase.ts';
@@ -39,6 +40,8 @@ const api=createApi({
   auth:{schoolDomains:listEnv(env('SCHOOL_EMAIL_DOMAINS')),admin:env('ADMIN_EMAIL')&&env('ADMIN_PASSWORD_HASH')?{email:env('ADMIN_EMAIL'),passwordHash:env('ADMIN_PASSWORD_HASH')}:null},
   apiKey:()=>env('ANTHROPIC_API_KEY'),
   client:sdkClient,
+  // Tarifs OpenMind : comptes concernés et prix lus dans les variables d’environnement (OPENMIND_*).
+  openmind:()=>pricingFrom(env),
 });
 const keyProblem=apiKeyProblem(env('ANTHROPIC_API_KEY'));
 if(keyProblem)console.warn(`[alexandrie] Clé API : ${keyProblem}`);

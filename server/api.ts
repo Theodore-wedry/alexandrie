@@ -8,6 +8,7 @@ import {emptyTier, nextParisMidnight, parisDay, type Store, type User} from './s
 import {clearSessionCookies, DataError, sessionCookies, SUSPENDED, type DataStore, type UserContext} from './supabase-store.ts';
 import type {AuthSession} from './supabase.ts';
 import {ALMA_PROMPT, OPENMIND_PROMPT} from './alma-prompt.ts';
+import {createNormalCheckout, normalAccess, priceLabel, type OpenMindPricing} from './openmind-pricing.ts';
 
 /**
  * API du serveur Alexandrie : comptes, quotas, routage automatique des modèles, budget et tableau de bord admin.
@@ -39,7 +40,11 @@ export type TwoFactorGate={
   resend:(challenge:unknown)=>Promise<{challenge:string,email:string,expiresIn:number,method:'email'|'personal'}>,
 };
 /** `twoFactor` absent : pas de double authentification (tests). Les serveurs Vite et Vercel la branchent toujours. */
-export type ApiDeps={store:Store,auth:AuthEnv,apiKey:()=>string,client:(key:string)=>LlmClient,now?:()=>Date,db?:DataStore|null,twoFactor?:TwoFactorGate|null};
+export type ApiDeps={store:Store,auth:AuthEnv,apiKey:()=>string,client:(key:string)=>LlmClient,now?:()=>Date,db?:DataStore|null,twoFactor?:TwoFactorGate|null,
+  /** Tarifs d’OpenMind ; absent : aucun compte concerné. */
+  openmind?:()=>OpenMindPricing|null,
+  /** Requêtes vers Stripe (remplaçable dans les tests). */
+  stripeFetch?:typeof fetch};
 
 type ChatAttachment={name?:unknown,type?:unknown,data?:unknown,text?:unknown};
 type ChatBody={
@@ -202,6 +207,41 @@ export function createApi(deps:ApiDeps){
   const db=deps.db??null;
   const adminEmail=deps.auth.admin?.email.trim().toLowerCase()||'';
   const isSecure=(req:IncomingMessage)=>req.headers['x-forwarded-proto']==='https'||Boolean((req.socket as {encrypted?:boolean}).encrypted);
+
+  /* ───────── OpenMind : tarifs ───────── */
+  const openmindAccess=(email:string)=>normalAccess(email,deps.openmind?.()??null);
+  /** Mode Normal d’un compte concerné par les tarifs et pas encore débloqué : refusé avant toute réservation. */
+  function requireNormalAccess(mode:'alma'|'openmind'|null,email:string){
+    if(mode!=='openmind')return;
+    const a=openmindAccess(email);
+    if(!a.unlocked)throw new HttpError(402,'payment_required',`Le mode Normal d’OpenMind coûte ${priceLabel(a.priceCents)}. Le mode ALMA reste gratuit.`);
+  }
+  /** Adresse du compte connecté, dans les deux modes de stockage. */
+  async function currentEmail(req:IncomingMessage,res:ServerResponse):Promise<string>{
+    if(!db)return requireUser(req).email;
+    const who=await whoDb(req,res);
+    if(!who)throw new HttpError(401,'auth','Connecte-toi pour continuer.');
+    return (await contextDb(who)).user.email;
+  }
+  async function handleOpenMind(req:IncomingMessage,res:ServerResponse,url:string,method:string):Promise<boolean>{
+    if(url==='/api/openmind/access'&&method==='GET'){
+      const a=openmindAccess(await currentEmail(req,res));
+      return send(res,200,{...a,priceLabel:priceLabel(a.priceCents)}),true;
+    }
+    if(url==='/api/billing/openmind-checkout'&&method==='POST'){
+      const email=await currentEmail(req,res);
+      const a=openmindAccess(email),cfg=deps.openmind?.()??null;
+      if(!a.pricing||a.unlocked)throw new HttpError(400,'not_needed','Le mode Normal est déjà disponible pour ce compte.');
+      if(!cfg?.stripeKey)throw new HttpError(503,'billing_off','Le paiement n’est pas encore ouvert. Le mode ALMA reste gratuit en attendant.');
+      const host=String(req.headers['x-forwarded-host']??req.headers.host??'');
+      const url=await createNormalCheckout(cfg,email,`${isSecure(req)?'https':'http'}://${host}`,deps.stripeFetch).catch(e=>{
+        console.error('[alexandrie] Stripe :',e instanceof Error?e.message:e);
+        throw new HttpError(502,'billing_error','Le paiement n’a pas pu démarrer. Réessaie dans un instant.');
+      });
+      return send(res,200,{url}),true;
+    }
+    return false;
+  }
   function addCookies(res:ServerResponse,list:string[]){
     const prev=res.getHeader('Set-Cookie');
     res.setHeader('Set-Cookie',[...(Array.isArray(prev)?prev:prev?[String(prev)]:[]),...list]);
@@ -270,6 +310,7 @@ export function createApi(deps:ApiDeps){
     const lastText=str(last.content,100_000);
     const route=classify({text:lastText,attachments:files.route,previousTier:context.previousTier??undefined,historyTurns:turns},s);
     const mode=codeMode(body,who.kind==='admin');
+    requireNormalAccess(mode,account.user.email);
     // OpenMind écrit des fichiers entiers : jamais sur le plus petit modèle.
     if(mode&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('OpenMind')}
     const system=systemPrompt(body,who.kind==='admin');
@@ -560,6 +601,7 @@ export function createApi(deps:ApiDeps){
       const logOnce=(status:'success'|'error'|'aborted')=>{if(!logged){logged=true;logContent(user.id,status,prompt,answer||(status==='error'?'(aucune réponse : erreur du service)':''))}};
       const route=classify({text:lastText,attachments:files.route,previousTier:store.data.conversations[conversationKey]?.tier,historyTurns:turns},s);
       const mode=codeMode(body,user.role==='admin');
+      requireNormalAccess(mode,user.email);
       if(mode&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('OpenMind')}
       const system=systemPrompt(body,user.role==='admin');
       const chars=system.length+lastText.length+previous.reduce((n,m)=>n+m.content.length,0);
@@ -671,6 +713,7 @@ export function createApi(deps:ApiDeps){
         const body=await readBody(req) as Record<string,unknown>;
         return send(res,200,{user:null,twoFactor:await deps.twoFactor.resend(body.challenge)}),true;
       }
+      if(await handleOpenMind(req,res,url,method))return true;
       if(db&&await handleDb(req,res,url,method))return true;
       if(url==='/api/auth/signup'&&method==='POST'){
         const user=await auth.signUp(await readBody(req) as Record<string,unknown>);

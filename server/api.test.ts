@@ -6,6 +6,7 @@ import {createApi, type LlmClient, type LlmParams} from './api.ts';
 import {hashAdminPassword} from './auth.ts';
 import {MODEL_IDS} from './config.ts';
 import {createStore} from './store.ts';
+import type {OpenMindPricing} from './openmind-pricing.ts';
 
 const KEY='sk-ant-test-SECRET-1234567890';
 const ADMIN={email:'admin@ecole.fr',password:'mot-de-passe-admin-2026'};
@@ -32,7 +33,7 @@ function fakeClient(opts:{delay?:number,fail?:boolean,failStatus?:number}={}){
   return {client,calls};
 }
 
-async function setup(o:{key?:string,fake?:ReturnType<typeof fakeClient>,domains?:string[],now?:()=>Date}={}){
+async function setup(o:{key?:string,fake?:ReturnType<typeof fakeClient>,domains?:string[],now?:()=>Date,openmind?:OpenMindPricing,stripeFetch?:typeof fetch}={}){
   const store=createStore(null);
   const fake=o.fake??fakeClient();
   const api=createApi({
@@ -41,6 +42,8 @@ async function setup(o:{key?:string,fake?:ReturnType<typeof fakeClient>,domains?
     apiKey:()=>o.key??KEY,
     client:()=>fake.client,
     now:o.now,
+    openmind:o.openmind?()=>o.openmind!:undefined,
+    stripeFetch:o.stripeFetch,
   });
   const server:Server=createServer((req,res)=>{api.handle(req,res).then(h=>{if(!h){res.statusCode=404;res.end()}})});
   await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
@@ -313,5 +316,50 @@ test('OpenMind : prompt dédié, questions à choix, jamais le plus petit modèl
   assert.equal(openmind.questions,true);
   assert.equal(openmind.model,MODEL_IDS.sonnet);
   assert.equal(almaAsStudent.system,openmind.system);
+  await t.close();
+});
+
+test('OpenMind : ALMA gratuit, Normal payant, seulement pour les comptes listés', async()=>{
+  const pricing={accounts:['admin'],priceCents:200,unlocked:[],stripeKey:''};
+  const t=await setup({openmind:pricing});
+  const admin=await t.account(ADMIN.email);
+  const other=await t.account('eleve@ecole.fr');
+  const ask=(cookie:string,mode:string)=>t.call('/api/chat',{cookie,body:{conversationId:crypto.randomUUID(),effort:'moyen',mode,messages:[{role:'user',content:'Un site de foot'}],personalization:{tone:'neutre'}}});
+  const access=(await t.call('/api/openmind/access',{cookie:admin})).json();
+  assert.deepEqual(access,{pricing:true,priceCents:200,unlocked:false,billing:false,priceLabel:'2 €'});
+  const refused=await ask(admin,'openmind');
+  assert.equal(refused.status,402);
+  assert.equal(refused.json().code,'payment_required');
+  assert.equal((await ask(admin,'alma')).status,200);
+  assert.equal((await t.call('/api/openmind/access',{cookie:other})).json().pricing,false);
+  assert.equal((await ask(other,'openmind')).status,200);
+  assert.equal(t.fake.calls.length,2,'le refus arrive avant tout appel au modèle');
+  assert.equal(t.store.day(Object.keys(t.store.data.days).at(-1)!).quota[t.store.data.users.find(u=>u.role==='admin')!.id]??0,1,'quota rendu après le refus');
+  pricing.unlocked=['admin@ecole.fr'];
+  assert.equal((await ask(admin,'openmind')).status,200);
+  await t.close();
+});
+
+test('OpenMind : paiement Stripe préparé, fermé sans clé', async()=>{
+  const pricing={accounts:['admin'],priceCents:200,unlocked:[],stripeKey:''};
+  const sent:{url:string,body:string,auth:string}[]=[];
+  const stripeFetch=(async(url:string,init:RequestInit)=>{
+    sent.push({url,body:String(init.body),auth:String((init.headers as Record<string,string>).Authorization)});
+    return new Response(JSON.stringify({url:'https://checkout.stripe.com/c/test'}),{status:200});
+  }) as typeof fetch;
+  const t=await setup({openmind:pricing,stripeFetch});
+  const admin=await t.account(ADMIN.email);
+  const closed=await t.call('/api/billing/openmind-checkout',{cookie:admin,body:{}});
+  assert.equal(closed.status,503);
+  assert.equal(sent.length,0);
+  pricing.stripeKey='sk_test_FAUSSE';
+  const open=await t.call('/api/billing/openmind-checkout',{cookie:admin,body:{}});
+  assert.equal(open.json().url,'https://checkout.stripe.com/c/test');
+  const form=new URLSearchParams(sent[0].body);
+  assert.equal(form.get('line_items[0][price_data][unit_amount]'),'200');
+  assert.equal(form.get('mode'),'payment');
+  assert.equal(sent[0].auth,'Bearer sk_test_FAUSSE');
+  const other=await t.account('eleve@ecole.fr');
+  assert.equal((await t.call('/api/billing/openmind-checkout',{cookie:other,body:{}})).status,400);
   await t.close();
 });
