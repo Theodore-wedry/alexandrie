@@ -1,5 +1,6 @@
 import {read, type Effort} from '../storage';
 import {createAccountStore, useStore} from './store';
+import {accountStore} from './account';
 
 export type PlanId='gratuit'|'rat'|'ramses'|'max';
 
@@ -76,7 +77,9 @@ export const PLAN_ORDER:PlanId[]=['gratuit','rat','ramses','max'];
 // Offre PRO (20 €) : identifiant interne « ramses » conservé, ancien « pro » converti.
 const storedPlan=(key:string)=>{const id=read<string>(key,'gratuit').replace(/^pro$/,'ramses');return id in PLANS?id as PlanId:'gratuit'};
 export const planStore=createAccountStore<PlanId>({key:'alex-plan'},storedPlan);
-export const usePlan=()=>PLANS[useStore(planStore)];
+/** L’administrateur a tous les droits (offre MAX : OpenMind, Lux…), quelle que soit l’offre enregistrée. */
+export const currentPlanId=():PlanId=>accountStore.get().user?.role==='admin'?'max':planStore.get();
+export const usePlan=()=>{const id=useStore(planStore);const admin=useStore(accountStore).user?.role==='admin';return PLANS[admin?'max':id]};
 export const formatPrice=(price:number)=>`${price} €`;
 
 /** Première offre qui inclut un droit donné, pour les étiquettes « BASIC », « MAX »… */

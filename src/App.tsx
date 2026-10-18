@@ -4,7 +4,7 @@ import {uid, remove, type Attachment, type Effort, type Message} from './storage
 import {useStore} from './lib/store';
 import {convStore, storageErrorStore, updateConversation, updateMessage, useConversations} from './lib/conversations';
 import {effortLabel, resolveTheme, type ModelId, settingsStore, updateSettings, useSettings} from './lib/settings';
-import {PLANS, PLAN_ORDER, planStore, requiredPlan, usePlan, type PlanId} from './lib/plans';
+import {PLANS, PLAN_ORDER, currentPlanId, requiredPlan, usePlan, type PlanId} from './lib/plans';
 import {formatCountdown, formatReset, getUsage, nextDailyReset, recordMessage, useUsage} from './lib/usage';
 import {attachmentPayload, ChatError, generateTitle, sendFeedback, storePayload, streamChat} from './lib/api';
 import {accountStore, initAccount, logout as accountLogout, useAccount} from './lib/account';
@@ -215,7 +215,7 @@ export function App(){
 
   async function run(convId:string,msgId:string,history:Message[]){
     const s=settingsStore.get();
-    const effort=effectiveEffort(s.effort,PLANS[planStore.get()].entitlements.efforts);
+    const effort=effectiveEffort(s.effort,PLANS[currentPlanId()].entitlements.efforts);
     const controller=new AbortController();
     abortRef.current=controller;
     setStream({convId,msgId,text:'',phase:'thinking'});
@@ -228,9 +228,9 @@ export function App(){
         // Seul le dernier message transmet le contenu de ses fichiers ; les précédents, leur nom.
         messages:history.filter(m=>m.text||m.attachments?.length).map((m,i,all)=>({role:m.role,content:m.text,attachments:m.attachments?.map(a=>i===all.length-1?attachmentPayload(a):{name:a.name,type:a.type})})),
         effort,
-        model:effectiveModel(s.model,PLANS[planStore.get()].entitlements.ultra),
+        model:effectiveModel(s.model,PLANS[currentPlanId()].entitlements.ultra),
         personalization:{name:s.nickname||s.firstName||undefined,aboutMe:s.aboutMe||undefined,responseStyle:s.responseStyle||undefined,tone:s.tone},
-        memory:buildMemoryContext(s,PLANS[planStore.get()].entitlements.memory),
+        memory:buildMemoryContext(s,PLANS[currentPlanId()].entitlements.memory),
         project:projectContext(convId),
         mode:s.alma&&accountStore.get().user?.role==='admin'?'alma' as const:undefined,
       };
@@ -248,7 +248,7 @@ export function App(){
     abortRef.current=null;stopRef.current=null;
     setStream(null);
     // Dernier message du jour utilisé : on le signale une fois la réponse affichée.
-    if(accountStore.get().enabled?accountStore.get().quota?.remaining===0:!isAdmin()&&getUsage().messages>=PLANS[planStore.get()].entitlements.messagesPerDay)setTimeout(openLimit,600);
+    if(accountStore.get().enabled?accountStore.get().quota?.remaining===0:!isAdmin()&&getUsage().messages>=PLANS[currentPlanId()].entitlements.messagesPerDay)setTimeout(openLimit,600);
   }
 
   function send(){
@@ -284,11 +284,11 @@ export function App(){
     const conv=convStore.get().find(c=>c.id===active);
     if(!conv||abortRef.current)return;
     const q=accountStore.get();
-    if(q.enabled?q.quota?.remaining===0:!isAdmin()&&getUsage().messages>=PLANS[planStore.get()].entitlements.messagesPerDay){openLimit();return}
+    if(q.enabled?q.quota?.remaining===0:!isAdmin()&&getUsage().messages>=PLANS[currentPlanId()].entitlements.messagesPerDay){openLimit();return}
     if(!navigator.onLine){setError('Tu es hors ligne. Reconnecte-toi pour régénérer.');return}
     const index=conv.messages.findIndex(m=>m.id===msgId);
     recordMessage();
-    updateMessage(conv.id,msgId,{text:'',error:undefined,stopped:undefined,feedback:undefined,effort:effectiveEffort(settingsStore.get().effort,PLANS[planStore.get()].entitlements.efforts)});
+    updateMessage(conv.id,msgId,{text:'',error:undefined,stopped:undefined,feedback:undefined,effort:effectiveEffort(settingsStore.get().effort,PLANS[currentPlanId()].entitlements.efforts)});
     run(conv.id,msgId,conv.messages.slice(0,index));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[active]);
@@ -410,7 +410,7 @@ export function App(){
   else if(route==='/skills'||route==='/plugins')page=<ExtensionsPage key={route} kind={route==='/skills'?'skills':'plugins'} nav={nav} notify={setNotice}/>;
   else{
     const kind=route==='/openmind'?'openmind':'lux';
-    page=<Suspense fallback={<div className="module-loading" role="status">Chargement…</div>}><ModulePage key={kind} kind={kind} hasAccess={!lockedTab(kind)} nav={nav}/></Suspense>;
+    page=<Suspense fallback={<div className="module-loading" role="status">Chargement…</div>}><ModulePage key={kind} kind={kind} hasAccess={!lockedTab(kind)} nav={nav} onOpenAlma={account.user?.role==='admin'?()=>{updateSettings({alma:true});newChat()}:undefined}/></Suspense>;
   }
 
   return <>
