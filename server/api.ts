@@ -7,7 +7,7 @@ import {classify, maxTier, type RouteAttachment} from './router.ts';
 import {emptyTier, nextParisMidnight, parisDay, type Store, type User} from './store.ts';
 import {clearSessionCookies, DataError, sessionCookies, SUSPENDED, type DataStore, type UserContext} from './supabase-store.ts';
 import type {AuthSession} from './supabase.ts';
-import {ALMA_PROMPT} from './alma-prompt.ts';
+import {ALMA_PROMPT, OPENMIND_PROMPT} from './alma-prompt.ts';
 
 /**
  * API du serveur Alexandrie : comptes, quotas, routage automatique des modèles, budget et tableau de bord admin.
@@ -18,7 +18,9 @@ export type LlmContent=
   |{type:'image',source:{type:'base64',media_type:'image/png'|'image/jpeg'|'image/gif'|'image/webp',data:string}}
   |{type:'document',source:{type:'base64',media_type:'application/pdf',data:string}};
 export type LlmMessage={role:'user'|'assistant',content:string|LlmContent[]};
-export type LlmParams={model:string,maxTokens:number,effort:Effort,system:string,messages:LlmMessage[],fallbacks:boolean,cache:boolean};
+export type LlmParams={model:string,maxTokens:number,effort:Effort,system:string,messages:LlmMessage[],fallbacks:boolean,cache:boolean,
+  /** OpenMind : le modèle peut poser une question à choix (outil poser_question), rendue en carte cliquable. */
+  questions?:boolean};
 export type LlmFinal={model:string,stopReason:string|null,usage:UsageLike};
 export type LlmStream={text:AsyncIterable<string>,final:()=>Promise<LlmFinal>,abort:()=>void};
 export type LlmClient={stream:(params:LlmParams)=>LlmStream,checkModel:(id:string)=>Promise<boolean>};
@@ -47,7 +49,7 @@ type ChatBody={
   personalization?:{name?:unknown,aboutMe?:unknown,responseStyle?:unknown,tone?:unknown},
   memory?:unknown,
   project?:{name?:unknown,instructions?:unknown},
-  /** 'alma' : mode ALMA d’OpenMind, appliqué seulement pour l’administrateur. */
+  /** 'openmind' : agent de code ; 'alma' : mode ALMA d’OpenMind, réservé à l’administrateur (sinon traité comme 'openmind'). */
   mode?:unknown,
 };
 
@@ -82,8 +84,15 @@ const BASE_PROMPT=[
 ].join('\n\n');
 const TONES:Record<string,string>={neutre:'Ton neutre et posé.',chaleureux:'Ton chaleureux et encourageant, sans en faire trop.',direct:'Ton direct : va droit au but.'};
 
+/** Mode OpenMind de la requête : ALMA seulement pour l’administrateur. */
+function codeMode(body:ChatBody,admin:boolean):'alma'|'openmind'|null{
+  if(body.mode==='alma')return admin?'alma':'openmind';
+  return body.mode==='openmind'?'openmind':null;
+}
+
 function systemPrompt(body:ChatBody,admin=false){
-  if(admin&&body.mode==='alma')return ALMA_PROMPT;
+  const mode=codeMode(body,admin);
+  if(mode)return mode==='alma'?ALMA_PROMPT:OPENMIND_PROMPT;
   const p=body.personalization??{};
   const extra=[
     TONES[str(p.tone,20)]??'',
@@ -260,6 +269,9 @@ export function createApi(deps:ApiDeps){
 
     const lastText=str(last.content,100_000);
     const route=classify({text:lastText,attachments:files.route,previousTier:context.previousTier??undefined,historyTurns:turns},s);
+    const mode=codeMode(body,who.kind==='admin');
+    // OpenMind écrit des fichiers entiers : jamais sur le plus petit modèle.
+    if(mode&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('OpenMind')}
     const system=systemPrompt(body,who.kind==='admin');
     const chars=system.length+lastText.length+previous.reduce((n,m)=>n+m.content.length,0);
     const inputTokens=estimateInputTokens(chars,files.route);
@@ -305,6 +317,7 @@ export function createApi(deps:ApiDeps){
       const stream=deps.client(key).stream({
         model,maxTokens:s.maxTokens[tier],effort:effortFor(tier,body.effort,s),system,messages,
         fallbacks:s.fallbacks&&tier!=='haiku',
+        questions:Boolean(mode),
         cache:s.promptCaching&&inputTokens>=2000,
       });
       res.on('close',()=>{if(!res.writableFinished){aborted=true;stream.abort()}});
@@ -546,6 +559,8 @@ export function createApi(deps:ApiDeps){
       let answer='',logged=false;
       const logOnce=(status:'success'|'error'|'aborted')=>{if(!logged){logged=true;logContent(user.id,status,prompt,answer||(status==='error'?'(aucune réponse : erreur du service)':''))}};
       const route=classify({text:lastText,attachments:files.route,previousTier:store.data.conversations[conversationKey]?.tier,historyTurns:turns},s);
+      const mode=codeMode(body,user.role==='admin');
+      if(mode&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('OpenMind')}
       const system=systemPrompt(body,user.role==='admin');
       const chars=system.length+lastText.length+previous.reduce((n,m)=>n+m.content.length,0);
       const inputTokens=estimateInputTokens(chars,files.route);
@@ -561,6 +576,7 @@ export function createApi(deps:ApiDeps){
       const stream=deps.client(key).stream({
         model,maxTokens:s.maxTokens[tier],effort:effortFor(tier,body.effort,s),system,messages,
         fallbacks:s.fallbacks&&tier!=='haiku',
+        questions:Boolean(mode),
         // Cache seulement si le contexte est long (au-delà du minimum de 512 jetons) et réutilisable par la question suivante.
         cache:s.promptCaching&&inputTokens>=2000,
       });

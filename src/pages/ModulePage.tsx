@@ -207,7 +207,7 @@ const MODULES:Record<'openmind'|'lux',{name:string,logo:string,plan:PlanId,title
     lead:'Lux travaille pour toi jour et nuit. Tu lui confies une tâche depuis ton téléphone, il s’en occupe sur ton ordinateur, ou dans le cloud avec MAX : ranger, préparer, renommer, sauvegarder. Tu peux lui donner autant de responsabilités que tu veux, avec les accès que tu choisis.'},
 };
 
-export function ModulePage({kind,hasAccess,nav,onOpenAlma}:{kind:'openmind'|'lux',hasAccess:boolean,nav:(path:string)=>void,onOpenAlma?:()=>void}){
+export function ModulePage({kind,hasAccess,nav}:{kind:'openmind'|'lux',hasAccess:boolean,nav:(path:string)=>void}){
   const m=MODULES[kind];
   const plan=PLANS[m.plan];
   return <section className="module-page">
@@ -218,10 +218,7 @@ export function ModulePage({kind,hasAccess,nav,onOpenAlma}:{kind:'openmind'|'lux
 
       {hasAccess&&<div className="module-tool" role="status">
         <div className="module-tool-head"><span className="green-dot"/>Ton accès à {m.name} est actif</div>
-        {kind==='openmind'&&onOpenAlma
-          ?<><p>Compte administrateur : OpenMind est disponible dès maintenant en mode ALMA, dans une nouvelle conversation.</p>
-            <button className="primary" onClick={onOpenAlma}>Ouvrir OpenMind (mode ALMA)<ArrowUpRight size={16}/></button></>
-          :<p>{m.name} est inclus dans ton offre. Tu le retrouveras ici dès son lancement, sans autre démarche.</p>}
+        <p>{m.name} est inclus dans ton offre. Tu le retrouveras ici dès son lancement, sans autre démarche.</p>
       </div>}
 
       {kind==='openmind'?<OpenMindShowcase/>:<LuxShowcase/>}

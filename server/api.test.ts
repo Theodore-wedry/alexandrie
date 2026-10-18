@@ -298,3 +298,20 @@ test('mode ALMA : appliqué pour l’admin, ignoré pour un utilisateur', async(
   assert.ok(t.fake.calls[1].system.startsWith('Tu es OpenMind en mode ALMA'));
   await t.close();
 });
+
+test('OpenMind : prompt dédié, questions à choix, jamais le plus petit modèle', async()=>{
+  const t=await setup();
+  const cookie=await t.account('eleve@ecole.fr');
+  const ask=(mode:string|undefined)=>t.call('/api/chat',{cookie,body:{conversationId:crypto.randomUUID(),effort:'moyen',mode,messages:[{role:'user',content:'Quelle est la définition de la photosynthèse ?'}],personalization:{tone:'neutre'}}});
+  await ask(undefined);
+  await ask('openmind');
+  await ask('alma');
+  const [chat,openmind,almaAsStudent]=t.fake.calls;
+  assert.ok(!chat.questions);
+  assert.equal(chat.model,MODEL_IDS.haiku);
+  assert.ok(openmind.system.startsWith('Tu es OpenMind, l'));
+  assert.equal(openmind.questions,true);
+  assert.equal(openmind.model,MODEL_IDS.sonnet);
+  assert.equal(almaAsStudent.system,openmind.system);
+  await t.close();
+});

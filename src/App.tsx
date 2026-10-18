@@ -28,6 +28,7 @@ import {SettingsPage} from './pages/Settings';
 import {isSection} from './pages/settings-sections';
 import {LegalPage, LEGAL_ROUTES} from './pages/Legal';
 const ModulePage=lazy(()=>import('./pages/ModulePage').then(m=>({default:m.ModulePage})));
+const OpenMindPage=lazy(()=>import('./pages/OpenMind').then(m=>({default:m.OpenMindPage})));
 // Espace Analyse : chargé seulement quand l’administrateur l’ouvre.
 const AnalysePage=lazy(()=>import('./admin/Analyse').then(m=>({default:m.AnalysePage})));
 // Recrutement (/rejoindre) : page publique, chargée à part.
@@ -408,9 +409,10 @@ export function App(){
   else if(projectsRoute)page=<ProjectsPage key={route} projectId={route.split('/')[2]??null} convs={convs} nav={nav} onNewChat={newProjectChat} onOpen={openConversation} notify={setNotice}/>;
   else if(route==='/memoire')page=<MemoryPage nav={nav} notify={setNotice}/>;
   else if(route==='/skills'||route==='/plugins')page=<ExtensionsPage key={route} kind={route==='/skills'?'skills':'plugins'} nav={nav} notify={setNotice}/>;
+  else if(route==='/openmind'&&!lockedTab('openmind'))page=<Suspense fallback={<div className="module-loading" role="status">Chargement…</div>}><OpenMindPage isAdmin={account.user?.role==='admin'}/></Suspense>;
   else{
     const kind=route==='/openmind'?'openmind':'lux';
-    page=<Suspense fallback={<div className="module-loading" role="status">Chargement…</div>}><ModulePage key={kind} kind={kind} hasAccess={!lockedTab(kind)} nav={nav} onOpenAlma={account.user?.role==='admin'?()=>{updateSettings({alma:true});newChat()}:undefined}/></Suspense>;
+    page=<Suspense fallback={<div className="module-loading" role="status">Chargement…</div>}><ModulePage key={kind} kind={kind} hasAccess={!lockedTab(kind)} nav={nav}/></Suspense>;
   }
 
   return <>
