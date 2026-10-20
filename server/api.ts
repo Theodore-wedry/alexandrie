@@ -9,6 +9,8 @@ import {clearSessionCookies, DataError, sessionCookies, SUSPENDED, type DataStor
 import type {AuthSession} from './supabase.ts';
 import {ALMA_PROMPT, OPENMIND_PROMPT} from './alma-prompt.ts';
 import {createNormalCheckout, normalAccess, priceLabel, type OpenMindPricing} from './openmind-pricing.ts';
+import {QUANTX_ASK_PROMPT, QUANTX_RULES_PROMPT} from './quantx-prompt.ts';
+import {quantxAllowed} from './quantx-access.ts';
 
 /**
  * API du serveur Alexandrie : comptes, quotas, routage automatique des modèles, budget et tableau de bord admin.
@@ -41,6 +43,8 @@ export type TwoFactorGate={
 };
 /** `twoFactor` absent : pas de double authentification (tests). Les serveurs Vite et Vercel la branchent toujours. */
 export type ApiDeps={store:Store,auth:AuthEnv,apiKey:()=>string,client:(key:string)=>LlmClient,now?:()=>Date,db?:DataStore|null,twoFactor?:TwoFactorGate|null,
+  /** Comptes ayant accès à QuantX en plus de l’administrateur ; absent : l’administrateur seul. */
+  quantx?:()=>string[],
   /** Tarifs d’OpenMind ; absent : aucun compte concerné. */
   openmind?:()=>OpenMindPricing|null,
   /** Requêtes vers Stripe (remplaçable dans les tests). */
@@ -54,7 +58,8 @@ type ChatBody={
   personalization?:{name?:unknown,aboutMe?:unknown,responseStyle?:unknown,tone?:unknown},
   memory?:unknown,
   project?:{name?:unknown,instructions?:unknown},
-  /** 'openmind' : agent de code ; 'alma' : mode ALMA d’OpenMind, réservé à l’administrateur (sinon traité comme 'openmind'). */
+  /** 'openmind' : agent de code ; 'alma' : mode ALMA d’OpenMind, réservé à l’administrateur (sinon traité comme 'openmind').
+   * 'quantx-ask' / 'quantx-rules' : onglet QuantX, réservé à l’administrateur et aux comptes de QUANTX_ACCOUNTS (refusé sinon). */
   mode?:unknown,
 };
 
@@ -95,7 +100,16 @@ function codeMode(body:ChatBody,admin:boolean):'alma'|'openmind'|null{
   return body.mode==='openmind'?'openmind':null;
 }
 
-function systemPrompt(body:ChatBody,admin=false){
+/** Mode QuantX de la requête : refusé avant toute réservation pour un compte sans accès à QuantX. */
+function quantxMode(body:ChatBody,allowed:boolean):'ask'|'rules'|null{
+  const mode=body.mode==='quantx-ask'?'ask':body.mode==='quantx-rules'?'rules':null;
+  if(mode&&!allowed)throw new HttpError(403,'forbidden','QuantX n’est pas ouvert à ce compte.');
+  return mode;
+}
+
+/** `quantx` : mode QuantX déjà vérifié par quantxMode. */
+function systemPrompt(body:ChatBody,admin=false,quantx:'ask'|'rules'|null=null){
+  if(quantx)return quantx==='rules'?QUANTX_RULES_PROMPT:QUANTX_ASK_PROMPT;
   const mode=codeMode(body,admin);
   if(mode)return mode==='alma'?ALMA_PROMPT:OPENMIND_PROMPT;
   const p=body.personalization??{};
@@ -216,6 +230,16 @@ export function createApi(deps:ApiDeps){
     const a=openmindAccess(email);
     if(!a.unlocked)throw new HttpError(402,'payment_required',`Le mode Normal d’OpenMind coûte ${priceLabel(a.priceCents)}. Le mode ALMA reste gratuit.`);
   }
+  /* ───────── QuantX : accès ───────── */
+  const quantxFor=(email:string,admin:boolean)=>quantxAllowed(email,admin,deps.quantx?.()??[]);
+  /** Accès du compte connecté, dans les deux modes de stockage (l’interface s’en sert pour afficher l’onglet). */
+  async function handleQuantX(req:IncomingMessage,res:ServerResponse,url:string,method:string):Promise<boolean>{
+    if(url!=='/api/quantx/access'||method!=='GET')return false;
+    if(!db){const u=requireUser(req);return send(res,200,{allowed:quantxFor(u.email,u.role==='admin')}),true}
+    const who=await whoDb(req,res);
+    if(!who)throw new HttpError(401,'auth','Connecte-toi pour continuer.');
+    return send(res,200,{allowed:who.kind==='admin'||quantxFor((await contextDb(who)).user.email,false)}),true;
+  }
   /** Adresse du compte connecté, dans les deux modes de stockage. */
   async function currentEmail(req:IncomingMessage,res:ServerResponse):Promise<string>{
     if(!db)return requireUser(req).email;
@@ -295,8 +319,10 @@ export function createApi(deps:ApiDeps){
     const who=await whoDb(req,res);
     if(!who)throw new HttpError(401,'auth','Connecte-toi pour continuer.');
     const account=await contextDb(who);
-    const key=requireApiKey(deps);
     const body=await readBody(req) as ChatBody;
+    // Droit d’accès vérifié avant la clé API : un compte sans accès reçoit toujours le même refus.
+    const quantx=quantxMode(body,quantxFor(account.user.email,who.kind==='admin'));
+    const key=requireApiKey(deps);
     const s=await settingsDb();
     const {previous,last,turns}=historyFrom(body,s);
     const files=attachmentsFrom(last.attachments,s);
@@ -311,9 +337,10 @@ export function createApi(deps:ApiDeps){
     const route=classify({text:lastText,attachments:files.route,previousTier:context.previousTier??undefined,historyTurns:turns},s);
     const mode=codeMode(body,who.kind==='admin');
     requireNormalAccess(mode,account.user.email);
-    // OpenMind écrit des fichiers entiers : jamais sur le plus petit modèle.
+    // OpenMind écrit des fichiers entiers, QuantX des règles structurées : jamais sur le plus petit modèle.
     if(mode&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('OpenMind')}
-    const system=systemPrompt(body,who.kind==='admin');
+    if(quantx==='rules'&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('QuantX')}
+    const system=systemPrompt(body,who.kind==='admin',quantx);
     const chars=system.length+lastText.length+previous.reduce((n,m)=>n+m.content.length,0);
     const inputTokens=estimateInputTokens(chars,files.route);
     const state:BudgetState={
@@ -578,8 +605,9 @@ export function createApi(deps:ApiDeps){
 
   async function chat(req:IncomingMessage,res:ServerResponse){
     const user=requireUser(req);
-    const key=requireApiKey(deps);
     const body=await readBody(req) as ChatBody;
+    const quantx=quantxMode(body,quantxFor(user.email,user.role==='admin'));
+    const key=requireApiKey(deps);
     const {previous,last,turns}=historyFrom(body);
     const files=attachmentsFrom(last.attachments);
     const s=settings();
@@ -603,7 +631,8 @@ export function createApi(deps:ApiDeps){
       const mode=codeMode(body,user.role==='admin');
       requireNormalAccess(mode,user.email);
       if(mode&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('OpenMind')}
-      const system=systemPrompt(body,user.role==='admin');
+      if(quantx==='rules'&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('QuantX')}
+      const system=systemPrompt(body,user.role==='admin',quantx);
       const chars=system.length+lastText.length+previous.reduce((n,m)=>n+m.content.length,0);
       const inputTokens=estimateInputTokens(chars,files.route);
       const decision=decide(route.tier,inputTokens,s,budgetState(store.data,reserved));
@@ -713,6 +742,7 @@ export function createApi(deps:ApiDeps){
         const body=await readBody(req) as Record<string,unknown>;
         return send(res,200,{user:null,twoFactor:await deps.twoFactor.resend(body.challenge)}),true;
       }
+      if(await handleQuantX(req,res,url,method))return true;
       if(await handleOpenMind(req,res,url,method))return true;
       if(db&&await handleDb(req,res,url,method))return true;
       if(url==='/api/auth/signup'&&method==='POST'){

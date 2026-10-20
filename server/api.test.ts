@@ -33,7 +33,7 @@ function fakeClient(opts:{delay?:number,fail?:boolean,failStatus?:number}={}){
   return {client,calls};
 }
 
-async function setup(o:{key?:string,fake?:ReturnType<typeof fakeClient>,domains?:string[],now?:()=>Date,openmind?:OpenMindPricing,stripeFetch?:typeof fetch}={}){
+async function setup(o:{key?:string,fake?:ReturnType<typeof fakeClient>,domains?:string[],now?:()=>Date,openmind?:OpenMindPricing,stripeFetch?:typeof fetch,quantx?:string[]}={}){
   const store=createStore(null);
   const fake=o.fake??fakeClient();
   const api=createApi({
@@ -43,6 +43,7 @@ async function setup(o:{key?:string,fake?:ReturnType<typeof fakeClient>,domains?
     client:()=>fake.client,
     now:o.now,
     openmind:o.openmind?()=>o.openmind!:undefined,
+    quantx:o.quantx?()=>o.quantx!:undefined,
     stripeFetch:o.stripeFetch,
   });
   const server:Server=createServer((req,res)=>{api.handle(req,res).then(h=>{if(!h){res.statusCode=404;res.end()}})});
@@ -299,6 +300,46 @@ test('mode ALMA : appliqué pour l’admin, ignoré pour un utilisateur', async(
   assert.equal((await t.call('/api/chat',{cookie:admin,body})).status,200);
   assert.ok(!t.fake.calls[0].system.includes('mode ALMA'));
   assert.ok(t.fake.calls[1].system.startsWith('Tu es OpenMind en mode ALMA'));
+  await t.close();
+});
+
+test('QuantX : réservé à l’admin, refus avant tout appel au modèle, règles jamais sur le plus petit modèle', async()=>{
+  const t=await setup();
+  const body=(mode:string)=>({conversationId:crypto.randomUUID(),effort:'moyen',mode,messages:[{role:'user',content:'Acheter quand le RSI passe sous 30'}],personalization:{tone:'neutre'}});
+  const user=await t.account('eleve@ecole.fr');
+  for(const mode of ['quantx-ask','quantx-rules']){
+    const r=await t.call('/api/chat',{cookie:user,body:body(mode)});
+    assert.equal(r.status,403);assert.equal(r.json().code,'forbidden');
+  }
+  assert.equal(t.fake.calls.length,0,'aucun appel au modèle pour un non-admin');
+  const noKey=await setup({key:''});
+  const student=await noKey.account('eleve@ecole.fr');
+  assert.equal((await noKey.call('/api/chat',{cookie:student,body:body('quantx-ask')})).status,403,'refus avant même la vérification de la clé');
+  await noKey.close();
+  assert.equal((await t.call('/api/auth/me',{cookie:user})).json().quota.used,0,'quota intact');
+  const admin=await t.account(ADMIN.email);
+  assert.equal((await t.call('/api/chat',{cookie:admin,body:body('quantx-ask')})).status,200);
+  assert.equal((await t.call('/api/chat',{cookie:admin,body:body('quantx-rules')})).status,200);
+  const [ask,rules]=t.fake.calls;
+  assert.ok(ask.system.includes('QuantX')&&ask.system.includes('SIMULATION'));
+  assert.ok(rules.system.includes('UNIQUEMENT par un objet JSON'));
+  assert.equal(rules.model,MODEL_IDS.sonnet);
+  assert.ok(!ask.questions&&!rules.questions);
+  await t.close();
+});
+
+test('QuantX : ouvert aussi aux comptes listés (wedrytheo), et à eux seuls', async()=>{
+  const t=await setup({quantx:['wedrytheo']});
+  const theo=await t.account('wedrytheo@ecole.fr'),other=await t.account('eleve@ecole.fr'),admin=await t.account(ADMIN.email);
+  const access=async(cookie:string)=>(await t.call('/api/quantx/access',{cookie})).json().allowed;
+  assert.equal(await access(theo),true);
+  assert.equal(await access(admin),true);
+  assert.equal(await access(other),false);
+  assert.equal((await t.call('/api/quantx/access')).status,401);
+  const ask=(cookie:string)=>t.call('/api/chat',{cookie,body:{conversationId:crypto.randomUUID(),effort:'moyen',mode:'quantx-rules',messages:[{role:'user',content:'RSI sous 30'}],personalization:{tone:'neutre'}}});
+  assert.equal((await ask(theo)).status,200);
+  assert.equal((await ask(other)).status,403);
+  assert.ok(t.fake.calls[0].system.includes('UNIQUEMENT par un objet JSON'));
   await t.close();
 });
 

@@ -25,14 +25,14 @@ export function pricingFrom(read:(key:string)=>string):OpenMindPricing{
 }
 
 /** Une entrée « wedrytheo » couvre wedrytheo@… ; une adresse complète ne couvre qu’elle-même. */
-const matches=(email:string,entries:string[])=>{
+export const accountMatches=(email:string,entries:string[])=>{
   const e=email.trim().toLowerCase();
   return entries.some(a=>a.includes('@')?a===e:a===e.split('@')[0]);
 };
 
 export function normalAccess(email:string,cfg:OpenMindPricing|null):NormalAccess{
-  const pricing=!!cfg&&matches(email,cfg.accounts);
-  return {pricing,priceCents:cfg?.priceCents??0,unlocked:!pricing||matches(email,cfg!.unlocked),billing:!!cfg?.stripeKey};
+  const pricing=!!cfg&&accountMatches(email,cfg.accounts);
+  return {pricing,priceCents:cfg?.priceCents??0,unlocked:!pricing||accountMatches(email,cfg!.unlocked),billing:!!cfg?.stripeKey};
 }
 
 export const priceLabel=(cents:number)=>`${(cents/100).toFixed(cents%100?2:0).replace('.',',')} €`;

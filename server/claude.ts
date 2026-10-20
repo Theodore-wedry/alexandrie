@@ -8,6 +8,7 @@ import {listEnv} from './auth.ts';
 import {createStore} from './store.ts';
 import {sdkClient} from './llm.ts';
 import {pricingFrom} from './openmind-pricing.ts';
+import {quantxAccountsFrom} from './quantx-access.ts';
 import {createSupabase, supabaseConfigFrom} from './supabase.ts';
 import {createDataStore} from './supabase-store.ts';
 import {createSupabaseAdmin} from './admin-supabase.ts';
@@ -58,6 +59,8 @@ export function claudeApi():Plugin{
       client:sdkClient,
       // Tarifs OpenMind : comptes concernés et prix lus dans les variables d’environnement (OPENMIND_*).
       openmind:()=>pricingFrom(read),
+      // QuantX : comptes autorisés en plus de l’admin (QUANTX_ACCOUNTS, défaut wedrytheo).
+      quantx:()=>quantxAccountsFrom(read),
     });
     // Espace Analyse (admin) : ses routes, puis le journal d’activité, observé autour de l’API.
     admin=db

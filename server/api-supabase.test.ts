@@ -136,14 +136,14 @@ async function setup(o:{fail?:boolean,sb?:ReturnType<typeof fakeSupabase>,adminH
   const api=createApi({
     store:createStore(null),db,
     auth:{schoolDomains:['ecole.fr'],admin:{email:'admin@ecole.fr',passwordHash:o.adminHash??await hashAdminPassword('admin-secret-123')}},
-    apiKey:()=>'sk-ant-test-SECRET',client:()=>fakeLlm(o),
+    apiKey:()=>'sk-ant-test-SECRET',client:()=>fakeLlm(o),quantx:()=>['wedrytheo'],
   });
   const server:Server=createServer((req,res)=>{api.handle(req,res).then(h=>{if(!h){res.statusCode=404;res.end()}})});
   await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
   const base=`http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const bodies:string[]=[];
-  const call=async(path:string,init:{method?:string,body?:unknown,cookie?:string}={})=>{
-    const res=await fetch(base+path,{method:init.method??(init.body?'POST':'GET'),headers:{'Content-Type':'application/json',...(init.cookie?{Cookie:init.cookie}:{})},body:init.body?JSON.stringify(init.body):undefined});
+  const call=async(path:string,init:{method?:string,body?:unknown,cookie?:string,headers?:Record<string,string>}={})=>{
+    const res=await fetch(base+path,{method:init.method??(init.body?'POST':'GET'),headers:{'Content-Type':'application/json',...(init.cookie?{Cookie:init.cookie}:{}),...init.headers},body:init.body?JSON.stringify(init.body):undefined});
     const text=await res.text();
     bodies.push(text+JSON.stringify([...res.headers]));
     const cookies=res.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');
@@ -259,6 +259,26 @@ test('Supabase : admin connecté par .env.local, compte interne créé, illimit�
   for(let i=0;i<6;i++)assert.equal((await t.ask(r.cookies,'Bonjour')).status,200);
   // Son historique reste dans son navigateur (pas de session Supabase).
   assert.equal((await t.call('/api/conversations',{cookie:r.cookies})).status,409);
+  await t.close();
+});
+
+test('Supabase : QuantX réservé à l’admin, refusé avant toute réservation', async()=>{
+  const t=await setup();
+  const body={conversationId:'0b9f8a8e-5f8e-4a43-9d7e-0d6a0c1c2b3a',effort:'moyen',mode:'quantx-ask',messages:[{role:'user',content:'Pourquoi NVDA monte ?'}]};
+  // Autre adresse IP : le frein aux inscriptions en série est partagé par tous les tests du fichier.
+  const {cookies}=await t.call('/api/auth/signup',{body:{email:'marc@ecole.fr',password:'motdepasse123'},headers:{'X-Forwarded-For':'203.0.113.7'}});
+  const refused=await t.call('/api/chat',{cookie:cookies,body});
+  assert.equal(refused.status,403);assert.equal(refused.json().code,'forbidden');
+  assert.ok(!t.sb.calls.includes('POST /rest/v1/rpc/ai_begin'),'aucune réservation pour un non-admin');
+  const admin=await t.call('/api/auth/login',{body:{email:'admin@ecole.fr',password:'admin-secret-123'}});
+  const ok=await t.call('/api/chat',{cookie:admin.cookies,body});
+  assert.equal(ok.status,200,ok.text);
+  assert.ok(t.sb.calls.includes('POST /rest/v1/rpc/ai_begin'),'coût réservé et suivi comme toute requête');
+  assert.equal((await t.call('/api/quantx/access',{cookie:cookies})).json().allowed,false);
+  assert.equal((await t.call('/api/quantx/access',{cookie:admin.cookies})).json().allowed,true);
+  const theo=await t.call('/api/auth/signup',{body:{email:'wedrytheo@ecole.fr',password:'motdepasse123'},headers:{'X-Forwarded-For':'203.0.113.8'}});
+  assert.equal((await t.call('/api/quantx/access',{cookie:theo.cookies})).json().allowed,true,'compte listé dans QUANTX_ACCOUNTS');
+  assert.equal((await t.call('/api/chat',{cookie:theo.cookies,body})).status,200);
   await t.close();
 });
 
