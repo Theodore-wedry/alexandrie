@@ -1,13 +1,15 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {freshAgent, runAgent} from './agent-engine.ts';
+import {MAX_CATCHUP, freshAgent, runAgent} from './agent-engine.ts';
+import {SPAN, backtest} from './backtest.ts';
 import {allMet, rsi, seriesOf, sma} from './indicators.ts';
 import {isEarlyClose, isHoliday} from './calendar.ts';
-import {apply, fresh, valuation, valueAt} from './ledger.ts';
-import {DAY, dailyBars, historyOf, isTrading, priceAt, quoteAt, statusOf} from './mock/sim.ts';
+import {FEE, apply, fresh, valuation, valueAt} from './ledger.ts';
+import {DAY, historyOf, isTrading, priceAt, quoteAt, statusOf} from './mock/sim.ts';
 import {NEWS_POOL} from './mock/news-data.ts';
 import {newsAt} from './news.ts';
-import {FEE, LIBRARY, backtest, blankRules, parseRules, sanitizeRules} from './strategies.ts';
+import {LIBRARY, blankRules, parseRules, sanitizeRules} from './strategies.ts';
+import type {Strategy} from './types.ts';
 
 const NOW=Date.UTC(2026,9,20,13,0);
 
@@ -92,24 +94,44 @@ test('QuantX : règles de l’IA validées par le schéma', ()=>{
   assert.deepEqual(blankRules('NVDA').assets,['NVDA']);assert.equal(blankRules('CAC40').assets.length,0,'un indice ne se trade pas');
 });
 
-test('QuantX : backtest sur 6 mois et agent sans double exécution', ()=>{
+test('QuantX : backtest sur 6 mois par le moteur de l’agent', ()=>{
   for(const s of LIBRARY){
     const b=backtest(s,NOW);
-    assert.ok(b.curve.length>100&&Number.isFinite(b.returnPct)&&b.maxDrawdown>=0);
+    assert.ok(b.curve.length>150&&Number.isFinite(b.returnPct)&&b.maxDrawdown>=0);
     assert.deepEqual(backtest(s,NOW),b,'même stratégie, même instant : même résultat');
   }
-  // Buy & hold d’un seul actif : capital investi le premier jour (frais déduits), conservé jusqu’au bout.
+  // Buy & hold d’un seul actif : capital investi au départ (frais déduits), conservé jusqu’au bout.
   const one={...blankRules('MC.PA'),entry:[{indicator:'rsi' as const,op:'<' as const,value:1}]};
-  const bh=backtest(one,NOW),d=dailyBars('MC.PA',126,NOW);
+  const bh=backtest(one,NOW),start=NOW-SPAN;
   assert.equal(bh.trades,0);assert.equal(bh.returnPct,0,'aucun signal : le capital reste en liquidités');
-  assert.ok(Math.abs(bh.benchmarkPct-((1-FEE)*d.at(-1)!.c/d[0].c-1)*100)<1e-9);
-  const start=NOW-26*3_600_000;
-  const a={...freshAgent(),status:'actif' as const,strategy:LIBRARY[0],startedAt:start,startValue:10_000,lastBar:start};
-  const r=runAgent(a,fresh(start),NOW);
+  assert.ok(Math.abs(bh.benchmarkPct-((1-FEE)*priceAt('MC.PA',NOW)/priceAt('MC.PA',start)-1)*100)<1e-9);
+});
+
+test('QuantX : agent démo, rattrapage déterministe et sans double exécution', ()=>{
+  const H=3_600_000,start=NOW-5*24*H;
+  const st:Strategy={...LIBRARY[0],id:'s1',source:'locale',created:1,active:true};
+  const a={...freshAgent(),status:'actif' as const,startedAt:start,startValue:10_000,lastBar:start};
+  const r=runAgent(a,fresh(start),[st],NOW);
   assert.equal(r.agent.lastBar,NOW);
-  assert.ok(r.events.every(e=>e.reason.length>20));
-  assert.equal(runAgent(r.agent,r.pf,NOW).events.length,0,'une bougie n’est jamais traitée deux fois');
-  assert.equal(runAgent({...a,status:'pause'},fresh(start),NOW).events.length,0);
+  assert.ok(r.events.some(e=>e.side==='achat'),'la stratégie a donné au moins un signal');
+  for(const e of r.events){
+    assert.equal(e.strategyId,'s1');
+    assert.ok(e.reason.length>30&&e.rules.includes('entrée'));
+    if(e.trigger==='entrée')assert.equal(e.readings.length,st.entry.length,'valeurs exactes gardées pour les questions');
+  }
+  assert.deepEqual(runAgent(a,fresh(start),[st],NOW),r,'rattrapage lancé deux fois : même résultat');
+  assert.equal(runAgent(r.agent,r.pf,[st],NOW).events.length,0,'une bougie n’est jamais traitée deux fois');
+  // Ouvrir QuantX plusieurs fois revient au même que l’ouvrir une seule fois.
+  const mid=runAgent(a,fresh(start),[st],start+50*H),end=runAgent(mid.agent,mid.pf,[st],NOW);
+  assert.deepEqual(end.pf.trades,r.pf.trades);
+  assert.deepEqual(end.agent.log.map(e=>e.id),r.agent.log.map(e=>e.id));
+  assert.equal(runAgent({...a,status:'pause'},fresh(start),[st],NOW).events.length,0,'agent arrêté : rien ne se passe');
+  assert.equal(runAgent(a,fresh(start),[{...st,active:false}],NOW).events.length,0,'stratégie en pause : aucune entrée');
+  // Rattrapage plafonné à 30 jours.
+  const old=runAgent({...a,lastBar:NOW-60*24*H},fresh(NOW-61*24*H),[st],NOW);
+  assert.ok(old.events.every(e=>e.at>NOW-MAX_CATCHUP));
+  // Pas de vente à découvert ni de liquidités négatives.
+  assert.ok(r.pf.cash>=-1e-6&&r.pf.positions.every(p=>p.qty>0&&p.strategy==='s1'));
 });
 
 test('QuantX : fil d’actualités reproductible', ()=>{

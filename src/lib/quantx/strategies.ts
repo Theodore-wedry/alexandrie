@@ -1,22 +1,18 @@
-import {allMet, seriesOf} from './indicators.ts';
-import {dailyBars, instrument, toEur} from './mock/sim.ts';
 import {INSTRUMENTS} from './mock/instruments.ts';
 import {fmtNum} from './format.ts';
-import type {Backtest, BacktestPoint, Condition, Indicator, Operator, Risk, Strategy, StrategyRules} from './types.ts';
+import type {Condition, Indicator, Operator, Risk, Strategy, StrategyRules} from './types.ts';
 
 /** Actifs qu’une stratégie peut traiter : actions et cryptos (pas les indices, ni le change). */
 export const TRADABLE=INSTRUMENTS.filter(i=>i.kind==='action'||i.kind==='crypto').map(i=>i.ticker);
 export const INDICATORS:Record<Indicator,{label:string,unit:string,help:string}>={
-  rsi:{label:'RSI (14)',unit:'',help:'Force relative entre 0 et 100 : sous 30, l’actif est souvent jugé survendu ; au-dessus de 70, suracheté.'},
-  price_vs_sma50:{label:'Cours / MM50',unit:'%',help:'Écart du cours à sa moyenne mobile 50 périodes.'},
-  price_vs_sma200:{label:'Cours / MM200',unit:'%',help:'Écart du cours à sa moyenne mobile 200 périodes : au-dessus, tendance de fond haussière.'},
+  rsi:{label:'RSI (14)',unit:'',help:'Force relative sur 14 bougies d’une heure, entre 0 et 100 : sous 30, l’actif est souvent jugé survendu ; au-dessus de 70, suracheté.'},
+  price_vs_sma50:{label:'Cours / MM50',unit:'%',help:'Écart du cours à sa moyenne mobile sur 50 bougies d’une heure.'},
+  price_vs_sma200:{label:'Cours / MM200',unit:'%',help:'Écart du cours à sa moyenne mobile sur 200 bougies d’une heure : au-dessus, tendance de fond haussière.'},
   sma50_vs_sma200:{label:'MM50 / MM200',unit:'%',help:'Écart entre les moyennes 50 et 200 : positif après un « croisement doré ».'},
   change_1d:{label:'Variation 1 jour',unit:'%',help:'Variation depuis la clôture précédente.'},
   change_5d:{label:'Variation 5 jours',unit:'%',help:'Variation sur les cinq dernières séances.'},
 };
 export const RISKS:Risk[]=['prudent','modéré','agressif'];
-export const FEE=.001;
-export const CAPITAL=10_000;
 
 export const OPERATORS:Record<Operator,{label:string,short:string}>={
   '<':{label:'inférieur à',short:'<'},'>':{label:'supérieur à',short:'>'},
@@ -84,52 +80,3 @@ export const LIBRARY:Strategy[]=[
     assets:['NVDA','META','AMZN','TSLA'],entry:[{indicator:'change_1d',op:'>',value:2.5},{indicator:'sma50_vs_sma200',op:'>',value:0}],exit:[{indicator:'change_5d',op:'<',value:-4}],
     stopLoss:7,takeProfit:15,positionSize:15,risk:'agressif',notes:''}),
 ];
-
-/* ───────── Backtest sur 6 mois (bougies quotidiennes, frais de 0,1 % par ordre) ───────── */
-
-const LOOK=200;
-/** Référence : le même capital réparti à parts égales entre les actifs de la stratégie dès le premier jour, puis conservé (buy & hold). */
-export function backtest(rules:StrategyRules,now:number):Backtest{
-  type Row={ticker:string,t:number,o:number,h:number,l:number,c:number,i:number};
-  const series=new Map<string,ReturnType<typeof seriesOf>>();
-  const rows:Row[]=[];
-  for(const ticker of rules.assets){
-    const crypto=instrument(ticker).market==='crypto',n=crypto?182:126;
-    const d=dailyBars(ticker,n+LOOK,now);
-    series.set(ticker,seriesOf(d.map(b=>b.c)));
-    d.forEach((b,i)=>{if(i>=d.length-n)rows.push({ticker,t:b.t,o:b.o,h:b.h,l:b.l,c:b.c,i})});
-  }
-  rows.sort((a,b)=>a.t-b.t);
-  let cash=CAPITAL,bhCash=CAPITAL,peak=CAPITAL,maxDd=0,closed=0,wins=0;
-  const open=new Map<string,{qty:number,entry:number,costEur:number}>(),last=new Map<string,number>(),held=new Map<string,number>();
-  const cur=(t:string)=>instrument(t).currency;
-  const equity=(t:number)=>cash+[...open].reduce((n,[k,p])=>n+p.qty*toEur(last.get(k)!,cur(k),t),0);
-  const hold=(t:number)=>bhCash+[...held].reduce((n,[k,q])=>n+q*toEur(last.get(k)!,cur(k),t),0);
-  const curve:BacktestPoint[]=[];
-  const sell=(ticker:string,price:number,t:number)=>{
-    const p=open.get(ticker)!,gross=p.qty*toEur(price,cur(ticker),t),net=gross*(1-FEE);
-    cash+=net;closed++;if(net>p.costEur)wins++;open.delete(ticker);
-  };
-  rows.forEach((r,k)=>{
-    const s=series.get(r.ticker)!,p=open.get(r.ticker);
-    last.set(r.ticker,r.c);
-    if(!held.has(r.ticker)){const part=CAPITAL/rules.assets.length;held.set(r.ticker,part*(1-FEE)/toEur(r.c,cur(r.ticker),r.t));bhCash-=part}
-    if(p){
-      const stop=rules.stopLoss?p.entry*(1-rules.stopLoss/100):0,take=rules.takeProfit?p.entry*(1+rules.takeProfit/100):Infinity;
-      if(stop&&r.l<=stop)sell(r.ticker,Math.min(stop,r.o),r.t);
-      else if(r.h>=take)sell(r.ticker,Math.max(take,r.o),r.t);
-      else if(allMet(s,r.i,rules.exit))sell(r.ticker,r.c,r.t);
-    }else if(allMet(s,r.i,rules.entry)){
-      const budget=Math.min(cash,equity(r.t)*rules.positionSize/100);
-      if(budget>20){const px=toEur(r.c,cur(r.ticker),r.t);open.set(r.ticker,{qty:budget*(1-FEE)/px,entry:r.c,costEur:budget});cash-=budget}
-    }
-    const next=rows[k+1];
-    if(!next||Math.floor(next.t/86_400_000)!==Math.floor(r.t/86_400_000)){
-      const v=equity(r.t);
-      peak=Math.max(peak,v);maxDd=Math.max(maxDd,(1-v/peak)*100);
-      curve.push({t:r.t,value:v,benchmark:hold(r.t)});
-    }
-  });
-  const end=curve.at(-1);
-  return {returnPct:end?(end.value/CAPITAL-1)*100:0,benchmarkPct:end?(end.benchmark/CAPITAL-1)*100:0,benchmark:'Buy & hold',trades:closed,winRate:closed?wins/closed*100:0,maxDrawdown:maxDd,curve};
-}

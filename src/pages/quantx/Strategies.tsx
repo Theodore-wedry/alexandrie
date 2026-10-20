@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
-import {AlertTriangle, Check, Copy, FlaskConical, Library, Pencil, Play, Plus, Sparkles, Trash2, Wand2, X} from 'lucide-react';
+import {AlertTriangle, Check, Copy, FlaskConical, Library, Pause, Pencil, Play, Plus, Sparkles, Trash2, Wand2, X} from 'lucide-react';
 import {ConfirmModal} from '../../components/Modal';
-import {backtestStrategy, deleteStrategy, generateStrategy, saveStrategy, startAgent, translateStrategy, updateStrategy, useAgent, useStrategies} from '../../lib/quantx/aiAgent';
+import {backtestStrategy, deleteStrategy, generateStrategy, saveStrategy, setStrategyActive, translateStrategy, updateStrategy, useAgent, useStrategies} from '../../lib/quantx/aiAgent';
 import {fmtDayYear, fmtEur, fmtNum, fmtPct, fmtPlainPct} from '../../lib/quantx/format';
 import {getInstrument} from '../../lib/quantx/marketData';
 import {INDICATORS, LIBRARY, OPERATORS, RISKS, TRADABLE, blankRules, describeCondition} from '../../lib/quantx/strategies';
@@ -132,10 +132,11 @@ function RulesEditor({draft,onCancel,onValidate}:{draft:Draft,onCancel:()=>void,
 
 /* ───────── Résultat du backtest ───────── */
 
-function BacktestPanel({strategy,onEdit,onDuplicate,onLaunch,onDelete}:{strategy:Strategy,onEdit:()=>void,onDuplicate:()=>void,onLaunch:()=>void,onDelete?:()=>void}){
-  const {data,error,loading,retry}=useAsync(()=>backtestStrategy(strategy),[strategy]);
-  return <Panel id="qx-backtest" title={strategy.name} kicker={<>Backtest sur 6 mois · capital {fmtEur(10_000,0)}</>} className="qx-backtest"
-    actions={<>{onDelete&&<button className="qx-icon-btn subtle" aria-label="Supprimer la stratégie" onClick={onDelete}><Trash2 size={15}/></button>}<button className="qx-btn" onClick={onDuplicate}><Copy size={14}/>Dupliquer</button><button className="qx-btn" onClick={onEdit}><Pencil size={14}/>Modifier</button><button className="qx-btn primary" onClick={onLaunch}><Play size={14}/>Lancer l’agent</button></>}>
+function BacktestPanel({strategy,onEdit,onDuplicate,onToggle,onDelete}:{strategy:Strategy,onEdit:()=>void,onDuplicate:()=>void,onToggle:()=>void,onDelete?:()=>void}){
+  const {data,error,loading,retry}=useAsync(()=>backtestStrategy(strategy),[strategy.entry,strategy.exit,strategy.assets,strategy.stopLoss,strategy.takeProfit,strategy.positionSize]);
+  return <Panel id="qx-backtest" title={<>{strategy.name}{strategy.active&&<span className="qx-live-tag"><i/>Active</span>}</>} kicker={<>Backtest sur 6 mois · bougies d’une heure · capital {fmtEur(10_000,0)}</>} className="qx-backtest"
+    actions={<>{onDelete&&<button className="qx-icon-btn subtle" aria-label="Supprimer la stratégie" onClick={onDelete}><Trash2 size={15}/></button>}<button className="qx-btn" onClick={onDuplicate}><Copy size={14}/>Dupliquer</button><button className="qx-btn" onClick={onEdit}><Pencil size={14}/>Modifier</button>
+      {strategy.active?<button className="qx-btn" onClick={onToggle}><Pause size={14}/>Mettre en pause</button>:<button className="qx-btn primary" onClick={onToggle}><Play size={14}/>Activer dans l’agent</button>}</>}>
     <div className="qx-rules-summary">
       <RiskBadge risk={strategy.risk}/>
       <span><b>Actifs</b> {strategy.assets.map(label).join(', ')}</span>
@@ -154,7 +155,7 @@ function BacktestPanel({strategy,onEdit,onDuplicate,onLaunch,onDelete}:{strategy
         <Kpi label="Perte max." value={data.maxDrawdown>=.05?<span className="down">−{fmtPlainPct(data.maxDrawdown,1)}</span>:fmtPlainPct(0,1)} sub="Pire recul depuis un sommet"/>
       </div>
       <CompareChart points={data.curve} labels={['Stratégie',data.benchmark]} format={n=>fmtEur(n,0)} intraday={false}/>
-      <p className="qx-muted small">Simulation sur des cours fictifs, frais de 0,1 % par ordre inclus. Les performances passées ne préjugent pas des performances futures.</p>
+      <p className="qx-muted small">Stratégie testée sur des cours fictifs par le moteur de l’agent, frais de 0,1 % par ordre inclus. Un résultat passé ne préjuge pas des résultats futurs.</p>
     </>}
   </Panel>;
 }
@@ -178,17 +179,17 @@ export function StrategiesView({nav,asset}:{nav:Nav,asset:string|null}){
   const saved=useStrategies(),agent=useAgent();
   const [draft,setDraft]=useState<Draft|null>(null);
   const [current,setCurrent]=useState<Strategy|null>(null);
-  const [confirm,setConfirm]=useState<{kind:'launch'|'delete',s:Strategy}|null>(null);
+  const [notice,setNotice]=useState('');
+  const [confirm,setConfirm]=useState<Strategy|null>(null);
   const top=useRef<HTMLDivElement>(null);
   // Défile seulement la zone QuantX (scrollIntoView ferait aussi glisser la barre du haut).
   const focus=()=>requestAnimationFrame(()=>{
     const el=top.current,box=el?.closest('.qx-scroll');
     if(el&&box)box.scrollBy({top:el.getBoundingClientRect().top-box.getBoundingClientRect().top-12,behavior:'smooth'});
   });
-  const openDraft=(d:Draft)=>{setDraft(d);setCurrent(null);focus()};
+  const openDraft=(d:Draft)=>{setDraft(d);setCurrent(null);setNotice('');focus()};
   const validate=(rules:StrategyRules)=>{const s=(draft!.id&&updateStrategy(draft!.id,rules))||saveStrategy(rules,draft!.source==='bibliothèque'?'locale':draft!.source,draft!.prompt);setDraft(null);setCurrent(s);focus()};
-  const launch=(s:Strategy)=>{startAgent(s);nav('/quantx/agent')};
-  const askLaunch=(s:Strategy)=>agent.status!=='arrêté'&&agent.strategy?setConfirm({kind:'launch',s}):launch(s);
+  const toggle=(s:Strategy)=>{const next=setStrategyActive(s,!s.active);setCurrent(next);setNotice(next.active?agent.status==='actif'?`« ${next.name} » est active : l’agent l’applique dès la prochaine bougie d’une heure.`:`« ${next.name} » est active. Démarre l’agent pour qu’il l’applique.`:`« ${next.name} » est en pause : plus de nouvelle entrée, ses positions ouvertes restent gérées.`)};
   return <div className="qx-grid strategies">
     <div className="qx-col-main">
       <Composer key={asset??''} onDraft={openDraft} asset={asset}/>
@@ -197,30 +198,29 @@ export function StrategiesView({nav,asset}:{nav:Nav,asset:string|null}){
       <Panel id="qx-saved" title="Mes stratégies" kicker={saved.length?`${saved.length} enregistrée${saved.length>1?'s':''}`:undefined} className="qx-saved">
         {!saved.length?<Empty icon={<FlaskConical size={18}/>} title="Aucune stratégie enregistrée" text="Décris une stratégie, valide ses règles : elle apparaîtra ici avec son backtest."/>
         :<ul className="qx-saved-list">{saved.map(s=><li key={s.id} className={current?.id===s.id?'active':''}>
-          <button onClick={()=>{setCurrent(s);setDraft(null);focus()}}>
+          <button onClick={()=>{setCurrent(s);setDraft(null);setNotice('');focus()}}>
             <b>{s.name}</b>
             <span>{s.assets.map(label).join(', ')} · {fmtDayYear(s.created)}</span>
           </button>
-          {agent.strategy?.id===s.id&&agent.status!=='arrêté'&&<span className="qx-live-tag"><i/>Agent</span>}
+          <button className={`qx-state-toggle ${s.active?'on':''}`} aria-pressed={!!s.active} title={s.active?'Mettre en pause':'Activer dans l’agent'} onClick={()=>toggle(s)}>{s.active?<><i/>Active</>:'En pause'}</button>
         </li>)}</ul>}
       </Panel>
     </div>
     <div className="qx-col-full" ref={top}>
       {draft&&<RulesEditor draft={draft} onCancel={()=>setDraft(null)} onValidate={validate}/>}
-      {current&&!draft&&<BacktestPanel key={current.id} strategy={current}
+      {notice&&<p className="qx-notice" role="status">{notice} <button className="qx-link" onClick={()=>nav('/quantx/agent')}>Voir l’agent</button></p>}
+      {current&&!draft&&<BacktestPanel key={current.id} strategy={saved.find(s=>s.id===current.id)??current}
         onEdit={()=>openDraft({rules:current,source:current.source,id:current.source==='bibliothèque'?undefined:current.id})}
         onDuplicate={()=>{const copy=saveStrategy({...current,name:`${current.name.slice(0,52)} (copie)`},'locale',current.prompt);setCurrent(copy);focus()}}
-        onLaunch={()=>askLaunch(current)}
-        onDelete={current.source==='bibliothèque'?undefined:()=>setConfirm({kind:'delete',s:current})}/>}
+        onToggle={()=>toggle(saved.find(s=>s.id===current.id)??current)}
+        onDelete={current.source==='bibliothèque'?undefined:()=>setConfirm(current)}/>}
     </div>
     <div className="qx-col-full">
       <Panel id="qx-library" title={<><Library size={15}/>Bibliothèque</>} kicker="Stratégies prêtes à l’emploi">
-        <div className="qx-lib-grid">{LIBRARY.map(s=><LibraryCard key={s.id} s={s} onOpen={()=>{setCurrent(s);setDraft(null);focus()}}/>)}</div>
+        <div className="qx-lib-grid">{LIBRARY.map(s=><LibraryCard key={s.id} s={s} onOpen={()=>{setCurrent(s);setDraft(null);setNotice('');focus()}}/>)}</div>
       </Panel>
     </div>
-    {confirm?.kind==='launch'&&<ConfirmModal title="Remplacer la stratégie de l’agent ?" body={`L’agent suit actuellement « ${agent.strategy?.name} ». Il suivra désormais « ${confirm.s.name} ». Les positions déjà ouvertes restent dans ton portefeuille.`}
-      confirm="Remplacer" onConfirm={()=>launch(confirm.s)} onClose={()=>setConfirm(null)}/>}
-    {confirm?.kind==='delete'&&<ConfirmModal danger title="Supprimer cette stratégie ?" body={`« ${confirm.s.name} » sera retirée de tes stratégies. L’agent qui la suit éventuellement continue jusqu’à son arrêt.`}
-      confirm="Supprimer" onConfirm={()=>{deleteStrategy(confirm.s.id);setCurrent(null)}} onClose={()=>setConfirm(null)}/>}
+    {confirm&&<ConfirmModal danger title="Supprimer cette stratégie ?" body={`« ${confirm.name} » sera retirée de tes stratégies et l’agent ne l’appliquera plus. Les positions qu’elle a ouvertes restent dans ton portefeuille : tu peux les vendre depuis l’onglet Portefeuille.`}
+      confirm="Supprimer" onConfirm={()=>{deleteStrategy(confirm.id);setCurrent(null)}} onClose={()=>setConfirm(null)}/>}
   </div>;
 }

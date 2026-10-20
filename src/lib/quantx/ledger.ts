@@ -1,4 +1,3 @@
-import {FEE} from './strategies.ts';
 import {instrument, local, priceAt, toEur, utcOf} from './mock/sim.ts';
 import type {PortfolioState, Position, Side, Trade} from './types.ts';
 
@@ -6,9 +5,13 @@ import type {PortfolioState, Position, Side, Trade} from './types.ts';
  * Comptabilité du portefeuille démo, en fonctions pures (testables sans navigateur).
  * Valeurs en euros ; les actifs en dollars sont convertis au cours EUR/USD de l’instant. Frais : 0,1 % par ordre.
  */
-export const fresh=(now:number,initial=10_000):PortfolioState=>({v:1,startedAt:now,initial,cash:initial,positions:[],trades:[]});
+/** Frais simulés de 0,1 % par ordre ; capital de départ du portefeuille démo et des backtests. */
+export const FEE=.001;
+export const CAPITAL=10_000;
 
-export type Order={ticker:string,side:Side,qty:number,at:number,source:'agent'|'manuel',reason?:string,/** Prix d’exécution imposé (stop, objectif) ; sinon le cours de l’instant. */price?:number};
+export const fresh=(now:number,initial=CAPITAL):PortfolioState=>({v:1,startedAt:now,initial,cash:initial,positions:[],trades:[]});
+
+export type Order={ticker:string,side:Side,qty:number,at:number,source:'agent'|'manuel',reason?:string,/** Prix d’exécution imposé (stop, objectif) ; sinon le cours de l’instant. */price?:number,strategy?:string};
 export type Applied={state:PortfolioState,trade:Trade}|{state:PortfolioState,error:string};
 
 /** Quantité arrondie selon l’actif : actions à l’unité, cryptos à 4 décimales. */
@@ -26,14 +29,14 @@ export function apply(state:PortfolioState,o:Order):Applied{
   if(o.side==='achat'){
     if(valueEur+feeEur>state.cash+1e-6)return {state,error:'Liquidités insuffisantes pour cet ordre.'};
     const next:Position=pos?{...pos,qty:pos.qty+qty,avg:(pos.avg*pos.qty+price*qty)/(pos.qty+qty),costEur:pos.costEur+valueEur+feeEur}
-      :{ticker:o.ticker,qty,avg:price,costEur:valueEur+feeEur,openedAt:o.at,source:o.source};
-    const trade:Trade={id,at:o.at,ticker:o.ticker,side:'achat',qty,price,currency:inst.currency,valueEur,feeEur,source:o.source,reason:o.reason};
+      :{ticker:o.ticker,qty,avg:price,costEur:valueEur+feeEur,openedAt:o.at,source:o.source,...(o.strategy?{strategy:o.strategy}:{})};
+    const trade:Trade={id,at:o.at,ticker:o.ticker,side:'achat',qty,price,currency:inst.currency,valueEur,feeEur,source:o.source,reason:o.reason,...(o.strategy?{strategy:o.strategy}:{})};
     return {state:{...state,cash:state.cash-valueEur-feeEur,positions:pos?state.positions.map(p=>p===pos?next:p):[...state.positions,next],trades:insert(state.trades,trade)},trade};
   }
   if(!pos||pos.qty+1e-9<qty)return {state,error:'Tu ne détiens pas cette quantité.'};
   const share=qty/pos.qty,cost=pos.costEur*share,pnlEur=valueEur-feeEur-cost;
   const left=pos.qty-qty;
-  const trade:Trade={id,at:o.at,ticker:o.ticker,side:'vente',qty,price,currency:inst.currency,valueEur,feeEur,pnlEur,source:o.source,reason:o.reason};
+  const trade:Trade={id,at:o.at,ticker:o.ticker,side:'vente',qty,price,currency:inst.currency,valueEur,feeEur,pnlEur,source:o.source,reason:o.reason,...(o.strategy?{strategy:o.strategy}:{})};
   return {state:{...state,cash:state.cash+valueEur-feeEur,
     positions:left>1e-9?state.positions.map(p=>p===pos?{...p,qty:left,costEur:p.costEur-cost}:p):state.positions.filter(p=>p!==pos),
     trades:insert(state.trades,trade)},trade};

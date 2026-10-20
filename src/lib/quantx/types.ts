@@ -40,19 +40,27 @@ export type Operator='<'|'>'|'crosses_below'|'crosses_above';
 export type Condition={indicator:Indicator,op:Operator,value:number};
 export type Risk='prudent'|'modéré'|'agressif';
 export type StrategyRules={name:string,summary:string,assets:string[],entry:Condition[],exit:Condition[],stopLoss:number,takeProfit:number,positionSize:number,risk:Risk,notes:string};
-export type Strategy=StrategyRules&{id:string,source:'bibliothèque'|'ia'|'locale',prompt?:string,created:number};
+/** `active` : l’agent applique la stratégie (nouvelles entrées) ; en pause, il gère seulement les positions qu’elle a déjà ouvertes. */
+export type Strategy=StrategyRules&{id:string,source:'bibliothèque'|'ia'|'locale',prompt?:string,created:number,active?:boolean};
 export type BacktestPoint={t:number,value:number,benchmark:number};
 export type Backtest={returnPct:number,benchmarkPct:number,benchmark:string,trades:number,winRate:number,maxDrawdown:number,curve:BacktestPoint[]};
 
 export type Side='achat'|'vente';
 export type Trade={id:string,at:number,ticker:string,side:Side,qty:number,price:number,currency:Currency,valueEur:number,feeEur:number,
-  /** Gain ou perte réalisé (ventes seulement), frais inclus. */pnlEur?:number,source:'agent'|'manuel',reason?:string};
-export type Position={ticker:string,qty:number,/** Prix moyen d’achat, dans la devise de l’actif. */avg:number,/** Coût total en euros, frais inclus. */costEur:number,openedAt:number,source:'agent'|'manuel'};
+  /** Gain ou perte réalisé (ventes seulement), frais inclus. */pnlEur?:number,source:'agent'|'manuel',reason?:string,/** Stratégie de l’agent à l’origine de l’ordre. */strategy?:string};
+export type Position={ticker:string,qty:number,/** Prix moyen d’achat, dans la devise de l’actif. */avg:number,/** Coût total en euros, frais inclus. */costEur:number,openedAt:number,source:'agent'|'manuel',
+  /** Stratégie de l’agent qui a ouvert la position : c’est elle qui décide de la sortie. */strategy?:string};
 export type PortfolioState={v:1,startedAt:number,initial:number,cash:number,positions:Position[],trades:Trade[]};
 
-export type AgentStatus='actif'|'pause'|'arrêté';
-export type AgentEvent={id:string,at:number,ticker:string,side:Side,qty:number,price:number,currency:Currency,reason:string,pnlEur?:number};
-export type AgentState={v:1,status:AgentStatus,strategy:Strategy|null,startedAt:number,
-  /** Valeur du portefeuille au lancement : base de la performance de l’agent. */startValue:number,
-  /** Dernière bougie analysée (ms) : au rechargement, l’agent rattrape les bougies manquées. */lastBar:number,
+export type AgentStatus='actif'|'pause';
+/** Ce qui a déclenché une décision ; « signal ignoré » : signal d’entrée sans ordre (liquidités, actif déjà détenu). */
+export type Trigger='entrée'|'sortie'|'stop-loss'|'take-profit'|'signal ignoré';
+/** Valeur d’une condition sur la bougie de la décision (et sur la précédente, pour les croisements). */
+export type Reading={indicator:Indicator,op:Operator,threshold:number,value:number|null,prev:number|null};
+export type AgentEvent={id:string,at:number,ticker:string,side:Side|'attente',qty:number,price:number,currency:Currency,reason:string,pnlEur?:number,
+  strategyId:string,strategyName:string,/** Règles telles qu’appliquées au moment de la décision. */rules:string,trigger:Trigger,readings:Reading[],
+  /** Prix d’entrée, stop et objectif de la position concernée (devise de l’actif). */levels?:{entry:number,stop?:number,take?:number}};
+export type AgentState={v:2,status:AgentStatus,startedAt:number,
+  /** Valeur du portefeuille au premier démarrage : base de la performance de l’agent. */startValue:number,
+  /** Dernier instant analysé (ms) : à l’ouverture de QuantX, l’agent rejoue les bougies closes depuis. */lastBar:number,
   log:AgentEvent[]};
