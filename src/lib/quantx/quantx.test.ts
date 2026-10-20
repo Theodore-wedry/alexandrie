@@ -1,9 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {freshAgent, runAgent} from './agent-engine.ts';
-import {rsi, sma} from './indicators.ts';
+import {allMet, rsi, seriesOf, sma} from './indicators.ts';
+import {isEarlyClose, isHoliday} from './calendar.ts';
 import {apply, fresh, valuation, valueAt} from './ledger.ts';
-import {historyOf, priceAt, quoteAt, statusOf} from './mock/sim.ts';
+import {DAY, historyOf, isTrading, priceAt, quoteAt, statusOf} from './mock/sim.ts';
 import {NEWS_POOL} from './mock/news-data.ts';
 import {newsAt} from './news.ts';
 import {LIBRARY, backtest, localRules, parseRules, sanitizeRules} from './strategies.ts';
@@ -24,12 +25,40 @@ test('QuantX : cours déterministes, cohérents avec la séance', ()=>{
   assert.equal(h.candles.length-h.lookback,365);
 });
 
+test('QuantX : calendrier réel d’Euronext Paris et du NYSE', ()=>{
+  const d=(y:number,m:number,day:number)=>Date.UTC(y,m-1,day)/DAY;
+  // 2026 : Pâques le 5 avril.
+  assert.ok(isHoliday('paris',d(2026,4,3))&&isHoliday('paris',d(2026,4,6)),'Vendredi saint et lundi de Pâques à Paris');
+  assert.ok(isHoliday('us',d(2026,4,3))&&!isHoliday('us',d(2026,4,6)),'Vendredi saint seulement à New York');
+  assert.ok(isHoliday('us',d(2026,11,26))&&isEarlyClose('us',d(2026,11,27)),'Thanksgiving, puis séance écourtée');
+  assert.ok(isHoliday('us',d(2026,7,3))&&!isEarlyClose('us',d(2026,7,2)),'4 juillet un samedi : férié le vendredi 3');
+  assert.ok(isHoliday('paris',d(2026,5,1))&&!isHoliday('us',d(2026,5,1)),'1er mai');
+  assert.ok(isEarlyClose('paris',d(2026,12,24))&&isEarlyClose('paris',d(2026,12,31)));
+  assert.ok(!isTrading('paris',d(2026,12,25))&&isTrading('crypto',d(2026,12,25)),'les cryptos ne ferment jamais');
+  // Jour férié : marché fermé toute la journée, cours figé.
+  const friday=Date.UTC(2026,3,3,12);
+  assert.equal(statusOf('paris',friday).phase,'fermé');
+  assert.equal(priceAt('MC.PA',friday),priceAt('MC.PA',friday+3*3_600_000));
+  // Séance écourtée : le NYSE ferme à 13 h (18 h UTC le 27 novembre 2026).
+  assert.equal(statusOf('us',Date.UTC(2026,10,27,17,30)).phase,'ouvert');
+  assert.equal(statusOf('us',Date.UTC(2026,10,27,18,30)).phase,'après-bourse');
+  assert.equal(statusOf('paris',Date.UTC(2026,11,24,13,30)).phase,'fermé','Euronext ferme à 14 h 05 le 24 décembre');
+});
+
 test('QuantX : indicateurs RSI et moyenne mobile', ()=>{
   assert.deepEqual(sma([1,2,3,4],2),[null,1.5,2.5,3.5]);
   const up=rsi(Array.from({length:30},(_,i)=>i));
   assert.equal(up.at(-1),100);
   const mixed=rsi(Array.from({length:40},(_,i)=>100+Math.sin(i)*5)).at(-1)!;
   assert.ok(mixed>0&&mixed<100);
+  // RSI de Wilder : 14 hausses de 1 puis une baisse de 1 → gain moyen 13/14, perte moyenne 1/14, RSI = 100 − 100 / (1 + 13) ≈ 92,86.
+  const w=rsi([...Array.from({length:15},(_,i)=>i),13]).at(-1)!;
+  assert.ok(Math.abs(w-(100-100/14))<1e-9);
+  // Croisements : vrai seulement au point où le seuil est franchi.
+  const s=seriesOf([50,40,30,20,25,35,45]),c=(op:'crosses_below'|'crosses_above'|'<',value:number)=>s.close.map((_,i)=>allMet({...s,rsi:s.close},i,[{indicator:'rsi',op,value}]));
+  assert.deepEqual(c('crosses_below',32),[false,false,true,false,false,false,false]);
+  assert.deepEqual(c('crosses_above',32),[false,false,false,false,false,true,false]);
+  assert.deepEqual(c('<',32),[false,false,true,true,true,false,false]);
 });
 
 test('QuantX : ordres fictifs, frais, liquidités et gains', ()=>{

@@ -34,7 +34,9 @@ export type Impact='faible'|'moyen'|'fort';
 export type NewsItem={id:string,title:string,source:string,at:number,tickers:string[],impact:Impact,explanation:string};
 
 export type Indicator='rsi'|'price_vs_sma50'|'price_vs_sma200'|'sma50_vs_sma200'|'change_1d'|'change_5d';
-export type Condition={indicator:Indicator,op:'<'|'>',value:number};
+/** `<` / `>` : l’indicateur est sous / au-dessus du seuil. `crosses_below` / `crosses_above` : il vient de franchir le seuil (au-dessus au point précédent, en dessous maintenant, et inversement). */
+export type Operator='<'|'>'|'crosses_below'|'crosses_above';
+export type Condition={indicator:Indicator,op:Operator,value:number};
 export type Risk='prudent'|'modéré'|'agressif';
 export type StrategyRules={name:string,summary:string,assets:string[],entry:Condition[],exit:Condition[],stopLoss:number,takeProfit:number,positionSize:number,risk:Risk,notes:string};
 export type Strategy=StrategyRules&{id:string,source:'bibliothèque'|'ia'|'locale',prompt?:string,created:number};

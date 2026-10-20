@@ -1,4 +1,5 @@
 import {INSTRUMENTS, SIM} from './instruments.ts';
+import {isEarlyClose, isHoliday} from '../calendar.ts';
 import type {Candle, History, Instrument, KeyFigures, MarketId, MarketPhase, MarketStatus, Quote, Range} from '../types.ts';
 
 /**
@@ -62,11 +63,20 @@ export function utcOf(m:MarketId,day:number,minute:number){
   const tz=MARKETS[m].tz,guess=day*DAY+minute*MIN;
   return guess-offset(tz,guess-offset(tz,guess));
 }
-export const isTrading=(m:MarketId,day:number)=>MARKETS[m].weekends||((day+4)%7+6)%7<5;
+/** Jour de séance : tous les jours pour les cryptos ; sinon du lundi au vendredi, hors jours fériés d’Euronext ou du NYSE. */
+export const isTrading=(m:MarketId,day:number)=>MARKETS[m].weekends||(((day+4)%7+6)%7<5&&!((m==='paris'||m==='us')&&isHoliday(m,day)));
+/** Séances écourtées : Euronext ferme à 14 h 05 ; le NYSE à 13 h, après-bourse jusqu’à 17 h. */
+const EARLY:Partial<Record<MarketId,Pick<Market,'sessions'|'phases'>>>={
+  paris:{sessions:[[540,845,1]],phases:[[0,'fermé'],[435,'pré-ouverture'],[540,'ouvert'],[845,'fermé']]},
+  us:{sessions:[[240,570,.18],[570,780,1],[780,1020,.18]],phases:[[0,'fermé'],[240,'pré-ouverture'],[570,'ouvert'],[780,'après-bourse'],[1020,'fermé']]},
+};
+const scheduleOf=(m:MarketId,day:number)=>(m==='paris'||m==='us')&&isEarlyClose(m,day)?EARLY[m]!:MARKETS[m];
+const sessionsOf=(m:MarketId,day:number)=>scheduleOf(m,day).sessions;
+const phasesOf=(m:MarketId,day:number)=>scheduleOf(m,day).phases;
 export function prevTrading(m:MarketId,day:number){let d=day-1;while(!isTrading(m,d))d--;return d}
 function lastTradingUpTo(m:MarketId,day:number){let d=day;while(!isTrading(m,d))d--;return d}
 const firstMinute=(m:MarketId)=>MARKETS[m].sessions[0][0];
-const lastMinute=(m:MarketId)=>MARKETS[m].sessions.at(-1)![1];
+const lastMinute=(m:MarketId,day:number)=>sessionsOf(m,day).at(-1)![1];
 /** Séance en cours ou, avant l’ouverture et les jours fériés, la dernière séance terminée. */
 export function sessionDay(m:MarketId,t:number){
   const {day,minute}=local(m,t);
@@ -116,7 +126,7 @@ export const closeOf=(ticker:string,day:number)=>Math.exp(logClose(ticker,day));
 
 type Intraday={L:Float64Array,V:Float64Array};
 const intradayCache=new Map<string,Intraday>();
-function weightAt(m:MarketId,minute:number){for(const [s,e,w] of MARKETS[m].sessions)if(minute>=s&&minute<e)return w;return 0}
+function weightAt(m:MarketId,day:number,minute:number){for(const [s,e,w] of sessionsOf(m,day))if(minute>=s&&minute<e)return w;return 0}
 function intraday(ticker:string,day:number):Intraday{
   const key=`${ticker}|${day}`;
   let it=intradayCache.get(key);
@@ -128,7 +138,7 @@ function intraday(ticker:string,day:number):Intraday{
   let W=0;
   for(let k=0;k<1440;k++){
     // Première minute : fixage d’ouverture, plus large.
-    const wk=weightAt(m,k)*(k===firstMinute(m)&&m!=='crypto'&&m!=='fx'?6:1);
+    const wk=weightAt(m,day,k)*(k===firstMinute(m)&&m!=='crypto'&&m!=='fx'?6:1);
     if(wk){w[k]=wk;z[k]=gauss(r)*Math.sqrt(wk);W+=wk}
   }
   const S=new Float64Array(1441),C=new Float64Array(1441);
@@ -140,7 +150,7 @@ function intraday(ticker:string,day:number):Intraday{
   const V=new Float64Array(1441);
   let total=0;
   const raw=new Float64Array(1440);
-  for(const [s,e] of MARKETS[m].sessions)for(let k=s;k<e;k++){const edge=1+1.6*Math.exp(-(k-s)/25)+.9*Math.exp(-(e-k)/30);raw[k]=w[k]*edge*(.55+Math.abs(z[k])/Math.sqrt(w[k]||1)*.45);total+=raw[k]}
+  for(const [s,e] of sessionsOf(m,day))for(let k=s;k<e;k++){const edge=1+1.6*Math.exp(-(k-s)/25)+.9*Math.exp(-(e-k)/30);raw[k]=w[k]*edge*(.55+Math.abs(z[k])/Math.sqrt(w[k]||1)*.45);total+=raw[k]}
   for(let k=0;k<1440;k++)V[k+1]=V[k]+(total?raw[k]/total*daily:0);
   it={L,V};
   if(intradayCache.size>600)intradayCache.delete(intradayCache.keys().next().value!);
@@ -163,7 +173,7 @@ export function quoteAt(ticker:string,t:number):Quote{
   const m=instrument(ticker).market,sd=sessionDay(m,t),{day,minute}=local(m,t);
   const prevClose=closeOf(ticker,prevTrading(m,sd)),price=priceAt(ticker,t);
   const {L,V}=intraday(ticker,sd),s0=firstMinute(m);
-  const end=Math.min(sd===day?Math.floor(minute):1440,lastMinute(m));
+  const end=Math.min(sd===day?Math.floor(minute):1440,lastMinute(m,sd));
   let hi=-Infinity,lo=Infinity;
   for(let k=s0+1;k<=Math.max(end,s0+1);k++){if(L[k]>hi)hi=L[k];if(L[k]<lo)lo=L[k]}
   const open=Math.exp(L[Math.min(s0+1,1440)]);
@@ -179,7 +189,7 @@ export function bars(ticker:string,from:number,to:number,barMin:number,partial=f
   for(let day=a;day<=b;day++){
     if(!isTrading(m,day))continue;
     const {L,V}=intraday(ticker,day);
-    for(const [s,e] of MARKETS[m].sessions)for(let k=s;k<e;k+=barMin){
+    for(const [s,e] of sessionsOf(m,day))for(let k=s;k<e;k+=barMin){
       const ke=Math.min(k+barMin,e),t=utcOf(m,day,k),te=utcOf(m,day,ke);
       if(te<=from)continue;
       if(te>to&&(!partial||t>to))return out;
@@ -205,7 +215,7 @@ export function dailyBars(ticker:string,count:number,to:number):Candle[]{
       const {L,V}=intraday(ticker,day);
       if(q)return {t:utcOf(m,day,firstMinute(m)),o,h:q.high,l:q.low,c:q.price,v:q.volume};
       let h=-Infinity,l=Infinity;
-      for(let k=firstMinute(m);k<=lastMinute(m);k++){if(L[k]>h)h=L[k];if(L[k]<l)l=L[k]}
+      for(let k=firstMinute(m);k<=lastMinute(m,day);k++){if(L[k]>h)h=L[k];if(L[k]<l)l=L[k]}
       return {t:utcOf(m,day,firstMinute(m)),o,h:Math.max(Math.exp(h),o),l:Math.min(Math.exp(l),o),c:closeOf(ticker,day),v:V[1440]};
     }
     const c=closeOf(ticker,day),r=rng(`${ticker}|hl|${day}`);
@@ -244,10 +254,11 @@ export function keyFiguresOf(ticker:string,now:number):KeyFigures{
 /** État d’un marché et prochain changement d’état. */
 export function statusOf(m:MarketId,now:number):MarketStatus{
   const mk=MARKETS[m],{day,minute}=local(m,now);
-  const phaseAt=(min:number)=>{let p=mk.phases[0][1];for(const [s,ph] of mk.phases)if(min>=s)p=ph;return p};
+  const phases=phasesOf(m,day);
+  const phaseAt=(min:number)=>{let p=phases[0][1];for(const [s,ph] of phases)if(min>=s)p=ph;return p};
   const phase=isTrading(m,day)?phaseAt(minute):'fermé';
   let next=0;
-  if(isTrading(m,day)){const b=mk.phases.find(([s])=>s>minute);if(b)next=utcOf(m,day,b[0])}
+  if(isTrading(m,day)){const b=phases.find(([s])=>s>minute);if(b)next=utcOf(m,day,b[0])}
   if(!next&&mk.phases.length>1){let d=day+1;while(!isTrading(m,d))d++;next=utcOf(m,d,mk.phases[1][0])}
   return {market:m,label:mk.label,phase,next};
 }

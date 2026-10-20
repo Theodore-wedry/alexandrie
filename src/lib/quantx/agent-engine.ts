@@ -1,4 +1,4 @@
-import {allMet, indicatorAt, seriesOf, type Series} from './indicators.ts';
+import {allMet, indicatorAt, met, seriesOf, type Series} from './indicators.ts';
 import {apply, roundQty, valueAt} from './ledger.ts';
 import {DAY, MIN, bars, closeOf, instrument, prevTrading, priceAt, sessionDay, toEur} from './mock/sim.ts';
 import {FEE} from './strategies.ts';
@@ -54,7 +54,7 @@ export function snapshot(agent:AgentState,now:number){
   if(!st)return [];
   return st.assets.map(ticker=>{
     const {list,s}=seriesFor(ticker,now-7*DAY,now),i=list.length-1;
-    const read=(c:Condition)=>{const v=i>=0?indicatorAt(s,i,c.indicator):null;return {c,v,met:v!==null&&(c.op==='<'?v<c.value:v>c.value)}};
+    const read=(c:Condition)=>({c,v:i>=0?indicatorAt(s,i,c.indicator):null,met:i>=0&&met(s,i,c)});
     return {ticker,at:i>=0?list[i].t+BAR*MIN:0,entry:st.entry.map(read),exit:st.exit.map(read)};
   });
 }

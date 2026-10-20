@@ -40,7 +40,14 @@ export function indicatorAt(s:Series,i:number,ind:Indicator):number|null{
   }
 }
 
-/** Toutes les conditions sont remplies au point i (ET logique) ; une liste vide n’est jamais remplie. */
-export function allMet(s:Series,i:number,conds:Condition[]){
-  return conds.length>0&&conds.every(c=>{const v=indicatorAt(s,i,c.indicator);return v!==null&&(c.op==='<'?v<c.value:v>c.value)});
+/** Condition remplie au point i ; un croisement compare aussi le point précédent. */
+export function met(s:Series,i:number,c:Condition){
+  const v=indicatorAt(s,i,c.indicator);
+  if(v===null)return false;
+  if(c.op==='<')return v<c.value;
+  if(c.op==='>')return v>c.value;
+  const p=i>0?indicatorAt(s,i-1,c.indicator):null;
+  return p!==null&&(c.op==='crosses_below'?p>=c.value&&v<c.value:p<=c.value&&v>c.value);
 }
+/** Toutes les conditions sont remplies au point i (ET logique) ; une liste vide n’est jamais remplie. */
+export const allMet=(s:Series,i:number,conds:Condition[])=>conds.length>0&&conds.every(c=>met(s,i,c));
