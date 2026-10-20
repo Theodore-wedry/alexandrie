@@ -1,7 +1,7 @@
 /* ——— QuantX : tableau de bord économie / trading (démo) ——— */
 .quantx{
   --qx-ma50:#e0a13c;--qx-ma200:#9a8cf2;--qx-cash:#5c605d;
-  --qx-c1:#06bc6b;--qx-c2:#5aa9f0;--qx-c3:#e0a13c;--qx-c4:#9a8cf2;--qx-c5:#e6719a;--qx-c6:#4cc3c0;--qx-c7:#a2a2a2;
+  --qx-c1:#00b865;--qx-c2:#5aa9f0;--qx-c3:#e0a13c;--qx-c4:#9a8cf2;--qx-c5:#e6719a;--qx-c6:#4cc3c0;--qx-c7:#a2a2a2;
   flex:1;min-height:0;display:flex;flex-direction:column;font-variant-numeric:tabular-nums;
 }
 [data-theme=light] .quantx{--qx-ma50:#b7741a;--qx-ma200:#6b5bd2;--qx-cash:#c4c6c2;--qx-c1:#05804a;--qx-c2:#2f78c4;--qx-c3:#b7741a;--qx-c4:#6b5bd2;--qx-c5:#c2477a;--qx-c6:#1f8f8c;--qx-c7:#8a8a8a}
@@ -342,7 +342,7 @@
 .qx-donut-legend small{color:var(--muted);text-align:right}
 .qx-reset{align-items:flex-end}
 
-.qx-foot{text-align:center;font-size:11.5px;color:var(--muted);padding:26px 0 6px}
+.qx-foot{flex-shrink:0;text-align:center;font-size:11px;line-height:1.45;color:var(--muted);padding:7px 16px 8px;border-top:1px solid var(--border)}
 
 /* Responsive */
 @media(max-width:1180px){

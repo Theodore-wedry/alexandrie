@@ -1,5 +1,5 @@
 /* ——— QuantX : barre du haut (logo, badge DÉMO, valeur du portefeuille, état du marché) ——— */
-:root{--qx-up:#06bc6b;--qx-down:#ef5f5f;--qx-warn:#e0a13c}
+:root{--qx-up:#00b865;--qx-down:#ef5f5f;--qx-warn:#e0a13c}
 [data-theme=light]{--qx-up:#05804a;--qx-down:#c9302c;--qx-warn:#a8650f}
 
 .qx-brand{display:flex;align-items:center;gap:10px;min-width:0}

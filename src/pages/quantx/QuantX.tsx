@@ -63,7 +63,8 @@ export function QuantXPage({route,nav}:{route:string,nav:(path:string)=>void}){
         {section==='agent'&&<AgentView nav={nav}/>}
         {section==='portefeuille'&&<PortfolioView nav={nav}/>}
       </div>
-      <footer className="qx-foot">Simulation uniquement — pas un conseil en investissement. Cours, actualités et ordres sont fictifs.</footer>
     </div>
+    {/* Hors de la zone qui défile : le rappel reste visible quelle que soit la section. */}
+    <footer className="qx-foot">QuantX est un outil de simulation à but éducatif. Les données, les actualités et les positions sont fictives. Ceci n’est pas un conseil en investissement.</footer>
   </div>;
 }

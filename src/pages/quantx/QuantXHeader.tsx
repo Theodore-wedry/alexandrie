@@ -28,17 +28,17 @@ export function nextLabel(s:MarketStatus,now:number){
 }
 export const phaseLabel=(s:MarketStatus)=>PHASE[s.phase];
 
-/** Valeur du portefeuille démo et état de la Bourse de Paris, à droite de la barre du haut. */
+/** Valeur du portefeuille démo et état d’Euronext Paris et du NYSE, à droite de la barre du haut (les cryptos sont toujours ouvertes). */
 export function QuantXStatus(){
   useEffect(()=>startLive(),[]);
   const quotes=useQuotes(),pf=usePortfolio(),now=useNow(20_000);
   const ready=Object.keys(quotes).length>0;
   const v=ready?valuation(pf,Date.now(),quotes):null;
-  const statuses=marketStatuses(now),paris=statuses[0];
+  const statuses=marketStatuses(now).filter(s=>s.market!=='crypto');
   return <div className="qx-status">
-    <div className={`qx-market ${paris.phase==='ouvert'?'open':paris.phase==='fermé'?'closed':'partial'}`} title={statuses.map(s=>`${s.label} : ${phaseLabel(s)} · ${nextLabel(s,now)}`).join('\n')}>
-      <i aria-hidden="true"/><span>Paris</span><b>{phaseLabel(paris)}</b>
-    </div>
+    {statuses.map(s=><div key={s.market} className={`qx-market ${s.phase==='ouvert'?'open':s.phase==='fermé'?'closed':'partial'}`} title={`${s.label} : ${phaseLabel(s)} · ${nextLabel(s,now)}`}>
+      <i aria-hidden="true"/><span>{s.label}</span><b>{phaseLabel(s)}</b>
+    </div>)}
     <div className="qx-value" aria-live="off">
       <span className="sr-only">Valeur du portefeuille démo :</span>
       {v?<><strong className="num">{fmtEur(v.value)}</strong><Delta value={v.dayPct}/></>:<span className="qx-value-wait">—</span>}
