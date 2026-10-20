@@ -4,10 +4,10 @@ import {freshAgent, runAgent} from './agent-engine.ts';
 import {allMet, rsi, seriesOf, sma} from './indicators.ts';
 import {isEarlyClose, isHoliday} from './calendar.ts';
 import {apply, fresh, valuation, valueAt} from './ledger.ts';
-import {DAY, historyOf, isTrading, priceAt, quoteAt, statusOf} from './mock/sim.ts';
+import {DAY, dailyBars, historyOf, isTrading, priceAt, quoteAt, statusOf} from './mock/sim.ts';
 import {NEWS_POOL} from './mock/news-data.ts';
 import {newsAt} from './news.ts';
-import {LIBRARY, backtest, localRules, parseRules, sanitizeRules} from './strategies.ts';
+import {FEE, LIBRARY, backtest, blankRules, parseRules, sanitizeRules} from './strategies.ts';
 
 const NOW=Date.UTC(2026,9,20,13,0);
 
@@ -77,25 +77,32 @@ test('QuantX : ordres fictifs, frais, liquidités et gains', ()=>{
   assert.ok(Math.abs(valueAt(sell.state,NOW)-valuation(sell.state,NOW).value)<1e-6);
 });
 
-test('QuantX : règles de l’IA validées, traducteur local de secours', ()=>{
+test('QuantX : règles de l’IA validées par le schéma', ()=>{
   const r=parseRules('```json\n{"name":"Test","assets":["nvda","MC","XXX"],"entry":[{"indicator":"rsi","op":"<","value":250}],"exit":[],"stopLoss":-3,"positionSize":90,"risk":"fou"}\n```');
   assert.ok(r);
   assert.deepEqual(r.assets,['NVDA','MC.PA']);
   assert.equal(r.entry[0].value,99);
   assert.equal(r.stopLoss,0);assert.equal(r.positionSize,50);assert.equal(r.risk,'modéré');
   assert.equal(sanitizeRules({assets:['AAPL'],entry:[]}),null,'sans condition d’entrée : refusé');
-  const l=localRules('Achète Nvidia et Apple quand le RSI passe sous 28, revends au-dessus de 72, stop-loss 4 %, 12 % du capital');
-  assert.deepEqual(l.assets,['AAPL','NVDA']);
-  assert.deepEqual(l.entry[0],{indicator:'rsi',op:'<',value:28});
-  assert.deepEqual(l.exit[0],{indicator:'rsi',op:'>',value:72});
-  assert.equal(l.stopLoss,4);assert.equal(l.positionSize,12);
+  const x=parseRules('{"assets":["BTC"],"entry":[{"indicator":"rsi","op":"crosses_below","value":30},{"indicator":"rsi","op":"=","value":5}],"exit":[{"indicator":"rsi","op":"crosses_above","value":70}],"takeProfit":8,"stopLoss":4}');
+  assert.deepEqual(x?.entry,[{indicator:'rsi',op:'crosses_below',value:30}],'opérateur inconnu écarté');
+  assert.equal(x?.exit[0].op,'crosses_above');
+  assert.equal(parseRules('{"assets":[],"entry":[],"notes":"pas une stratégie"}'),null,'hors schéma : saisie manuelle proposée');
+  assert.equal(parseRules('pas de JSON'),null);
+  assert.deepEqual(blankRules('NVDA').assets,['NVDA']);assert.equal(blankRules('CAC40').assets.length,0,'un indice ne se trade pas');
 });
 
 test('QuantX : backtest sur 6 mois et agent sans double exécution', ()=>{
   for(const s of LIBRARY){
     const b=backtest(s,NOW);
     assert.ok(b.curve.length>100&&Number.isFinite(b.returnPct)&&b.maxDrawdown>=0);
+    assert.deepEqual(backtest(s,NOW),b,'même stratégie, même instant : même résultat');
   }
+  // Buy & hold d’un seul actif : capital investi le premier jour (frais déduits), conservé jusqu’au bout.
+  const one={...blankRules('MC.PA'),entry:[{indicator:'rsi' as const,op:'<' as const,value:1}]};
+  const bh=backtest(one,NOW),d=dailyBars('MC.PA',126,NOW);
+  assert.equal(bh.trades,0);assert.equal(bh.returnPct,0,'aucun signal : le capital reste en liquidités');
+  assert.ok(Math.abs(bh.benchmarkPct-((1-FEE)*d.at(-1)!.c/d[0].c-1)*100)<1e-9);
   const start=NOW-26*3_600_000;
   const a={...freshAgent(),status:'actif' as const,strategy:LIBRARY[0],startedAt:start,startValue:10_000,lastBar:start};
   const r=runAgent(a,fresh(start),NOW);

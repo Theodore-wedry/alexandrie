@@ -2,7 +2,7 @@ import {read, uid} from '../../storage';
 import {createAccountStore, useStore} from '../store';
 import {streamChat} from '../api';
 import {settingsStore} from '../settings';
-import {backtest, localRules, parseRules} from './strategies';
+import {backtest, parseRules} from './strategies';
 import {freshAgent, runAgent} from './agent-engine';
 import {valuation} from './ledger';
 import {portfolioStore} from './portfolio';
@@ -12,7 +12,7 @@ import type {AgentState, Backtest, Strategy, StrategyRules} from './types';
  * Service IA de QuantX.
  * - Vraie IA (serveur, réservée aux comptes ayant accès à QuantX) : « Demander à l’IA » et la traduction d’une stratégie en règles.
  * - Textes pré-rédigés : explications des actualités et raisons des ordres de l’agent (agent-engine.ts).
- * Si l’IA ne répond pas, la traduction se replie sur un traducteur local, signalé à l’écran.
+ * Si la traduction échoue ou sort du format attendu, une erreur claire est affichée et l’utilisateur saisit les règles à la main.
  */
 function request(content:string,mode:'quantx-ask'|'quantx-rules',signal:AbortSignal){
   const s=settingsStore.get();
@@ -34,19 +34,18 @@ export function saveExplanation(id:string,text:string){
   explanationsStore.set(e=>({v:1,items:Object.fromEntries([...Object.entries(e.items).filter(([k])=>k!==id),[id,text]].slice(-80))}));
 }
 
-export type Translation={rules:StrategyRules,via:'ia'|'locale',warning?:string};
-/** Règles structurées à partir d’une stratégie écrite librement. */
-export async function translateStrategy(text:string,signal:AbortSignal):Promise<Translation>{
-  try{
-    let out='';
-    for await(const chunk of request(text,'quantx-rules',signal))out+=chunk;
-    const rules=parseRules(out);
-    if(rules)return {rules,via:'ia'};
-    return {rules:localRules(text),via:'locale',warning:'La réponse de l’IA était inexploitable : les règles ont été déduites localement. Vérifie-les avant de valider.'};
-  }catch(e){
+/** Règles structurées à partir d’une stratégie écrite librement ; l’IA traduit, le schéma (sanitizeRules) valide. */
+export async function translateStrategy(text:string,signal:AbortSignal):Promise<StrategyRules>{
+  let out='';
+  try{for await(const chunk of request(text,'quantx-rules',signal))out+=chunk}
+  catch(e){
     if((e as Error).name==='AbortError')throw e;
-    return {rules:localRules(text),via:'locale',warning:`L’IA n’a pas pu répondre (${(e as Error).message.replace(/\.$/,'')}). Les règles ont été déduites localement : vérifie-les avant de valider.`};
+    const m=(e as Error).message;
+    throw new Error(`L’IA n’a pas pu traduire ta stratégie : ${m.charAt(0).toLocaleLowerCase('fr')}${m.slice(1)}`);
   }
+  const rules=parseRules(out);
+  if(!rules)throw new Error('La réponse de l’IA ne respecte pas le format des règles (actif reconnu et au moins une condition d’entrée). Reformule ta stratégie ou écris les règles à la main.');
+  return rules;
 }
 /** Stratégie proposée par l’IA à partir d’une consigne (prudente, agressive, secteur…). */
 export const generateStrategy=(brief:string,signal:AbortSignal)=>translateStrategy(`Propose une stratégie originale et cohérente pour cette consigne : ${brief}. Donne-lui un nom court et explicite, et explique tes choix dans notes.`,signal);
@@ -65,6 +64,12 @@ export function saveStrategy(rules:StrategyRules,source:Strategy['source'],promp
   const s:Strategy={...rules,id:uid(),source,prompt,created:Date.now()};
   strategiesStore.set(list=>[s,...list].slice(0,50));
   return s;
+}
+/** Modifie une stratégie enregistrée sans changer son identifiant (l’agent qui la suit reprend les nouvelles règles). */
+export function updateStrategy(id:string,rules:StrategyRules):Strategy|undefined{
+  let out:Strategy|undefined;
+  strategiesStore.set(list=>list.map(s=>s.id===id?(out={...s,...rules}):s));
+  return out;
 }
 export const deleteStrategy=(id:string)=>strategiesStore.set(list=>list.filter(s=>s.id!==id));
 

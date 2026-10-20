@@ -244,7 +244,10 @@
 .qx-field>span{font-weight:500}
 .qx-inline{display:flex;gap:8px;align-items:center}
 .qx-inline>input,.qx-inline>select{flex:1}
-.qx-compose-actions{display:flex;gap:8px;margin-top:10px}
+.qx-compose-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:10px}
+.qx-compose .qx-answer-error{margin-top:12px;padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--qx-down) 35%,transparent);background:color-mix(in srgb,var(--qx-down) 8%,transparent)}
+.qx-answer-error svg{vertical-align:-2px}
+.qx-inline-actions{display:flex;gap:8px;flex-wrap:wrap}
 .qx-divider{display:flex;align-items:center;gap:10px;margin:16px 0;color:var(--muted);font-size:11.5px}
 .qx-divider::before,.qx-divider::after{content:'';flex:1;height:1px;background:var(--border)}
 .qx-compose .qx-suggest{margin:10px 0 0}
@@ -261,8 +264,11 @@
 .qx-rule-block.wide{grid-column:1/-1}
 .qx-rule-block h3{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
 .qx-chips{display:flex;flex-wrap:wrap;gap:6px}
-.qx-cond{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 92px 28px;gap:6px;align-items:center}
-.qx-cond small{grid-column:1/-1;font-size:11px;color:var(--muted);line-height:1.45;margin-top:-2px}
+.qx-cond{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.qx-cond>select{flex:1 1 130px;min-width:0}
+.qx-cond>.qx-num-input{flex:0 0 92px}
+.qx-cond>button{flex:0 0 28px}
+.qx-cond small{flex-basis:100%;font-size:11px;color:var(--muted);line-height:1.45;margin-top:-2px}
 .qx-num-input{position:relative;display:inline-flex;align-items:center}
 .qx-num-input input{width:100%;padding-right:24px!important;text-align:right}
 .qx-num-input em{position:absolute;right:9px;font-style:normal;font-size:12px;color:var(--muted);pointer-events:none}
@@ -366,7 +372,7 @@
   .qx-col-side{display:flex}
   .qx-movers-grid,.qx-rules-grid{grid-template-columns:1fr}
   .qx-rule-nums{grid-template-columns:1fr}
-  .qx-cond{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 80px 28px}
+  .qx-cond>.qx-num-input{flex-basis:80px}
   .qx-figures{grid-template-columns:1fr}
   .qx-detail-title h1{font-size:22px}
   .qx-detail-price .big{font-size:24px}

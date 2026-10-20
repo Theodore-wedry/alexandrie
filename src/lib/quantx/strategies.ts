@@ -2,7 +2,7 @@ import {allMet, seriesOf} from './indicators.ts';
 import {dailyBars, instrument, toEur} from './mock/sim.ts';
 import {INSTRUMENTS} from './mock/instruments.ts';
 import {fmtNum} from './format.ts';
-import type {Backtest, BacktestPoint, Condition, Indicator, Risk, Strategy, StrategyRules} from './types.ts';
+import type {Backtest, BacktestPoint, Condition, Indicator, Operator, Risk, Strategy, StrategyRules} from './types.ts';
 
 /** Actifs qu’une stratégie peut traiter : actions et cryptos (pas les indices, ni le change). */
 export const TRADABLE=INSTRUMENTS.filter(i=>i.kind==='action'||i.kind==='crypto').map(i=>i.ticker);
@@ -18,7 +18,11 @@ export const RISKS:Risk[]=['prudent','modéré','agressif'];
 export const FEE=.001;
 export const CAPITAL=10_000;
 
-export const describeCondition=(c:Condition)=>`${INDICATORS[c.indicator].label} ${c.op==='<'?'<':'>'} ${fmtNum(c.value,c.indicator==='rsi'?0:1)}${INDICATORS[c.indicator].unit?' %':''}`;
+export const OPERATORS:Record<Operator,{label:string,short:string}>={
+  '<':{label:'inférieur à',short:'<'},'>':{label:'supérieur à',short:'>'},
+  crosses_below:{label:'passe sous',short:'passe sous'},crosses_above:{label:'passe au-dessus de',short:'passe au-dessus de'},
+};
+export const describeCondition=(c:Condition)=>`${INDICATORS[c.indicator].label} ${OPERATORS[c.op].short} ${fmtNum(c.value,c.indicator==='rsi'?0:1)}${INDICATORS[c.indicator].unit?' %':''}`;
 
 /* ───────── Validation des règles (réponse de l’IA ou saisie) ───────── */
 
@@ -27,7 +31,7 @@ function conditions(v:unknown):Condition[]{
   if(!Array.isArray(v))return [];
   return v.flatMap(c=>{
     const ind=String(c?.indicator??'') as Indicator;
-    if(!(ind in INDICATORS)||(c?.op!=='<'&&c?.op!=='>'))return [];
+    if(!(ind in INDICATORS)||!(String(c?.op) in OPERATORS))return [];
     return [{indicator:ind,op:c.op,value:ind==='rsi'?clamp(c.value,1,99,50):clamp(c.value,-80,80,0)}];
   }).slice(0,4);
 }
@@ -54,46 +58,8 @@ export function parseRules(text:string):StrategyRules|null{
   try{return sanitizeRules(JSON.parse(text.slice(a,b+1)))}catch{return null}
 }
 
-/* ───────── Traduction locale, sans IA (secours si le service ne répond pas) ───────── */
-
-const ALIASES:[RegExp,string[]][]=[
-  [/apple|aapl/i,['AAPL']],[/microsoft|msft/i,['MSFT']],[/nvidia|nvda/i,['NVDA']],[/amazon|amzn/i,['AMZN']],[/alphabet|google|googl/i,['GOOGL']],
-  [/\bmeta\b|facebook/i,['META']],[/tesla|tsla/i,['TSLA']],[/lvmh/i,['MC.PA']],[/l[’']?or[ée]al/i,['OR.PA']],[/airbus/i,['AIR.PA']],
-  [/total/i,['TTE.PA']],[/bnp/i,['BNP.PA']],[/sanofi/i,['SAN.PA']],[/schneider/i,['SU.PA']],[/bitcoin|\bbtc\b/i,['BTC']],[/ether|\beth\b/i,['ETH']],[/solana|\bsol\b/i,['SOL']],
-  [/crypto/i,['BTC','ETH','SOL']],[/tech|technolog|nasdaq|\bia\b|intelligence artificielle/i,['NVDA','MSFT','AAPL','GOOGL']],[/luxe/i,['MC.PA','OR.PA']],
-  [/banque|bancaire/i,['BNP.PA']],[/[ée]nergie|p[ée]trole/i,['TTE.PA']],[/sant[ée]|pharma/i,['SAN.PA']],[/cac|fran[cç]ais|paris|europ/i,['MC.PA','AIR.PA','SU.PA','TTE.PA']],
-];
-const num=(s:string)=>Number(s.replace(',','.'));
-export function localRules(text:string):StrategyRules{
-  const t=text.toLowerCase();
-  const assets=[...new Set(ALIASES.flatMap(([re,list])=>re.test(t)?list:[]))].slice(0,6);
-  const entry:Condition[]=[],exit:Condition[]=[];
-  const under=t.match(/rsi[^0-9]{0,25}(?:sous|<|inf[ée]rieur|en dessous|moins de)[^0-9]{0,10}(\d{1,2})/);
-  // « RSI au-dessus de 70 », ou « …sous 30, revends au-dessus de 70 » quand la phrase parle du RSI.
-  const over=t.match(/rsi[^0-9]{0,25}(?:au-dessus|>|sup[ée]rieur|d[ée]passe|plus de)[^0-9]{0,10}(\d{1,2})/)
-    ??(/rsi/.test(t)?t.match(/(?:revend|vend|sor|sortie|cl[ôo]tur)[^0-9]{0,25}(?:au-dessus|>|sup[ée]rieur|d[ée]passe|plus de)[^0-9]{0,10}(\d{1,2})\b(?!\s?%)/):null);
-  if(under)entry.push({indicator:'rsi',op:'<',value:num(under[1])});
-  if(over)exit.push({indicator:'rsi',op:'>',value:num(over[1])});
-  if(/croisement|golden|dor[ée]|mm ?50.{0,20}mm ?200|moyenne.{0,20}50.{0,30}200/.test(t))entry.push({indicator:'sma50_vs_sma200',op:'>',value:0});
-  if(/tendance|au-dessus de (la )?(mm|moyenne)/.test(t)&&!entry.some(c=>c.indicator==='sma50_vs_sma200'))entry.push({indicator:'price_vs_sma200',op:'>',value:0});
-  const drop=t.match(/(?:baisse|chute|recul)[^0-9]{0,20}(\d+(?:[.,]\d+)?)\s?%/);
-  if(drop)entry.push({indicator:'change_1d',op:'<',value:-num(drop[1])});
-  const rise=t.match(/(?:hausse|monte|progresse|momentum)[^0-9]{0,20}(\d+(?:[.,]\d+)?)\s?%/);
-  if(rise&&!drop)entry.push({indicator:'change_5d',op:'>',value:num(rise[1])});
-  if(!entry.length)entry.push({indicator:'rsi',op:'<',value:35},{indicator:'price_vs_sma200',op:'>',value:0});
-  if(!exit.length)exit.push({indicator:'rsi',op:'>',value:65});
-  const sl=t.match(/stop(?:[- ]?loss)?[^0-9]{0,15}(\d+(?:[.,]\d+)?)\s?%/),tp=t.match(/(?:take[- ]?profit|objectif|prise de b[ée]n[ée]fices?|gain de)[^0-9]{0,15}(\d+(?:[.,]\d+)?)\s?%/);
-  const size=t.match(/(\d+(?:[.,]\d+)?)\s?%\s?(?:du capital|du portefeuille|par position|par ligne)/);
-  const risk:Risk=/agressi|risqu|dynamique/.test(t)?'agressif':/prudent|s[ée]curi|d[ée]fensi|faible risque/.test(t)?'prudent':'modéré';
-  return {
-    name:'Stratégie personnelle',summary:'Règles déduites de ta description par le traducteur local.',
-    assets:assets.length?assets:['AAPL','MSFT','NVDA'],entry:entry.slice(0,4),exit:exit.slice(0,4),
-    stopLoss:sl?Math.min(50,num(sl[1])):risk==='prudent'?4:risk==='agressif'?10:6,
-    takeProfit:tp?Math.min(200,num(tp[1])):risk==='prudent'?8:risk==='agressif'?25:12,
-    positionSize:size?Math.min(50,Math.max(1,num(size[1]))):risk==='prudent'?10:risk==='agressif'?25:15,
-    risk,notes:assets.length?'':'Aucun actif reconnu dans ta description : des grandes valeurs technologiques ont été choisies par défaut.',
-  };
-}
+/** Point de départ d’une saisie manuelle : aucune condition, l’utilisateur complète. */
+export const blankRules=(asset?:string|null):StrategyRules=>({name:'Ma stratégie',summary:'',assets:asset&&TRADABLE.includes(asset)?[asset]:[],entry:[],exit:[],stopLoss:4,takeProfit:8,positionSize:10,risk:'modéré',notes:''});
 
 /* ───────── Bibliothèque ───────── */
 
@@ -122,11 +88,7 @@ export const LIBRARY:Strategy[]=[
 /* ───────── Backtest sur 6 mois (bougies quotidiennes, frais de 0,1 % par ordre) ───────── */
 
 const LOOK=200;
-export function benchmarkFor(assets:string[]){
-  const count=(m:string)=>assets.filter(a=>instrument(a).market===m).length;
-  const c=count('crypto'),p=count('paris'),u=count('us');
-  return c>=p&&c>=u?'BTC':p>=u?'CAC40':'SPX';
-}
+/** Référence : le même capital réparti à parts égales entre les actifs de la stratégie dès le premier jour, puis conservé (buy & hold). */
 export function backtest(rules:StrategyRules,now:number):Backtest{
   type Row={ticker:string,t:number,o:number,h:number,l:number,c:number,i:number};
   const series=new Map<string,ReturnType<typeof seriesOf>>();
@@ -138,12 +100,11 @@ export function backtest(rules:StrategyRules,now:number):Backtest{
     d.forEach((b,i)=>{if(i>=d.length-n)rows.push({ticker,t:b.t,o:b.o,h:b.h,l:b.l,c:b.c,i})});
   }
   rows.sort((a,b)=>a.t-b.t);
-  const bench=benchmarkFor(rules.assets),bd=dailyBars(bench,instrument(bench).market==='crypto'?183:127,now);
-  const start=rows[0]?.t??now,b0=[...bd].reverse().find(b=>b.t<=start)??bd[0];
-  let cash=CAPITAL,peak=CAPITAL,maxDd=0,closed=0,wins=0;
-  const open=new Map<string,{qty:number,entry:number,costEur:number}>(),last=new Map<string,number>();
+  let cash=CAPITAL,bhCash=CAPITAL,peak=CAPITAL,maxDd=0,closed=0,wins=0;
+  const open=new Map<string,{qty:number,entry:number,costEur:number}>(),last=new Map<string,number>(),held=new Map<string,number>();
   const cur=(t:string)=>instrument(t).currency;
   const equity=(t:number)=>cash+[...open].reduce((n,[k,p])=>n+p.qty*toEur(last.get(k)!,cur(k),t),0);
+  const hold=(t:number)=>bhCash+[...held].reduce((n,[k,q])=>n+q*toEur(last.get(k)!,cur(k),t),0);
   const curve:BacktestPoint[]=[];
   const sell=(ticker:string,price:number,t:number)=>{
     const p=open.get(ticker)!,gross=p.qty*toEur(price,cur(ticker),t),net=gross*(1-FEE);
@@ -152,6 +113,7 @@ export function backtest(rules:StrategyRules,now:number):Backtest{
   rows.forEach((r,k)=>{
     const s=series.get(r.ticker)!,p=open.get(r.ticker);
     last.set(r.ticker,r.c);
+    if(!held.has(r.ticker)){const part=CAPITAL/rules.assets.length;held.set(r.ticker,part*(1-FEE)/toEur(r.c,cur(r.ticker),r.t));bhCash-=part}
     if(p){
       const stop=rules.stopLoss?p.entry*(1-rules.stopLoss/100):0,take=rules.takeProfit?p.entry*(1+rules.takeProfit/100):Infinity;
       if(stop&&r.l<=stop)sell(r.ticker,Math.min(stop,r.o),r.t);
@@ -163,11 +125,11 @@ export function backtest(rules:StrategyRules,now:number):Backtest{
     }
     const next=rows[k+1];
     if(!next||Math.floor(next.t/86_400_000)!==Math.floor(r.t/86_400_000)){
-      const v=equity(r.t),bb=[...bd].reverse().find(b=>b.t<=r.t)??b0;
+      const v=equity(r.t);
       peak=Math.max(peak,v);maxDd=Math.max(maxDd,(1-v/peak)*100);
-      curve.push({t:r.t,value:v,benchmark:CAPITAL*bb.c/b0.c});
+      curve.push({t:r.t,value:v,benchmark:hold(r.t)});
     }
   });
   const end=curve.at(-1);
-  return {returnPct:end?(end.value/CAPITAL-1)*100:0,benchmarkPct:end?(end.benchmark/CAPITAL-1)*100:0,benchmark:instrument(bench).label,trades:closed,winRate:closed?wins/closed*100:0,maxDrawdown:maxDd,curve};
+  return {returnPct:end?(end.value/CAPITAL-1)*100:0,benchmarkPct:end?(end.benchmark/CAPITAL-1)*100:0,benchmark:'Buy & hold',trades:closed,winRate:closed?wins/closed*100:0,maxDrawdown:maxDd,curve};
 }

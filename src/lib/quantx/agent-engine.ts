@@ -20,7 +20,7 @@ const pick=<T,>(list:T[],seed:number)=>list[Math.abs(seed)%list.length];
 function why(c:Condition,v:number,seed:number){
   const n=fmtNum(Math.abs(v),1),x=fmtNum(c.value,c.indicator==='rsi'?0:1);
   switch(c.indicator){
-    case 'rsi':return c.op==='<'
+    case 'rsi':return c.op==='<'||c.op==='crosses_below'
       ?pick([`le RSI (5 min) est tombé à ${fmtNum(v,1)}, sous le seuil de ${x} : les vendeurs ont pris trop d’avance`,`RSI à ${fmtNum(v,1)} (seuil ${x}) : zone de survente, un rebond technique devient probable`],seed)
       :pick([`le RSI (5 min) atteint ${fmtNum(v,1)}, au-dessus de ${x} : l’élan acheteur s’essouffle souvent à ce niveau`,`RSI à ${fmtNum(v,1)} (seuil ${x}) : zone de surachat`],seed);
     case 'price_vs_sma50':return v>=0?`le cours évolue ${n} % au-dessus de sa MM50, la tendance courte est haussière`:`le cours est ${n} % sous sa MM50, un écart que la stratégie juge excessif`;
