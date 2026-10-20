@@ -28,8 +28,8 @@
 .qx-delta.down{color:var(--qx-down)}
 .qx-delta.flat{color:var(--muted)}
 
-/* Place limitée à droite des onglets : on retire d’abord les détails (l’état des marchés reste affiché dans la barre QuantX). */
-@media(max-width:1600px){.qx-market>span{display:none}}
+/* Place limitée à droite des onglets : on retire d’abord les détails (l’état reste donné par la pastille, l’infobulle et les lecteurs d’écran, et en toutes lettres dans la barre QuantX). */
+@media(max-width:1600px){.qx-market b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
 @media(max-width:1380px){.qx-market{display:none}}
 @media(max-width:1240px){.header-right.with-quantx .admin-toggle{display:none}}
 @media(max-width:1100px){.qx-value .qx-delta{display:none}}

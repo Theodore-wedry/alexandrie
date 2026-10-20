@@ -412,3 +412,4 @@
 .qx-pnl+.qx-log-strat{margin-left:8px}
 .qx-side.attente{background:var(--raised)}
 .qx-decision-qa .qx-answer,.qx-decision-qa .qx-ask-form{margin-bottom:0}
+@media(max-width:760px){.qx-foot{font-size:10px;line-height:1.35;padding:5px 12px 6px}}
