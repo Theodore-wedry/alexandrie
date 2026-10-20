@@ -88,6 +88,8 @@ export const pauseAgent=()=>agentStore.set(a=>({...a,status:'pause'}));
 export const resumeAgent=()=>agentStore.set(a=>({...a,status:'actif',lastBar:Date.now()}));
 /** Arrêt : les positions ouvertes restent dans le portefeuille. */
 export const stopAgent=()=>agentStore.set(a=>({...a,status:'arrêté'}));
+/** Remise à zéro avec le portefeuille démo : agent arrêté, journal vidé. */
+export const resetAgent=()=>agentStore.set(freshAgent());
 
 /** Analyse les bougies closes depuis le dernier passage (rattrapage au retour sur la page, 48 h au plus). */
 export function tickAgent(){

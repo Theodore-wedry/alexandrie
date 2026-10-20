@@ -1,7 +1,7 @@
 import {useMemo, useState} from 'react';
 import {RotateCcw, Wallet} from 'lucide-react';
 import {ConfirmModal} from '../../components/Modal';
-import {stopAgent} from '../../lib/quantx/aiAgent';
+import {resetAgent} from '../../lib/quantx/aiAgent';
 import {fmtDayTime, fmtEur, fmtPct, fmtQty, fmtSignedEur} from '../../lib/quantx/format';
 import {equityCurve, valuation} from '../../lib/quantx/ledger';
 import {getInstrument, useQuotes} from '../../lib/quantx/marketData';
@@ -75,7 +75,7 @@ export function PortfolioView({nav}:{nav:Nav}){
     </div>
     <div className="qx-col-full">
       <Panel id="qx-history" title="Historique des ordres" kicker={`${pf.trades.length} ordre${pf.trades.length>1?'s':''}`}
-        actions={<><Segmented small label="Sens" value={side} onChange={setSide} options={[{id:'tout',label:'Tous'},{id:'achat',label:'Achats'},{id:'vente',label:'Ventes'}]}/>
+        actions={<><Segmented small label="Sens" value={side} onChange={setSide} options={[{id:'tout',label:'Tous'},{id:'achat',label:'Achats'},{id:'vente',label:'Trades fermés'}]}/>
           <Segmented small label="Source" value={source} onChange={setSource} options={[{id:'tout',label:'Toutes'},{id:'agent',label:'Agent'},{id:'manuel',label:'Manuel'}]}/></>}>
         {!trades.length?<Empty title={pf.trades.length?'Aucun ordre pour ce filtre':'Aucun ordre passé'} text={pf.trades.length?'Change les filtres pour voir les autres ordres.':'Tes ordres et ceux de l’agent s’afficheront ici.'}/>
         :<div className="qx-table-wrap"><table className="qx-table">
@@ -97,7 +97,7 @@ export function PortfolioView({nav}:{nav:Nav}){
     <div className="qx-col-full qx-reset">
       <button className="qx-btn danger" onClick={()=>setConfirm(true)}><RotateCcw size={14}/>Réinitialiser le portefeuille démo</button>
     </div>
-    {confirm&&<ConfirmModal danger title="Réinitialiser le portefeuille démo ?" body="Positions et historique des ordres seront effacés, et le capital revient à 10 000 € fictifs. L’agent est arrêté. Tes stratégies enregistrées sont conservées."
-      confirm="Réinitialiser" onConfirm={()=>{stopAgent();resetPortfolio()}} onClose={()=>setConfirm(false)}/>}
+    {confirm&&<ConfirmModal danger title="Réinitialiser le portefeuille démo ?" body="Positions et historique des ordres seront effacés, et le capital revient à 10 000 € fictifs. L’agent est arrêté et son journal remis à zéro. Tes stratégies enregistrées sont conservées."
+      confirm="Réinitialiser" onConfirm={()=>{resetAgent();resetPortfolio()}} onClose={()=>setConfirm(false)}/>}
   </div>;
 }
