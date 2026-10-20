@@ -24,6 +24,16 @@ export async function* askAI(question:string,context:string,signal:AbortSignal){
   yield* request(`Contexte (données simulées affichées à l’écran) :\n${context}\n\nQuestion : ${question}`,'quantx-ask',signal);
 }
 
+/* ───────── Explications des dépêches (générées une fois, puis gardées) ───────── */
+
+type Explanations={v:1,items:Record<string,string>};
+const explanationsStore=createAccountStore<Explanations>({key:'alex-quantx-explanations'},key=>{const e=read<Explanations|null>(key,null);return e?.v===1&&e.items&&typeof e.items==='object'?e:{v:1,items:{}}});
+export const cachedExplanation=(id:string):string|undefined=>explanationsStore.get().items[id];
+/** Garde les 80 dernières explications : une dépêche n’est jamais expliquée deux fois par l’IA. */
+export function saveExplanation(id:string,text:string){
+  explanationsStore.set(e=>({v:1,items:Object.fromEntries([...Object.entries(e.items).filter(([k])=>k!==id),[id,text]].slice(-80))}));
+}
+
 export type Translation={rules:StrategyRules,via:'ia'|'locale',warning?:string};
 /** Règles structurées à partir d’une stratégie écrite librement. */
 export async function translateStrategy(text:string,signal:AbortSignal):Promise<Translation>{

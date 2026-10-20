@@ -111,4 +111,12 @@ test('QuantX : fil d’actualités reproductible', ()=>{
   assert.deepEqual(a.map(n=>n.id),b.map(n=>n.id));
   assert.ok(a.every((n,i)=>i===0||n.at<=a[i-1].at));
   assert.ok(newsAt(NOW,50,'NVDA').every(n=>n.tickers.includes('NVDA')));
+  // Le titre va dans le sens du cours simulé de son premier actif, à l’instant de la publication.
+  for(const n of newsAt(NOW,200)){
+    const t=NEWS_POOL.find(p=>p.title===n.title)!,chg=n.moves[n.tickers[0]];
+    assert.ok(t.dir===0||Math.sign(chg)===t.dir&&Math.abs(chg)>.15,`${n.title} : ${chg}`);
+    assert.equal(chg,quoteAt(n.tickers[0],n.at).changePct);
+  }
+  const all=newsAt(NOW,200);
+  assert.ok(all.every((n,i)=>!all.slice(i+1,i+7).some(m=>m.title===n.title)),'une dépêche ne revient pas parmi les six suivantes');
 });

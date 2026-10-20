@@ -31,7 +31,8 @@ export type MarketPhase='ouvert'|'pré-ouverture'|'après-bourse'|'fermé';
 export type MarketStatus={market:MarketId,label:string,phase:MarketPhase,/** Prochain changement d’état (ms). */next:number};
 
 export type Impact='faible'|'moyen'|'fort';
-export type NewsItem={id:string,title:string,source:string,at:number,tickers:string[],impact:Impact,explanation:string};
+/** `moves` : variation du jour (%) de chaque actif cité, à l’instant de la publication. */
+export type NewsItem={id:string,title:string,source:string,at:number,tickers:string[],impact:Impact,moves:Record<string,number>};
 
 export type Indicator='rsi'|'price_vs_sma50'|'price_vs_sma200'|'sma50_vs_sma200'|'change_1d'|'change_5d';
 /** `<` / `>` : l’indicateur est sous / au-dessus du seuil. `crosses_below` / `crosses_above` : il vient de franchir le seuil (au-dessus au point précédent, en dessous maintenant, et inversement). */

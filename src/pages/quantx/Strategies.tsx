@@ -18,8 +18,12 @@ export const RiskBadge=({risk}:{risk:StrategyRules['risk']})=><span className={`
 /* ───────── Saisie : langage naturel ou génération ───────── */
 
 const BRIEFS=['Prudente, grandes valeurs françaises','Agressive sur la tech américaine','Crypto, tendance','Dividendes et valeurs défensives','Rebonds sur le luxe'];
-function Composer({onDraft}:{onDraft:(d:Draft)=>void}){
-  const [text,setText]=useState('');
+/** `asset` : actif choisi depuis sa fiche ; la description commence par lui. */
+function Composer({onDraft,asset}:{onDraft:(d:Draft)=>void,asset:string|null}){
+  const inst=asset&&TRADABLE.includes(asset)?getInstrument(asset):undefined;
+  const [text,setText]=useState(inst?`Sur ${inst.name} (${inst.label}) : `:'');
+  const field=useRef<HTMLTextAreaElement>(null);
+  useEffect(()=>{if(inst){const el=field.current;el?.focus();el?.setSelectionRange(el.value.length,el.value.length)}},[]);
   const [brief,setBrief]=useState('');
   const [busy,setBusy]=useState<'traduire'|'générer'|null>(null);
   const ctrl=useRef<AbortController|null>(null);
@@ -37,7 +41,7 @@ function Composer({onDraft}:{onDraft:(d:Draft)=>void}){
   return <Panel id="qx-compose" title="Nouvelle stratégie" kicker="Langage naturel → règles" className="qx-compose">
     <label className="qx-field">
       <span>Décris ta stratégie</span>
-      <textarea value={text} onChange={e=>setText(e.target.value)} rows={4} maxLength={1500}
+      <textarea ref={field} value={text} onChange={e=>setText(e.target.value)} rows={4} maxLength={1500}
         placeholder="Ex. : J’achète Nvidia et Microsoft quand le RSI passe sous 30 et que le cours reste au-dessus de sa moyenne 200 jours. Je revends au-dessus de 70, stop-loss à 5 %, 15 % du capital par position."/>
     </label>
     <div className="qx-compose-actions">
@@ -163,7 +167,7 @@ function LibraryCard({s,onOpen}:{s:Strategy,onOpen:()=>void}){
   </article>;
 }
 
-export function StrategiesView({nav}:{nav:Nav}){
+export function StrategiesView({nav,asset}:{nav:Nav,asset:string|null}){
   const saved=useStrategies(),agent=useAgent();
   const [draft,setDraft]=useState<Draft|null>(null);
   const [current,setCurrent]=useState<Strategy|null>(null);
@@ -180,7 +184,7 @@ export function StrategiesView({nav}:{nav:Nav}){
   const askLaunch=(s:Strategy)=>agent.status!=='arrêté'&&agent.strategy?setConfirm({kind:'launch',s}):launch(s);
   return <div className="qx-grid strategies">
     <div className="qx-col-main">
-      <Composer onDraft={openDraft}/>
+      <Composer key={asset??''} onDraft={openDraft} asset={asset}/>
     </div>
     <div className="qx-col-side">
       <Panel id="qx-saved" title="Mes stratégies" kicker={saved.length?`${saved.length} enregistrée${saved.length>1?'s':''}`:undefined} className="qx-saved">

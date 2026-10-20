@@ -143,6 +143,7 @@
 .qx-news-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted);margin-bottom:6px}
 .qx-news h3{font-size:13.5px;font-weight:500;line-height:1.45;margin-bottom:8px}
 .qx-impact{display:inline-flex;align-items:flex-end;gap:2px;font-weight:500}
+.qx-fake{display:inline-block;font:600 9.5px 'Geist Mono',monospace;letter-spacing:.8px;text-transform:uppercase;padding:1px 5px;margin-right:6px;border-radius:4px;color:var(--qx-warn);border:1px solid color-mix(in srgb,var(--qx-warn) 40%,transparent);vertical-align:1px}
 .qx-impact i{width:3px;border-radius:1px;background:var(--border)}
 .qx-impact i:nth-child(1){height:5px}.qx-impact i:nth-child(2){height:8px}.qx-impact i:nth-child(3){height:11px;margin-right:5px}
 .qx-impact.faible i:nth-child(1),.qx-impact.moyen i:nth-child(-n+2),.qx-impact.fort i{background:currentColor}
@@ -154,7 +155,7 @@
 .qx-explain-toggle{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--accent);padding:3px 0}
 .qx-explain-toggle svg:last-child{transition:transform .2s}
 .qx-explain-toggle svg.open{transform:rotate(180deg)}
-.qx-explain{font-size:12.5px;line-height:1.6;color:var(--text);padding:10px 12px;margin-top:6px;border-radius:10px;background:color-mix(in srgb,var(--accent) 7%,var(--bg));border-left:2px solid var(--accent);animation:qx-in .2s ease-out}
+.qx-explain{font-size:12.5px;line-height:1.6;min-height:38px;color:var(--text);padding:10px 12px;margin-top:6px;border-radius:10px;background:color-mix(in srgb,var(--accent) 7%,var(--bg));border-left:2px solid var(--accent);animation:qx-in .2s ease-out}
 
 /* Fiche d’un actif */
 .qx-detail-head{display:flex;flex-direction:column;gap:10px;margin-bottom:16px}

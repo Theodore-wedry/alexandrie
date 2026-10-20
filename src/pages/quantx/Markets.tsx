@@ -1,11 +1,11 @@
 import {useEffect, useMemo, useRef, useState, type FormEvent} from 'react';
-import {ArrowLeft, ArrowUp, ChevronDown, Newspaper, Plus, Sparkles, Square, Star, X} from 'lucide-react';
+import {ArrowLeft, ArrowUp, ChevronDown, FlaskConical, Newspaper, Plus, Sparkles, Square, Star, X} from 'lucide-react';
 import {MessageMarkdown} from '../../components/MessageMarkdown';
-import {askAI} from '../../lib/quantx/aiAgent';
-import {fmtCompact, fmtEur, fmtMoney, fmtNum, fmtPct, fmtQty, fmtRelative} from '../../lib/quantx/format';
+import {askAI, cachedExplanation, saveExplanation} from '../../lib/quantx/aiAgent';
+import {fmtCompact, fmtDayTime, fmtEur, fmtMoney, fmtNum, fmtPct, fmtQty, fmtRelative} from '../../lib/quantx/format';
 import {rsi, sma} from '../../lib/quantx/indicators';
 import {roundQty} from '../../lib/quantx/ledger';
-import {getHistory, getInstrument, getKeyFigures, instruments, marketStatuses, movers, tapeTickers, toggleWatch, useQuotes, useWatchlist} from '../../lib/quantx/marketData';
+import {currentQuotes, getHistory, getInstrument, getKeyFigures, instruments, marketStatuses, movers, tapeTickers, toggleWatch, useQuotes, useWatchlist} from '../../lib/quantx/marketData';
 import {getNews} from '../../lib/quantx/news';
 import {placeOrder, usePortfolio} from '../../lib/quantx/portfolio';
 import type {Instrument, NewsItem, Quote, Range} from '../../lib/quantx/types';
@@ -109,15 +109,45 @@ export function Movers({nav}:{nav:Nav}){
 /* ───────── Actualités ───────── */
 
 const IMPACT={faible:'Impact faible',moyen:'Impact moyen',fort:'Impact fort'};
+
+/** Explication d’une dépêche par l’IA : demandée à la première ouverture, puis relue depuis le cache. */
+function Explanation({item}:{item:NewsItem}){
+  const [state,setState]=useState<{text:string,busy:boolean,error?:string}>(()=>({text:cachedExplanation(item.id)??'',busy:false}));
+  const abort=useRef<AbortController|null>(null);
+  const run=async()=>{
+    abort.current?.abort();
+    const ctrl=new AbortController();abort.current=ctrl;
+    setState({text:'',busy:true});
+    const quotes=currentQuotes(),moves=(at:'pub'|'now')=>item.tickers.map(t=>{const v=at==='pub'?item.moves[t]:quotes[t]?.changePct;return v===undefined?null:`${inst(t).label} (${inst(t).name}) ${fmtPct(v)}`}).filter(Boolean).join(' ; ');
+    const ctx=[`Dépêche FICTIVE générée par la simulation QuantX : « ${item.title} ».`,`Source fictive : ${item.source}. Impact estimé : ${item.impact}. Publiée le ${fmtDayTime(item.at)}.`,
+      `Variation du jour au moment de la publication : ${moves('pub')}.`,`Variation du jour maintenant : ${moves('now')}.`].join('\n');
+    try{
+      let text='';
+      for await(const chunk of askAI('Explique en 3 à 5 phrases pourquoi ce type de nouvelle peut faire bouger ces actifs, et ce qu’il faudrait surveiller. N’utilise que les chiffres du contexte.',ctx,ctrl.signal)){text+=chunk;setState({text,busy:true})}
+      saveExplanation(item.id,text);
+      setState({text,busy:false});
+    }catch(e){
+      if((e as Error).name==='AbortError'){setState(s=>({...s,busy:false}));return}
+      setState({text:'',busy:false,error:(e as Error).message});
+    }
+  };
+  useEffect(()=>{if(!state.text)run();return()=>abort.current?.abort()},[]);
+  return <div className="qx-explain" aria-live="polite">
+    {state.error?<div className="qx-answer-error" role="alert"><span>{state.error}</span><button className="qx-btn" onClick={run}>Réessayer</button></div>
+    :state.text?<MessageMarkdown text={state.text} streaming={state.busy}/>
+    :<p className="qx-thinking">Explication en cours…</p>}
+  </div>;
+}
+
 function NewsRow({item,fresh,nav}:{item:NewsItem,fresh:boolean,nav:Nav}){
-  const quotes=useQuotes(),now=useNow(30_000);
+  const now=useNow(30_000);
   const [open,setOpen]=useState(false);
   return <li className={`qx-news ${fresh?'is-new':''}`}>
-    <div className="qx-news-meta"><span className={`qx-impact ${item.impact}`}><i/><i/><i/>{IMPACT[item.impact]}</span><span>{item.source} · <time dateTime={new Date(item.at).toISOString()}>{fmtRelative(item.at,now)}</time></span></div>
+    <div className="qx-news-meta"><span className={`qx-impact ${item.impact}`}><i/><i/><i/>{IMPACT[item.impact]}</span><span><span className="qx-fake" title="Dépêche inventée par la simulation : elle ne rapporte aucun fait réel">Fictif</span>{item.source} · <time dateTime={new Date(item.at).toISOString()}>{fmtRelative(item.at,now)}</time></span></div>
     <h3>{item.title}</h3>
-    <div className="qx-news-tickers">{item.tickers.map(t=>{const q=quotes[t];return <button key={t} onClick={()=>nav(assetPath(t))}><b>{inst(t).label}</b>{q?<Delta value={q.changePct}/>:null}</button>})}</div>
+    <div className="qx-news-tickers">{item.tickers.map(t=><button key={t} title="Variation du jour au moment de la dépêche" onClick={()=>nav(assetPath(t))}><b>{inst(t).label}</b><Delta value={item.moves[t]}/></button>)}</div>
     <button className="qx-explain-toggle" aria-expanded={open} onClick={()=>setOpen(o=>!o)}><Sparkles size={13}/>Explication IA<ChevronDown size={14} className={open?'open':''}/></button>
-    {open&&<p className="qx-explain">{item.explanation}</p>}
+    {open&&<Explanation item={item}/>}
   </li>;
 }
 
@@ -285,6 +315,7 @@ export function AssetDetail({ticker,nav}:{ticker:string,nav:Nav}){
       <div className="qx-detail-meta">
         {status&&i.market!=='fx'&&<span className={`qx-market-chip ${status.phase==='ouvert'?'open':status.phase==='fermé'?'closed':'partial'}`}><i/>{status.label} · {phaseLabel(status)} <small>{nextLabel(status,now)}</small></span>}
         <button className={`qx-chip ${watched?'on':''}`} aria-pressed={watched} onClick={()=>toggleWatch(ticker)}><Star size={13}/>{watched?'Dans ta watchlist':'Ajouter à la watchlist'}</button>
+        {(i.kind==='action'||i.kind==='crypto')&&<button className="qx-chip" onClick={()=>nav(`/quantx/strategies/${encodeURIComponent(ticker)}`)}><FlaskConical size={13}/>Créer une stratégie sur cet actif</button>}
       </div>
     </div>
     <div className="qx-grid detail">

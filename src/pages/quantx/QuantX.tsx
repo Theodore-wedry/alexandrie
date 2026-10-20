@@ -18,10 +18,11 @@ const SECTIONS:{id:Section,label:string,path:string,icon:typeof LineChart}[]=[
   {id:'portefeuille',label:'Portefeuille',path:'/quantx/portefeuille',icon:Wallet},
 ];
 
-/** `/quantx`, `/quantx/actif/NVDA`, `/quantx/strategies`, `/quantx/agent`, `/quantx/portefeuille`. */
+/** `/quantx`, `/quantx/actif/NVDA`, `/quantx/strategies`, `/quantx/strategies/NVDA` (nouvelle stratégie sur cet actif), `/quantx/agent`, `/quantx/portefeuille`. */
 function parse(route:string):{section:Section,ticker:string|null}{
   const [,,part,arg]=route.split('/');
   if(part==='actif'&&arg)return {section:'marches',ticker:decodeURIComponent(arg)};
+  if(part==='strategies'&&arg)return {section:'strategies',ticker:decodeURIComponent(arg)};
   const s=SECTIONS.find(x=>x.id===part);
   return {section:s?.id??'marches',ticker:null};
 }
@@ -59,7 +60,7 @@ export function QuantXPage({route,nav}:{route:string,nav:(path:string)=>void}){
       </div>
       <div id="qx-view" role="tabpanel" aria-labelledby={`qx-tab-${section}`} className="qx-view" key={section+(ticker??'')}>
         {section==='marches'&&<MarketsView nav={nav} ticker={ticker}/>}
-        {section==='strategies'&&<StrategiesView nav={nav}/>}
+        {section==='strategies'&&<StrategiesView nav={nav} asset={ticker}/>}
         {section==='agent'&&<AgentView nav={nav}/>}
         {section==='portefeuille'&&<PortfolioView nav={nav}/>}
       </div>
