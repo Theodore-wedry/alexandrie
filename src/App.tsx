@@ -1,5 +1,5 @@
 import {lazy, Suspense, memo, useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {ArrowDown, BarChart3, Check, Code2, Copy, FileText, Menu, MessageSquare, Monitor, PanelLeftOpen, Pencil, Shield, RotateCcw, ThumbsDown, ThumbsUp, Upload, WifiOff, X} from 'lucide-react';
+import {ArrowDown, BarChart3, CandlestickChart, Check, Code2, Copy, FileText, Menu, MessageSquare, Monitor, PanelLeftOpen, Pencil, Shield, RotateCcw, ThumbsDown, ThumbsUp, Upload, WifiOff, X} from 'lucide-react';
 import {uid, remove, type Attachment, type Effort, type Message} from './storage';
 import {useStore} from './lib/store';
 import {convStore, storageErrorStore, updateConversation, updateMessage, useConversations} from './lib/conversations';
@@ -15,6 +15,7 @@ import {ProjectsPage} from './pages/Projects';
 import {BetaPage} from './pages/Beta';
 import {ProjectsIcon} from './components/BrandIcons';
 import {ADMIN_BUILD, adminStore, isAdmin, useAdmin} from './lib/admin';
+import {useQuantXAccess} from './lib/quantx/access';
 import {Logo} from './components/Logo';
 import {InfinityLoader} from './components/InfinityLoader';
 const MessageMarkdown=lazy(()=>import('./components/MessageMarkdown').then(m=>({default:m.MessageMarkdown})));
@@ -29,6 +30,9 @@ import {isSection} from './pages/settings-sections';
 import {LegalPage, LEGAL_ROUTES} from './pages/Legal';
 const ModulePage=lazy(()=>import('./pages/ModulePage').then(m=>({default:m.ModulePage})));
 const OpenMindPage=lazy(()=>import('./pages/OpenMind').then(m=>({default:m.OpenMindPage})));
+const QuantXPage=lazy(()=>import('./pages/quantx/QuantX').then(m=>({default:m.QuantXPage})));
+const QuantXBrand=lazy(()=>import('./pages/quantx/QuantXHeader').then(m=>({default:m.QuantXBrand})));
+const QuantXStatus=lazy(()=>import('./pages/quantx/QuantXHeader').then(m=>({default:m.QuantXStatus})));
 // Espace Analyse : chargé seulement quand l’administrateur l’ouvre.
 const AnalysePage=lazy(()=>import('./admin/Analyse').then(m=>({default:m.AnalysePage})));
 // Recrutement (/rejoindre) : page publique, chargée à part.
@@ -144,9 +148,13 @@ export function App(){
   const chat=route.startsWith('/chat');
   const settingsRoute=route.startsWith('/parametres');
   const projectsRoute=route.startsWith('/projets');
-  const appPage=chat||settingsRoute||projectsRoute||APP_ROUTES.includes(route);
+  const quantxRoute=route==='/quantx'||route.startsWith('/quantx/');
+  const appPage=chat||settingsRoute||projectsRoute||quantxRoute||APP_ROUTES.includes(route);
   const admin=useAdmin();
   const account=useAccount();
+  /** QuantX : accès décidé par le serveur (admin, ou compte listé dans QUANTX_ACCOUNTS) ; null tant qu’il n’a pas répondu. */
+  const quantxAccess=useQuantXAccess(account.user?.id,account.user?.role==='admin');
+  const quantxAllowed=quantxAccess===true;
   // Serveur configuré : comptes et quota de requêtes gérés côté serveur (seule source de vérité).
   const server=account.enabled;
   const limit=server?account.quota?.limit??Infinity:plan.entitlements.messagesPerDay;
@@ -165,6 +173,8 @@ export function App(){
   useEffect(()=>{initAccount()},[]);
   // L’espace de travail est réservé aux étudiants connectés.
   useEffect(()=>{if(account.ready&&!account.user&&appPage)nav('/connexion')},[account.ready,account.user,appPage,nav]);
+  // Un compte sans accès qui ouvre /quantx est renvoyé vers le chat, sans message d’erreur ni entrée d’historique.
+  useEffect(()=>{if(account.ready&&account.user&&quantxRoute&&quantxAccess===false){history.replaceState({},'','/chat');setRoute('/chat');setHash('')}},[account.ready,account.user,quantxRoute,quantxAccess]);
 
   useEffect(()=>{
     const pop=()=>{setRoute(location.pathname);setHash(location.hash.slice(1))};
@@ -409,6 +419,7 @@ export function App(){
   else if(projectsRoute)page=<ProjectsPage key={route} projectId={route.split('/')[2]??null} convs={convs} nav={nav} onNewChat={newProjectChat} onOpen={openConversation} notify={setNotice}/>;
   else if(route==='/memoire')page=<MemoryPage nav={nav} notify={setNotice}/>;
   else if(route==='/skills'||route==='/plugins')page=<ExtensionsPage key={route} kind={route==='/skills'?'skills':'plugins'} nav={nav} notify={setNotice}/>;
+  else if(quantxRoute)page=quantxAllowed?<Suspense fallback={<div className="module-loading" role="status">Chargement…</div>}><QuantXPage route={route} nav={nav}/></Suspense>:null;
   else if(route==='/openmind'&&!lockedTab('openmind'))page=<Suspense fallback={<div className="module-loading" role="status">Chargement…</div>}><OpenMindPage isAdmin={account.user?.role==='admin'}/></Suspense>;
   else{
     const kind=route==='/openmind'?'openmind':'lux';
@@ -426,14 +437,15 @@ export function App(){
           <div>
             {!sidebar&&<button className="icon-button desktop-expand" aria-label="Ouvrir la navigation" onClick={()=>setSidebar(true)}><PanelLeftOpen size={19}/></button>}
             <button className="icon-button mobile-menu" aria-label="Ouvrir le menu" onClick={()=>setMobile(true)}><Menu size={21}/></button>
-            <button className="header-brand" onClick={newChat}>Alexandrie<span>.</span></button>
+            {quantxRoute&&quantxAllowed?<Suspense fallback={null}><QuantXBrand onHome={()=>nav('/quantx')}/></Suspense>:<button className="header-brand" onClick={newChat}>Alexandrie<span>.</span></button>}
           </div>
-          <div className="workspace-tabs" aria-label="Modules Alexandrie">
+          <div className={`workspace-tabs ${quantxAllowed?'has-quantx':''}`} aria-label="Modules Alexandrie">
             <button aria-pressed={chat} className={chat?'active':''} onClick={()=>nav(active?'/chat/'+active:'/chat')}><MessageSquare size={13}/>Alexandrie</button>
             <button aria-pressed={route==='/openmind'} className={route==='/openmind'?'active':''} title="OpenMind" onClick={()=>openModule('openmind')}><Code2 size={13}/>OpenMind</button>
             <button aria-pressed={route==='/lux'} className={route==='/lux'?'active':''} title="LUX" onClick={()=>openModule('lux')}><Monitor size={13}/>LUX</button>
+            {quantxAllowed&&<button aria-pressed={quantxRoute} className={quantxRoute?'active':''} title="QuantX" onClick={()=>nav('/quantx')}><CandlestickChart size={13}/>QuantX</button>}
           </div>
-          <div className="header-right">{account.user?.role==='admin'&&<button className="admin-toggle" title="Espace administrateur : inscrits, connexions, activité" onClick={()=>nav('/analyse')}><BarChart3 size={14}/>Analyse</button>}{!server&&ADMIN_BUILD&&<button className={`admin-toggle ${admin?'on':''}`} aria-pressed={admin} title="Mode admin : messages illimités" onClick={()=>{adminStore.set(!admin);setNotice(admin?'Mode admin désactivé':'Mode admin : messages illimités')}}><Shield size={14}/>Admin{admin&&<span>Illimité</span>}</button>}</div>
+          <div className={`header-right ${quantxRoute&&quantxAllowed?'with-quantx':''}`}>{quantxRoute&&quantxAllowed&&<Suspense fallback={null}><QuantXStatus/></Suspense>}{account.user?.role==='admin'&&<button className="admin-toggle" title="Espace administrateur : inscrits, connexions, activité" onClick={()=>nav('/analyse')}><BarChart3 size={14}/>Analyse</button>}{!server&&ADMIN_BUILD&&<button className={`admin-toggle ${admin?'on':''}`} aria-pressed={admin} title="Mode admin : messages illimités" onClick={()=>{adminStore.set(!admin);setNotice(admin?'Mode admin désactivé':'Mode admin : messages illimités')}}><Shield size={14}/>Admin{admin&&<span>Illimité</span>}</button>}</div>
         </header>
         {offline&&<div className="offline"><WifiOff size={15}/>Tu es hors ligne. Tes conversations restent accessibles.</div>}
         {storageError&&<div className="offline">{storageError}</div>}

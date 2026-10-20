@@ -12,3 +12,6 @@
 /* Compact direct module navigation. */
 .workspace-header>.workspace-tabs{width:284px;height:34px;padding:2px;top:26px}.workspace-tabs>button{font-size:12px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;flex:1 0 auto}.workspace-tabs>button:last-child{flex-grow:0}.workspace-tabs>button svg{width:13px;height:13px}
 @media(max-width:760px){.workspace-header{height:105px}.workspace-header>.workspace-tabs{top:62px;width:276px;height:33px}.workspace-tabs>button{font-size:11px;padding:0 10px}}
+/* Onglet QuantX (comptes autorisés) : quatre modules, boutons un peu plus serrés. */
+.workspace-tabs.has-quantx>button,.workspace-tabs.has-quantx>button:last-child{padding:0 12px}
+@media(max-width:760px){.workspace-tabs.has-quantx>button,.workspace-tabs.has-quantx>button:last-child{padding:0 7px;gap:4px}}

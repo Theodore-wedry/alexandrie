@@ -1,0 +1,214 @@
+import {useEffect, useRef, useState} from 'react';
+import {Check, FlaskConical, Library, Pencil, Play, Plus, Sparkles, Trash2, Wand2, X} from 'lucide-react';
+import {ConfirmModal} from '../../components/Modal';
+import {backtestStrategy, deleteStrategy, generateStrategy, saveStrategy, startAgent, translateStrategy, useAgent, useStrategies, type Translation} from '../../lib/quantx/aiAgent';
+import {fmtDayYear, fmtEur, fmtNum, fmtPct, fmtPlainPct} from '../../lib/quantx/format';
+import {getInstrument} from '../../lib/quantx/marketData';
+import {INDICATORS, LIBRARY, RISKS, TRADABLE, describeCondition} from '../../lib/quantx/strategies';
+import type {Condition, Indicator, Strategy, StrategyRules} from '../../lib/quantx/types';
+import {CompareChart} from './charts';
+import {Delta, Empty, Failure, Kpi, Panel, Segmented, Skeleton, tone, useAsync} from './ui';
+
+type Nav=(path:string)=>void;
+type Draft={rules:StrategyRules,source:Strategy['source'],warning?:string,prompt?:string};
+const label=(t:string)=>getInstrument(t)?.label??t;
+const RISK_TEXT:Record<StrategyRules['risk'],string>={prudent:'Prudent',modéré:'Modéré',agressif:'Agressif'};
+export const RiskBadge=({risk}:{risk:StrategyRules['risk']})=><span className={`qx-risk ${risk}`}><i/><i/><i/>Risque {RISK_TEXT[risk].toLowerCase()}</span>;
+
+/* ───────── Saisie : langage naturel ou génération ───────── */
+
+const BRIEFS=['Prudente, grandes valeurs françaises','Agressive sur la tech américaine','Crypto, tendance','Dividendes et valeurs défensives','Rebonds sur le luxe'];
+function Composer({onDraft}:{onDraft:(d:Draft)=>void}){
+  const [text,setText]=useState('');
+  const [brief,setBrief]=useState('');
+  const [busy,setBusy]=useState<'traduire'|'générer'|null>(null);
+  const ctrl=useRef<AbortController|null>(null);
+  useEffect(()=>()=>ctrl.current?.abort(),[]);
+  const run=async(kind:'traduire'|'générer')=>{
+    const input=kind==='traduire'?text.trim():brief.trim();
+    if(!input||busy)return;
+    ctrl.current=new AbortController();setBusy(kind);
+    try{
+      const r:Translation=kind==='traduire'?await translateStrategy(input,ctrl.current.signal):await generateStrategy(input,ctrl.current.signal);
+      onDraft({rules:r.rules,source:r.via,warning:r.warning,prompt:input});
+    }catch{/* Annulé par l’utilisateur. */}
+    finally{setBusy(null)}
+  };
+  return <Panel id="qx-compose" title="Nouvelle stratégie" kicker="Langage naturel → règles" className="qx-compose">
+    <label className="qx-field">
+      <span>Décris ta stratégie</span>
+      <textarea value={text} onChange={e=>setText(e.target.value)} rows={4} maxLength={1500}
+        placeholder="Ex. : J’achète Nvidia et Microsoft quand le RSI passe sous 30 et que le cours reste au-dessus de sa moyenne 200 jours. Je revends au-dessus de 70, stop-loss à 5 %, 15 % du capital par position."/>
+    </label>
+    <div className="qx-compose-actions">
+      <button className="qx-btn primary" disabled={!text.trim()||!!busy} onClick={()=>run('traduire')}>{busy==='traduire'?<span className="qx-spinner" aria-hidden="true"/>:<Wand2 size={15}/>}Traduire en règles</button>
+      {busy&&<button className="qx-btn" onClick={()=>ctrl.current?.abort()}>Annuler</button>}
+    </div>
+    <div className="qx-divider"><span>ou</span></div>
+    <label className="qx-field">
+      <span>Générer avec l’IA</span>
+      <div className="qx-inline">
+        <input value={brief} onChange={e=>setBrief(e.target.value)} placeholder="Consigne : prudente, agressive, secteur…" maxLength={200} onKeyDown={e=>{if(e.key==='Enter')run('générer')}}/>
+        <button className="qx-btn" disabled={!brief.trim()||!!busy} onClick={()=>run('générer')}>{busy==='générer'?<span className="qx-spinner" aria-hidden="true"/>:<Sparkles size={15}/>}Générer</button>
+      </div>
+    </label>
+    <div className="qx-suggest">{BRIEFS.map(b=><button key={b} onClick={()=>setBrief(b)}>{b}</button>)}</div>
+  </Panel>;
+}
+
+/* ───────── Règles modifiables ───────── */
+
+function ConditionList({title,conds,onChange,hint}:{title:string,conds:Condition[],onChange:(c:Condition[])=>void,hint:string}){
+  const set=(i:number,patch:Partial<Condition>)=>onChange(conds.map((c,k)=>k===i?{...c,...patch}:c));
+  return <div className="qx-rule-block">
+    <h3>{title}</h3>
+    {!conds.length&&<p className="qx-muted">{hint}</p>}
+    {conds.map((c,i)=><div key={i} className="qx-cond">
+      <select value={c.indicator} onChange={e=>set(i,{indicator:e.target.value as Indicator})} aria-label="Indicateur">
+        {(Object.keys(INDICATORS) as Indicator[]).map(k=><option key={k} value={k}>{INDICATORS[k].label}</option>)}
+      </select>
+      <select value={c.op} onChange={e=>set(i,{op:e.target.value as '<'|'>'})} aria-label="Comparaison"><option value="<">inférieur à</option><option value=">">supérieur à</option></select>
+      <span className="qx-num-input"><input type="number" step={c.indicator==='rsi'?1:.5} value={c.value} onChange={e=>set(i,{value:Number(e.target.value)})} aria-label="Seuil"/>{INDICATORS[c.indicator].unit&&<em>%</em>}</span>
+      <button className="qx-icon-btn subtle" aria-label="Supprimer la condition" onClick={()=>onChange(conds.filter((_,k)=>k!==i))}><X size={14}/></button>
+      <small>{INDICATORS[c.indicator].help}</small>
+    </div>)}
+    {conds.length<4&&<button className="qx-link" onClick={()=>onChange([...conds,{indicator:'rsi',op:'<',value:30}])}><Plus size={13}/>Ajouter une condition</button>}
+  </div>;
+}
+
+function NumberRule({label,value,onChange,suffix,help,min,max}:{label:string,value:number,onChange:(n:number)=>void,suffix:string,help:string,min:number,max:number}){
+  return <label className="qx-rule-num"><span>{label}</span><span className="qx-num-input"><input type="number" min={min} max={max} step={.5} value={value} onChange={e=>onChange(Math.min(max,Math.max(min,Number(e.target.value)||0)))}/><em>{suffix}</em></span><small>{help}</small></label>;
+}
+
+function RulesEditor({draft,onCancel,onValidate}:{draft:Draft,onCancel:()=>void,onValidate:(r:StrategyRules)=>void}){
+  const [r,setR]=useState(draft.rules);
+  useEffect(()=>setR(draft.rules),[draft]);
+  const patch=(p:Partial<StrategyRules>)=>setR(x=>({...x,...p}));
+  const [adding,setAdding]=useState('');
+  const invalid=!r.assets.length?'Ajoute au moins un actif.':!r.entry.length?'Ajoute au moins une condition d’entrée.':'';
+  return <Panel id="qx-rules" title="Règles de la stratégie" kicker={draft.source==='ia'?'Traduites par l’IA · modifiables':draft.source==='bibliothèque'?'Modèle de la bibliothèque · modifiable':'Déduites localement · à vérifier'} className="qx-rules"
+    actions={<><button className="qx-btn" onClick={onCancel}>Annuler</button><button className="qx-btn primary" disabled={!!invalid} onClick={()=>onValidate(r)}><Check size={15}/>Valider</button></>}>
+    {draft.warning&&<p className="qx-notice" role="status">{draft.warning}</p>}
+    <div className="qx-rules-grid">
+      <div className="qx-rule-block wide">
+        <label className="qx-field"><span>Nom</span><input value={r.name} onChange={e=>patch({name:e.target.value})} maxLength={60}/></label>
+        {r.summary&&<p className="qx-muted">{r.summary}</p>}
+      </div>
+      <div className="qx-rule-block">
+        <h3>Actifs</h3>
+        <div className="qx-chips">{r.assets.map(a=><span key={a} className="qx-chip on">{label(a)}<button aria-label={`Retirer ${label(a)}`} onClick={()=>patch({assets:r.assets.filter(x=>x!==a)})}><X size={12}/></button></span>)}</div>
+        {r.assets.length<6&&<div className="qx-inline">
+          <select value={adding} onChange={e=>setAdding(e.target.value)} aria-label="Actif à ajouter"><option value="">Ajouter un actif…</option>{TRADABLE.filter(t=>!r.assets.includes(t)).map(t=><option key={t} value={t}>{label(t)} · {getInstrument(t)?.name}</option>)}</select>
+          <button className="qx-icon-btn" disabled={!adding} aria-label="Ajouter l’actif" onClick={()=>{patch({assets:[...r.assets,adding]});setAdding('')}}><Plus size={15}/></button>
+        </div>}
+      </div>
+      <ConditionList title="Conditions d’entrée (toutes requises)" conds={r.entry} onChange={entry=>patch({entry})} hint="Aucune condition : la stratégie n’achètera jamais."/>
+      <ConditionList title="Conditions de sortie (toutes requises)" conds={r.exit} onChange={exit=>patch({exit})} hint="Aucune condition : sortie uniquement par stop-loss ou take-profit."/>
+      <div className="qx-rule-block">
+        <h3>Gestion du risque</h3>
+        <div className="qx-rule-nums">
+          <NumberRule label="Stop-loss" value={r.stopLoss} onChange={stopLoss=>patch({stopLoss})} suffix="%" min={0} max={50} help="Vente si la perte atteint ce seuil. 0 = aucun."/>
+          <NumberRule label="Take-profit" value={r.takeProfit} onChange={takeProfit=>patch({takeProfit})} suffix="%" min={0} max={200} help="Vente si le gain atteint ce seuil. 0 = aucun."/>
+          <NumberRule label="Taille de position" value={r.positionSize} onChange={positionSize=>patch({positionSize})} suffix="%" min={1} max={50} help="Part du capital engagée à chaque achat."/>
+        </div>
+        <div className="qx-risk-pick"><span>Niveau de risque</span><Segmented small label="Niveau de risque" value={r.risk} onChange={risk=>patch({risk})} options={RISKS.map(k=>({id:k,label:RISK_TEXT[k]}))}/></div>
+      </div>
+    </div>
+    {r.notes&&<p className="qx-ai-note"><Sparkles size={13}/>{r.notes}</p>}
+    {invalid&&<p className="qx-muted" role="status">{invalid}</p>}
+  </Panel>;
+}
+
+/* ───────── Résultat du backtest ───────── */
+
+function BacktestPanel({strategy,onEdit,onLaunch,onDelete}:{strategy:Strategy,onEdit:()=>void,onLaunch:()=>void,onDelete?:()=>void}){
+  const {data,error,loading,retry}=useAsync(()=>backtestStrategy(strategy),[strategy]);
+  return <Panel id="qx-backtest" title={strategy.name} kicker={<>Backtest sur 6 mois · capital {fmtEur(10_000,0)}</>} className="qx-backtest"
+    actions={<>{onDelete&&<button className="qx-icon-btn subtle" aria-label="Supprimer la stratégie" onClick={onDelete}><Trash2 size={15}/></button>}<button className="qx-btn" onClick={onEdit}><Pencil size={14}/>Modifier</button><button className="qx-btn primary" onClick={onLaunch}><Play size={14}/>Lancer l’agent</button></>}>
+    <div className="qx-rules-summary">
+      <RiskBadge risk={strategy.risk}/>
+      <span><b>Actifs</b> {strategy.assets.map(label).join(', ')}</span>
+      <span><b>Entrée</b> {strategy.entry.map(describeCondition).join(' et ')}</span>
+      <span><b>Sortie</b> {[...strategy.exit.map(describeCondition),strategy.stopLoss?`stop-loss ${fmtNum(strategy.stopLoss,1)} %`:'',strategy.takeProfit?`take-profit ${fmtNum(strategy.takeProfit,1)} %`:''].filter(Boolean).join(' · ')||'—'}</span>
+      <span><b>Taille</b> {fmtNum(strategy.positionSize,1)} % par position</span>
+    </div>
+    {loading?<div className="qx-kpis"><Skeleton rows={2} height={26}/><Skeleton rows={2} height={26}/></div>
+    :error||!data?<Failure message={error||'Backtest indisponible.'} onRetry={retry}/>
+    :<>
+      <div className="qx-kpis">
+        <Kpi label="Performance" value={<Delta value={data.returnPct}>{fmtPct(data.returnPct,1)}</Delta>} sub={fmtEur(10_000*(1+data.returnPct/100),0)}/>
+        <Kpi label={`Marché (${data.benchmark})`} value={<Delta value={data.benchmarkPct}>{fmtPct(data.benchmarkPct,1)}</Delta>} sub={<span className={tone(data.returnPct-data.benchmarkPct)}>{data.returnPct>=data.benchmarkPct?'Fait mieux':'Fait moins bien'} de {fmtNum(Math.abs(data.returnPct-data.benchmarkPct),1)} pt</span>}/>
+        <Kpi label="Trades clôturés" value={data.trades}/>
+        <Kpi label="Taux de réussite" value={data.trades?fmtPlainPct(data.winRate,0):'—'}/>
+        <Kpi label="Perte max." value={<span className="down">−{fmtPlainPct(data.maxDrawdown,1)}</span>} sub="Pire recul depuis un sommet"/>
+      </div>
+      <CompareChart points={data.curve} labels={['Stratégie',data.benchmark]} format={n=>fmtEur(n,0)} intraday={false}/>
+      <p className="qx-muted small">Simulation sur des cours fictifs, frais de 0,1 % par ordre inclus. Les performances passées ne préjugent pas des performances futures.</p>
+    </>}
+  </Panel>;
+}
+
+/* ───────── Bibliothèque et stratégies enregistrées ───────── */
+
+function LibraryCard({s,onOpen}:{s:Strategy,onOpen:()=>void}){
+  const {data}=useAsync(()=>backtestStrategy(s),[s]);
+  return <article className="qx-lib-card">
+    <header><h3>{s.name}</h3><RiskBadge risk={s.risk}/></header>
+    <p>{s.summary}</p>
+    <div className="qx-lib-assets">{s.assets.map(a=><span key={a} className="qx-tag">{label(a)}</span>)}</div>
+    <footer>
+      <div><span className="qx-muted small">Backtest 6 mois</span>{data?<Delta value={data.returnPct}>{fmtPct(data.returnPct,1)}</Delta>:<span className="qx-skel-inline"/>}</div>
+      <button className="qx-btn" onClick={onOpen}>Voir les règles</button>
+    </footer>
+  </article>;
+}
+
+export function StrategiesView({nav}:{nav:Nav}){
+  const saved=useStrategies(),agent=useAgent();
+  const [draft,setDraft]=useState<Draft|null>(null);
+  const [current,setCurrent]=useState<Strategy|null>(null);
+  const [confirm,setConfirm]=useState<{kind:'launch'|'delete',s:Strategy}|null>(null);
+  const top=useRef<HTMLDivElement>(null);
+  // Défile seulement la zone QuantX (scrollIntoView ferait aussi glisser la barre du haut).
+  const focus=()=>requestAnimationFrame(()=>{
+    const el=top.current,box=el?.closest('.qx-scroll');
+    if(el&&box)box.scrollBy({top:el.getBoundingClientRect().top-box.getBoundingClientRect().top-12,behavior:'smooth'});
+  });
+  const openDraft=(d:Draft)=>{setDraft(d);setCurrent(null);focus()};
+  const validate=(rules:StrategyRules)=>{const s=saveStrategy(rules,draft!.source,draft!.prompt);setDraft(null);setCurrent(s);focus()};
+  const launch=(s:Strategy)=>{startAgent(s);nav('/quantx/agent')};
+  const askLaunch=(s:Strategy)=>agent.status!=='arrêté'&&agent.strategy?setConfirm({kind:'launch',s}):launch(s);
+  return <div className="qx-grid strategies">
+    <div className="qx-col-main">
+      <Composer onDraft={openDraft}/>
+    </div>
+    <div className="qx-col-side">
+      <Panel id="qx-saved" title="Mes stratégies" kicker={saved.length?`${saved.length} enregistrée${saved.length>1?'s':''}`:undefined} className="qx-saved">
+        {!saved.length?<Empty icon={<FlaskConical size={18}/>} title="Aucune stratégie enregistrée" text="Décris une stratégie, valide ses règles : elle apparaîtra ici avec son backtest."/>
+        :<ul className="qx-saved-list">{saved.map(s=><li key={s.id} className={current?.id===s.id?'active':''}>
+          <button onClick={()=>{setCurrent(s);setDraft(null);focus()}}>
+            <b>{s.name}</b>
+            <span>{s.assets.map(label).join(', ')} · {fmtDayYear(s.created)}</span>
+          </button>
+          {agent.strategy?.id===s.id&&agent.status!=='arrêté'&&<span className="qx-live-tag"><i/>Agent</span>}
+        </li>)}</ul>}
+      </Panel>
+    </div>
+    <div className="qx-col-full" ref={top}>
+      {draft&&<RulesEditor draft={draft} onCancel={()=>setDraft(null)} onValidate={validate}/>}
+      {current&&!draft&&<BacktestPanel key={current.id} strategy={current}
+        onEdit={()=>openDraft({rules:current,source:current.source})}
+        onLaunch={()=>askLaunch(current)}
+        onDelete={current.source==='bibliothèque'?undefined:()=>setConfirm({kind:'delete',s:current})}/>}
+    </div>
+    <div className="qx-col-full">
+      <Panel id="qx-library" title={<><Library size={15}/>Bibliothèque</>} kicker="Stratégies prêtes à l’emploi">
+        <div className="qx-lib-grid">{LIBRARY.map(s=><LibraryCard key={s.id} s={s} onOpen={()=>{setCurrent(s);setDraft(null);focus()}}/>)}</div>
+      </Panel>
+    </div>
+    {confirm?.kind==='launch'&&<ConfirmModal title="Remplacer la stratégie de l’agent ?" body={`L’agent suit actuellement « ${agent.strategy?.name} ». Il suivra désormais « ${confirm.s.name} ». Les positions déjà ouvertes restent dans ton portefeuille.`}
+      confirm="Remplacer" onConfirm={()=>launch(confirm.s)} onClose={()=>setConfirm(null)}/>}
+    {confirm?.kind==='delete'&&<ConfirmModal danger title="Supprimer cette stratégie ?" body={`« ${confirm.s.name} » sera retirée de tes stratégies. L’agent qui la suit éventuellement continue jusqu’à son arrêt.`}
+      confirm="Supprimer" onConfirm={()=>{deleteStrategy(confirm.s.id);setCurrent(null)}} onClose={()=>setConfirm(null)}/>}
+  </div>;
+}
