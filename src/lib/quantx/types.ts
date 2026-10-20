@@ -1,0 +1,55 @@
+/** Types partagés de QuantX. Les services (marketData, news, aiAgent, portfolio) n’échangent que ces formes :
+ * remplacer une simulation par une vraie API ne change pas les composants. */
+export type MarketId='paris'|'us'|'crypto'|'fx';
+export type AssetKind='indice'|'action'|'crypto'|'macro';
+export type Currency='EUR'|'USD';
+
+export type Instrument={
+  ticker:string,
+  /** Libellé court affiché (CAC 40, BTC…). */
+  label:string,
+  name:string,
+  kind:AssetKind,
+  market:MarketId,
+  currency:Currency,
+  sector:string,
+  description:string,
+  /** Capitalisation (milliards, dans la devise), PER, rendement du dividende (%). */
+  cap?:number,pe?:number,dividend?:number,
+  /** Nombre de décimales de la cotation. */
+  decimals:number,
+};
+
+export type Quote={ticker:string,price:number,prevClose:number,open:number,high:number,low:number,volume:number,change:number,changePct:number,at:number};
+export type Candle={t:number,o:number,h:number,l:number,c:number,v:number};
+export type Range='1J'|'1S'|'1M'|'6M'|'1A';
+/** Bougies à afficher, précédées de `lookback` bougies servant seulement au calcul des moyennes mobiles et du RSI. */
+export type History={candles:Candle[],lookback:number,intraday:boolean};
+export type KeyFigures={high52:number,low52:number,avgVolume:number,perf1y:number};
+
+export type MarketPhase='ouvert'|'pré-ouverture'|'après-bourse'|'fermé';
+export type MarketStatus={market:MarketId,label:string,phase:MarketPhase,/** Prochain changement d’état (ms). */next:number};
+
+export type Impact='faible'|'moyen'|'fort';
+export type NewsItem={id:string,title:string,source:string,at:number,tickers:string[],impact:Impact,explanation:string};
+
+export type Indicator='rsi'|'price_vs_sma50'|'price_vs_sma200'|'sma50_vs_sma200'|'change_1d'|'change_5d';
+export type Condition={indicator:Indicator,op:'<'|'>',value:number};
+export type Risk='prudent'|'modéré'|'agressif';
+export type StrategyRules={name:string,summary:string,assets:string[],entry:Condition[],exit:Condition[],stopLoss:number,takeProfit:number,positionSize:number,risk:Risk,notes:string};
+export type Strategy=StrategyRules&{id:string,source:'bibliothèque'|'ia'|'locale',prompt?:string,created:number};
+export type BacktestPoint={t:number,value:number,benchmark:number};
+export type Backtest={returnPct:number,benchmarkPct:number,benchmark:string,trades:number,winRate:number,maxDrawdown:number,curve:BacktestPoint[]};
+
+export type Side='achat'|'vente';
+export type Trade={id:string,at:number,ticker:string,side:Side,qty:number,price:number,currency:Currency,valueEur:number,feeEur:number,
+  /** Gain ou perte réalisé (ventes seulement), frais inclus. */pnlEur?:number,source:'agent'|'manuel',reason?:string};
+export type Position={ticker:string,qty:number,/** Prix moyen d’achat, dans la devise de l’actif. */avg:number,/** Coût total en euros, frais inclus. */costEur:number,openedAt:number,source:'agent'|'manuel'};
+export type PortfolioState={v:1,startedAt:number,initial:number,cash:number,positions:Position[],trades:Trade[]};
+
+export type AgentStatus='actif'|'pause'|'arrêté';
+export type AgentEvent={id:string,at:number,ticker:string,side:Side,qty:number,price:number,currency:Currency,reason:string,pnlEur?:number};
+export type AgentState={v:1,status:AgentStatus,strategy:Strategy|null,startedAt:number,
+  /** Valeur du portefeuille au lancement : base de la performance de l’agent. */startValue:number,
+  /** Dernière bougie analysée (ms) : au rechargement, l’agent rattrape les bougies manquées. */lastBar:number,
+  log:AgentEvent[]};
