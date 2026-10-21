@@ -75,11 +75,14 @@ export function classRanking(period:Period,now=Date.now()){
   return [...groups].map(([name,v])=>({name,chg:v.reduce((a,b)=>a+b,0)/v.length})).sort((a,b)=>b.chg-a.chg);
 }
 
-export type StockList='Hausses'|'Baisses'|'Plus échangées'|'Ma watchlist';
+export type StockList='Populaires'|'Hausses'|'Baisses'|'Plus échangées'|'Ma watchlist';
+/** Liste par défaut de l’Accueil : les actifs que tout le monde suit. */
+export const POPULAR=['BTC','NVDA','TSLA','AAPL','ETH','MSFT','AMZN','META'];
 /** Lignes du tableau Actions : volume converti en euros pour comparer Paris, New York et la crypto. */
 export function stockRows(list:StockList,quotes:Record<string,Quote>,watchlist:string[],n=8){
   const eurusd=quotes.EURUSD?.price??1.08;
   const rows=assets().map(i=>quotes[i.ticker]).filter(Boolean).map(q=>({...q,volumeEur:q.volume*q.price/(instrument(q.ticker).currency==='USD'?eurusd:1)}));
+  if(list==='Populaires')return POPULAR.map(t=>rows.find(r=>r.ticker===t)).filter((r):r is typeof rows[number]=>Boolean(r)).slice(0,n);
   if(list==='Hausses')return rows.filter(r=>r.changePct>0).sort((a,b)=>b.changePct-a.changePct).slice(0,n);
   if(list==='Baisses')return rows.filter(r=>r.changePct<0).sort((a,b)=>a.changePct-b.changePct).slice(0,n);
   if(list==='Plus échangées')return rows.sort((a,b)=>b.volumeEur-a.volumeEur).slice(0,n);

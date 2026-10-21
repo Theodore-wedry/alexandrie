@@ -20,7 +20,7 @@ export function Strategies({nav,state}:{nav:(p:string)=>void,state:QxState}){
   const setStatus=(s:Strategy,status:StrategyStatus)=>{setError('');void qx.saveStrategy(s.id,s,status,s.prompt).catch(e=>setError(e.message))};
   const signals=(s:Pick<Strategy,'id'|'assets'>)=>nav(`/quantx/graphiques/${encodeURIComponent(s.assets[0])}#strategie-${s.id}`);
 
-  return <main className="qx-main narrow">
+  return <main className="qx-main narrow fit">
     <h1 className="qx-h1">Stratégies</h1>
     <div className="qx-cols" style={{marginTop:32}}>
       <section aria-label="Mes stratégies" className="qx-strat-list">

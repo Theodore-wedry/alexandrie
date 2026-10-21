@@ -58,12 +58,14 @@ export function useHerzig(screen:HerzigScreen,opts:{chart?:()=>ChartContext,onAc
 export type HerzigConversation=ReturnType<typeof useHerzig>;
 
 /** Liste des messages, réponses rapides et champ de saisie. */
-export function HerzigChat({chat,intro=[],suggestions=[],placeholder='Écris à Herzig…',variant='compact',after,children,sendTone='green'}:{
+export function HerzigChat({chat,intro=[],suggestions=[],placeholder='Écris à Herzig…',variant='compact',after,children,sendTone='green',input=true}:{
   chat:HerzigConversation,intro?:QxMessage[],suggestions?:string[],placeholder?:string,variant?:'compact'|'medium'|'large',
   /** Contenu affiché sous un message d’Herzig (plan, stratégie…), selon ses actions. */
   after?:(m:QxMessage,actions:HerzigAction[],last:boolean)=>ReactNode,
   /** Affiché après les messages (choix de départ, positions prises…). */
   children?:ReactNode,sendTone?:'green'|'light',
+  /** false : pas de champ libre (pendant les questions de départ d’Herzig). */
+  input?:boolean,
 }){
   const [draft,setDraft]=useState('');
   const end=useRef<HTMLDivElement>(null);
@@ -92,9 +94,9 @@ export function HerzigChat({chat,intro=[],suggestions=[],placeholder='Écris à 
     </div>
     {chat.error&&<p className="qx-chat-error" role="alert">{chat.error}</p>}
     {quick.length>0&&<div className="qx-sugg">{quick.map(s=><button key={s} type="button" disabled={chat.busy} onClick={()=>void chat.send(s)}>{s}</button>)}</div>}
-    <form className="qx-ask" onSubmit={submit}>
+    {input&&<form className="qx-ask" onSubmit={submit}>
       <input value={draft} onChange={e=>setDraft(e.target.value)} placeholder={placeholder} aria-label="Message à Herzig" maxLength={2000}/>
       <button type="submit" aria-label="Envoyer" className={sendTone==='light'?'light':''} disabled={!draft.trim()||chat.busy}><ArrowUp size={variant==='large'?20:17} strokeWidth={2.2}/></button>
-    </form>
+    </form>}
   </div>;
 }

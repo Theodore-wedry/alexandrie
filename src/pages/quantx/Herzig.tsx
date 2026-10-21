@@ -1,8 +1,9 @@
 import {useState} from 'react';
+import {ArrowLeft, Check} from 'lucide-react';
 import {fmtDay, fmtEur, fmtPlainPct, fmtQty} from '../../lib/quantx/format';
 import {instrument} from '../../lib/quantx/mock/sim';
 import {shortName} from '../../lib/quantx/display';
-import {BROKERS, RISK_PROFILES, scenarios, type PlanProposal, type QxMessage, type QxState} from '../../lib/quantx/model';
+import {BROKERS, RISK_PROFILES, START_BANDS, scenarios, type PlanProposal, type QxMessage, type QxState} from '../../lib/quantx/model';
 import {qx} from '../../lib/quantx/qx-client';
 import {HerzigChat, useHerzig, type HerzigConversation} from './HerzigChat';
 import {AssetLogo, Delta, Disclaimer, HerzigMark, HerzigName} from './ui';
@@ -12,46 +13,27 @@ const monthDay=new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'short',time
 
 export function Herzig({nav,state}:{nav:(p:string)=>void,state:QxState}){
   const chat=useHerzig('herzig');
-  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [error,setError]=useState('');
   const started=chat.messages.length>0;
   const first=state.profile?.firstName??'';
-  const intro:QxMessage[]=[{id:'intro-herzig',role:'assistant',text:`Salut${first?` ${first}`:''}, moi c’est Herzig, ton trader.\nPour commencer, connecte les applis où tu as ton argent : je regarde tout et je te fais un plan sur mesure. Tu peux aussi passer directement par QuantX, avec un compte démo de 10 000 €.`}];
+  const intro:QxMessage[]=[{id:'intro-herzig',role:'assistant',text:`Salut${first?` ${first}`:''}, moi c’est Herzig, ton trader.\nQuatre questions rapides, une par une, et je te prépare un plan sur mesure.`}];
   const linked=state.accounts;
   const hasPlan=state.plans.length>0;
   const proposed=chat.messages.some(m=>m.role==='assistant'&&m.text.includes('"type":"plan"'));
   const quick=started&&(proposed||hasPlan)?['Pourquoi ces actions ?','Moins de crypto','Ajuster le plan']:[];
 
-  const startApp=async()=>{setError('');try{await qx.viaApp();void chat.send('Je passe par QuantX.')}catch(e){setError(e instanceof Error?e.message:String(e))}};
-  const startLinked=()=>void chat.send(`J’ai connecté ${linked.map(a=>a.name).join(', ')}.`);
   const toggle=async(id:typeof BROKERS[number]['id'])=>{
-    setBusy(true);setError('');
+    setError('');
     try{await (linked.some(a=>a.provider===id)?qx.disconnect(id):qx.connect(id))}catch(e){setError(e instanceof Error?e.message:String(e))}
-    setBusy(false);
   };
 
-  return <main className="qx-main">
+  return <main className="qx-main fit">
     <div className="qx-cols" style={{marginTop:0}}>
       <section aria-label="Conversation avec Herzig" className="qx-card qx-hz-main">
         <div className="qx-hz-title"><HerzigMark size={52}/><div><h1><HerzigName/></h1><p>Ton trader. Il comprend ta situation, construit ton plan et prend les positions pour toi, en démo.</p></div></div>
-        <HerzigChat chat={chat} variant="large" intro={intro} suggestions={quick}
+        <HerzigChat chat={chat} variant="large" intro={intro} suggestions={quick} input={started}
           after={(m,actions,last)=>actions.filter(a=>a.type==='plan').map((a,k)=><PlanCard key={k} plan={a.data} message={m} latest={last} state={state} chat={chat}/>)}>
-          {!started&&<div className="qx-offer">
-            <button className="qx-offer-main" onClick={()=>void startApp()}>
-              <span className="qx-offer-mark" aria-hidden="true">QX<span className="qx-dot">.</span></span>
-              <div><b>Passer par QuantX</b><p>Ton compte démo est prêt tout de suite, avec 10 000 € fictifs pour tester. Herzig investit directement depuis l’app.</p></div>
-              <em>Commencer</em>
-            </button>
-            <div className="qx-apps">
-              <b>Ou connecte tes comptes</b>
-              <div className="qx-apps-grid">
-                {BROKERS.map(b=>{const on=linked.some(a=>a.provider===b.id);return <button key={b.id} className={`qx-app ${on?'on':''}`} aria-pressed={on} disabled={busy} onClick={()=>void toggle(b.id)}>
-                  <AssetLogo symbol={b.id} size={28}/><span>{b.name}</span><em>{on?'Connecté':'Connecter'}</em>
-                </button>})}
-              </div>
-              <p className="qx-note" style={{marginTop:10}}>Connexion simulée pour l’instant : aucun identifiant demandé, soldes de démonstration.</p>
-              <button className="qx-btn light" disabled={!linked.length} onClick={startLinked}>{linked.length?`Continuer avec ${linked.length} compte${linked.length>1?'s':''}`:'Continuer'}</button>
-            </div>
-          </div>}
+          {!started&&<Questions state={state} chat={chat} onError={setError}/>}
           {state.portfolio.positions.some(p=>p.source==='herzig')&&<Taken state={state}/>}
         </HerzigChat>
         {error&&<p className="qx-chat-error" role="alert">{error}</p>}
@@ -90,6 +72,87 @@ export function Herzig({nav,state}:{nav:(p:string)=>void,state:QxState}){
     </div>
     <Disclaimer>Version test : Herzig prend les positions en démo · ses propositions ne constituent pas un conseil en investissement</Disclaimer>
   </main>;
+}
+
+const JOBS=['Étudiant','Salarié','Indépendant','Fonctionnaire','Chef d’entreprise','Retraité'];
+type BrokerId=typeof BROKERS[number]['id'];
+
+/**
+ * Premier échange avec Herzig : quatre questions, une à la fois (nom, appli utilisée, montant, travail).
+ * À la fin : profil mis à jour, applis reliées (connexion simulée) ou compte QuantX, puis les réponses partent à Herzig.
+ */
+function Questions({state,chat,onError}:{state:QxState,chat:HerzigConversation,onError:(e:string)=>void}){
+  const p=state.profile;
+  const [step,setStep]=useState(0),[busy,setBusy]=useState(false);
+  const [name,setName]=useState({first:p?.firstName??'',last:p?.lastName??''});
+  const [apps,setApps]=useState<BrokerId[]>(state.accounts.map(a=>a.provider));
+  const [none,setNone]=useState(false);
+  const [band,setBand]=useState(p?.startBand??START_BANDS[1]);
+  const [job,setJob]=useState('');
+  const ok=[name.first.trim()!=='',apps.length>0||none,band!=='',job.trim()!==''][step];
+  const toggle=(id:BrokerId)=>{setNone(false);setApps(x=>x.includes(id)?x.filter(y=>y!==id):[...x,id])};
+
+  const finish=async()=>{
+    setBusy(true);onError('');
+    try{
+      if(p)await qx.saveProfile({firstName:name.first.trim(),lastName:name.last.trim(),sectors:p.sectors,risk:p.risk,startBand:band,monthly:p.monthly,horizon:p.horizon,experience:p.experience,ack:true});
+      const linked=state.accounts.map(a=>a.provider);
+      for(const id of linked.filter(x=>!apps.includes(x)))await qx.disconnect(id);
+      for(const id of apps.filter(x=>!linked.includes(x)))await qx.connect(id);
+      if(!apps.length)await qx.viaApp();
+      const names=apps.map(id=>BROKERS.find(b=>b.id===id)!.name).join(', ');
+      void chat.send(`Je m’appelle ${[name.first.trim(),name.last.trim()].filter(Boolean).join(' ')}.\n${apps.length?`J’utilise ${names}.`:'Je n’utilise aucune appli : je passe par QuantX.'}\nJe veux investir : ${band}.\nMon travail : ${job.trim()}.`);
+    }catch(e){onError(e instanceof Error?e.message:String(e));setBusy(false)}
+  };
+  const next=()=>{if(!ok||busy)return;if(step<3)setStep(step+1);else void finish()};
+
+  return <form className="qx-quiz" aria-label="Questions d’Herzig" onSubmit={e=>{e.preventDefault();next()}}>
+    <div className="qx-quiz-top">
+      <span>Question {step+1} sur 4</span>
+      <div className="qx-quiz-bar" aria-hidden="true">{[0,1,2,3].map(i=><i key={i} className={i<=step?'on':''}/>)}</div>
+    </div>
+
+    {step===0&&<section aria-label="Ton nom">
+      <h2>Comment tu t’appelles ?</h2>
+      <div className="qx-grid2">
+        <label className="qx-field">Prénom<input className="qx-input" value={name.first} onChange={e=>setName({...name,first:e.target.value})} autoComplete="given-name" maxLength={60} autoFocus/></label>
+        <label className="qx-field">Nom<input className="qx-input" value={name.last} onChange={e=>setName({...name,last:e.target.value})} autoComplete="family-name" maxLength={60}/></label>
+      </div>
+    </section>}
+
+    {step===1&&<section aria-label="Tes applis">
+      <h2>Quelle application tu utilises ?</h2>
+      <p>Choisis-en autant que tu veux. Connexion simulée : aucun identifiant demandé.</p>
+      <div className="qx-quiz-apps">
+        {BROKERS.map(b=>{const on=apps.includes(b.id);return <button key={b.id} type="button" className={`qx-quiz-app ${on?'on':''}`} aria-pressed={on} onClick={()=>toggle(b.id)}>
+          <AssetLogo symbol={b.id} size={36}/><b>{b.name}</b><small>{b.kind}</small>{on&&<i aria-hidden="true"><Check size={12} strokeWidth={3}/></i>}
+        </button>})}
+        <button type="button" className={`qx-quiz-app ${none?'on':''}`} aria-pressed={none} onClick={()=>{setNone(!none);setApps([])}}>
+          <span className="qx-offer-mark" style={{width:36,height:36,borderRadius:999,fontSize:12}} aria-hidden="true">QX<span className="qx-dot">.</span></span>
+          <b>Aucune</b><small>Je passe par QuantX</small>{none&&<i aria-hidden="true"><Check size={12} strokeWidth={3}/></i>}
+        </button>
+      </div>
+    </section>}
+
+    {step===2&&<section aria-label="Montant">
+      <h2>Combien veux-tu investir ?</h2>
+      <p>Pour démarrer. En démo, Herzig travaille avec 10 000 € fictifs quoi qu’il arrive.</p>
+      <div role="radiogroup" aria-label="Montant de départ" className="qx-choices">
+        {START_BANDS.map(x=><button key={x} type="button" role="radio" aria-checked={band===x} className={`qx-choice ${band===x?'on':''}`} onClick={()=>setBand(x)}>{x}</button>)}
+      </div>
+    </section>}
+
+    {step===3&&<section aria-label="Ton travail">
+      <h2>Quel est ton travail ?</h2>
+      <div className="qx-choices">{JOBS.map(x=><button key={x} type="button" aria-pressed={job===x} className={`qx-choice ${job===x?'on':''}`} onClick={()=>setJob(x)}>{x}</button>)}</div>
+      <input className="qx-input" value={job} onChange={e=>setJob(e.target.value)} placeholder="Ou écris-le : infirmière, développeur…" aria-label="Ton travail" maxLength={80}/>
+    </section>}
+
+    <div className="qx-quiz-btns">
+      {step>0&&<button type="button" className="qx-btn ghost" onClick={()=>setStep(step-1)} disabled={busy}><ArrowLeft size={16}/>Retour</button>}
+      <button type="submit" className="qx-btn green" disabled={!ok||busy}>{step<3?'Suivant':busy?'Envoi…':'Envoyer à Herzig'}</button>
+    </div>
+  </form>;
 }
 
 /** Plan proposé par Herzig : répartition, versement, garde-fou, achats prévus et scénarios (hypothèses du code, non garanties). */

@@ -42,24 +42,27 @@ export function Portefeuille({nav,state}:{nav:(p:string)=>void,state:QxState}){
   const plan=state.plans.find(p=>p.status==='actif');
 
   return <main className="qx-main narrow">
-    <section aria-label="Valeur du portefeuille" className="qx-hero">
-      <span>Portefeuille démo · EUR</span>
-      <strong>{whole}<small>,{cents}</small></strong>
-      <p className={v.pnl>=0?'qx-delta up':'qx-delta down'}>{fmtSignedEur(v.pnl)} ({fmtPct(v.pnlPct)}) <em>depuis le début</em></p>
-    </section>
-
-    <Curve state={state} period={period} now={now} value={v.value}/>
-    <div className="qx-periods"><Pills label="Période" options={['1J','1S','1M','3M','1A','Tout'] as const} value={period} onChange={setPeriod} tone="none"/></div>
-
-    <section aria-label="Actions rapides" className="qx-actions">
-      <button onClick={()=>setOrder('achat')}><span><Plus size={22}/></span>Acheter</button>
-      <button onClick={()=>setOrder('vente')}><span><Minus size={22}/></span>Vendre</button>
-      <button onClick={()=>nav('/quantx/strategies')}><span><LineChart size={22}/></span>Stratégie</button>
-      <button onClick={()=>nav('/quantx/herzig')}><span><Clock3 size={22}/></span>Agent</button>
+    {/* Valeur, actions rapides et courbe dans une seule carte compacte : positions et répartition restent visibles dès l’arrivée. */}
+    <section aria-label="Valeur du portefeuille" className="qx-card qx-pf-top">
+      <div className="qx-pf-head">
+        <div className="qx-hero">
+          <span>Portefeuille démo · EUR</span>
+          <strong>{whole}<small>,{cents}</small></strong>
+          <p className={v.pnl>=0?'qx-delta up':'qx-delta down'}>{fmtSignedEur(v.pnl)} ({fmtPct(v.pnlPct)}) <em>depuis le début</em></p>
+        </div>
+        <div className="qx-actions" aria-label="Actions rapides" role="group">
+          <button onClick={()=>setOrder('achat')}><span><Plus size={20}/></span>Acheter</button>
+          <button onClick={()=>setOrder('vente')}><span><Minus size={20}/></span>Vendre</button>
+          <button onClick={()=>nav('/quantx/strategies')}><span><LineChart size={20}/></span>Stratégie</button>
+          <button onClick={()=>nav('/quantx/herzig')}><span><Clock3 size={20}/></span>Agent</button>
+        </div>
+      </div>
+      <Curve state={state} period={period} now={now} value={v.value}/>
+      <div className="qx-periods"><Pills label="Période" options={['1J','1S','1M','3M','1A','Tout'] as const} value={period} onChange={setPeriod} tone="none" size="sm"/></div>
     </section>
     {notice&&<p className="qx-note" role="status" style={{textAlign:'center',marginTop:16}}>{notice}</p>}
 
-    <div className="qx-cols" style={{marginTop:64}}>
+    <div className="qx-cols">
       <section aria-label="Positions" className="qx-card qx-col-main" style={{gap:0}}>
         <div className="qx-card-head" style={{marginBottom:12}}><h2 className="md">Positions</h2><span>{v.rows.length} actif{v.rows.length>1?'s':''} · liquidités {fmtEur(v.cash)}</span></div>
         {v.rows.map(r=><button key={r.ticker} className="qx-pos" onClick={()=>open(r.ticker)}>
@@ -136,7 +139,7 @@ function Curve({state,period,now,value}:{state:QxState,period:Period,now:number,
   points[points.length-1]={t:now,v:value-(capitalAt(pf,now)-pf.initial)};
   const [hover,setHover]=useState<number|null>(null);
   const box=useRef<SVGSVGElement>(null);
-  const W=1136,H=220,lo=Math.min(...points.map(p=>p.v)),hi=Math.max(...points.map(p=>p.v)),pad=(hi-lo)*.12||Math.max(1,hi*.002);
+  const W=1136,H=150,lo=Math.min(...points.map(p=>p.v)),hi=Math.max(...points.map(p=>p.v)),pad=(hi-lo)*.12||Math.max(1,hi*.002);
   const x=(i:number)=>i/(points.length-1)*W,y=(v:number)=>H-((v-lo+pad)/(hi-lo+2*pad))*H;
   const d=smooth(points.map((p,i)=>[x(i),y(p.v)]));
   const move=(e:PointerEvent<SVGSVGElement>)=>{const r=box.current!.getBoundingClientRect();setHover(Math.max(0,Math.min(points.length-1,Math.round((e.clientX-r.left)/r.width*(points.length-1)))))};

@@ -91,7 +91,7 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
     return()=>{window.removeEventListener('mousedown',close);window.removeEventListener('keydown',key)};
   },[pop]);
 
-  return <main className="qx-main wide">
+  return <main className="qx-main wide fit">
     <div className="qx-chart-layout">
       <section aria-label={`Graphique ${inst.name}`} className="qx-chart-card">
         <div role="toolbar" aria-label="Barre du graphique" className="qx-toolbar" ref={popRef}>

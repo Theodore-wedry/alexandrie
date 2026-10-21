@@ -1,4 +1,5 @@
 import {useState, type FormEvent} from 'react';
+import {CreditCard} from 'lucide-react';
 import {fmtEur, fmtQty} from '../../lib/quantx/format';
 import {FEE} from '../../lib/quantx/ledger';
 import {assets, useQuotes} from '../../lib/quantx/marketData';
@@ -45,6 +46,12 @@ export function OrderSheet({side:initialSide,ticker:initialTicker,onClose,onDone
         <input className="qx-input" inputMode="decimal" value={qty} onChange={e=>setQty(e.target.value.replace(/[^0-9.,]/g,''))} placeholder={crypto?'0,01':'1'} autoFocus/>
       </label>}
       {ticker&&n>0&&<div className="qx-sheet-sum"><span>Montant estimé, frais de {fmtEur(value*FEE)} compris</span><b>{fmtEur(side==='achat'?value*(1+FEE):value*(1-FEE))}</b></div>}
+      {/* Carte de démonstration affichée pour rendre l’ordre concret : aucun paiement, aucun numéro réel. */}
+      <div className="qx-paycard">
+        <span aria-hidden="true"><CreditCard size={18}/></span>
+        <div><small>{side==='achat'?'Payé avec':'Versé sur'}</small><b>Carte •••• 222</b></div>
+        <em>Démo</em>
+      </div>
       {side==='achat'&&state&&<p className="qx-note">Liquidités démo disponibles : {fmtEur(state.portfolio.cash)}. Aucun ordre n’est envoyé à un courtier.</p>}
       {error&&<p className="qx-error" role="alert">{error}</p>}
       <div className="qx-sheet-actions">
