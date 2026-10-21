@@ -1,5 +1,5 @@
 import {useMemo, useRef, useState, type PointerEvent} from 'react';
-import {Clock3, LineChart, Minus, PiggyBank, Plus} from 'lucide-react';
+import {ArrowDownLeft, ArrowUpRight, Clock3, CreditCard, LineChart, PiggyBank} from 'lucide-react';
 import {agentStats} from '../../lib/quantx/agent-engine';
 import {fmtDayTime, fmtEur, fmtNum, fmtPct, fmtQty, fmtSignedEur, fmtTime} from '../../lib/quantx/format';
 import {capitalAt, valuation, valueAt} from '../../lib/quantx/ledger';
@@ -9,7 +9,7 @@ import {holdingLine, shortName} from '../../lib/quantx/display';
 import {qx} from '../../lib/quantx/qx-client';
 import type {QxState} from '../../lib/quantx/model';
 import type {Trade} from '../../lib/quantx/types';
-import {OrderSheet} from './OrderSheet';
+import {CashSheet} from './OrderSheet';
 import {AssetLogo, Delta, Disclaimer, Pills, Sheet, useNow} from './ui';
 
 type Period='1J'|'1S'|'1M'|'3M'|'1A'|'Tout';
@@ -19,7 +19,7 @@ const SOURCE:Record<Trade['source'],string>={agent:'par l’agent',manuel:'manue
 export function Portefeuille({nav,state}:{nav:(p:string)=>void,state:QxState}){
   const quotes=useQuotes(),now=useNow(20_000);
   const [period,setPeriod]=useState<Period>('Tout');
-  const [order,setOrder]=useState<'achat'|'vente'|null>(null);
+  const [cashSheet,setCashSheet]=useState<'ajout'|'retrait'|null>(null);
   const [allHistory,setAllHistory]=useState(false);
   const [confirmReset,setConfirmReset]=useState(false);
   const [notice,setNotice]=useState('');
@@ -51,8 +51,8 @@ export function Portefeuille({nav,state}:{nav:(p:string)=>void,state:QxState}){
           <p className={v.pnl>=0?'qx-delta up':'qx-delta down'}>{fmtSignedEur(v.pnl)} ({fmtPct(v.pnlPct)}) <em>depuis le début</em></p>
         </div>
         <div className="qx-actions" aria-label="Actions rapides" role="group">
-          <button onClick={()=>setOrder('achat')}><span><Plus size={20}/></span>Acheter</button>
-          <button onClick={()=>setOrder('vente')}><span><Minus size={20}/></span>Vendre</button>
+          <button onClick={()=>setCashSheet('ajout')}><span><ArrowDownLeft size={20}/></span>Ajouter</button>
+          <button onClick={()=>setCashSheet('retrait')}><span><ArrowUpRight size={20}/></span>Retirer</button>
           <button onClick={()=>nav('/quantx/strategies')}><span><LineChart size={20}/></span>Stratégie</button>
           <button onClick={()=>nav('/quantx/herzig')}><span><Clock3 size={20}/></span>Agent</button>
         </div>
@@ -70,7 +70,7 @@ export function Portefeuille({nav,state}:{nav:(p:string)=>void,state:QxState}){
           <div><b>{instrument(r.ticker).name}</b><small>{holdingLine(r.ticker,r.qty)}</small>{r.reason&&<small className="reason">Herzig : {r.reason}</small>}</div>
           <div><b>{fmtEur(r.valueEur)}</b><Delta value={r.pnlPct}/></div>
         </button>)}
-        {!v.rows.length&&<p className="qx-empty">Aucune position pour l’instant. Achète un actif, lance une stratégie ou laisse Herzig te proposer un plan.</p>}
+        {!v.rows.length&&<p className="qx-empty">Aucune position pour l’instant. Achète un actif depuis son graphique, lance une stratégie ou laisse Herzig te proposer un plan.</p>}
       </section>
 
       <div className="qx-col-side">
@@ -101,9 +101,11 @@ export function Portefeuille({nav,state}:{nav:(p:string)=>void,state:QxState}){
         <div><b>{h.t.side==='achat'?'Achat':'Vente'} · {fmtQty(h.t.qty)} {shortName(h.t.ticker)}</b><small>{when(h.at,now)} · {SOURCE[h.t.source]}{h.t.pnlEur!==undefined?` · ${fmtSignedEur(h.t.pnlEur)} réalisé`:''}</small></div>
         <strong>{h.t.side==='achat'?'−':'+'}{fmtEur(h.t.side==='achat'?h.t.valueEur+h.t.feeEur:h.t.valueEur-h.t.feeEur)}</strong>
       </div>:<div key={`d${h.at}`} className="qx-order">
-        <span className="qx-deposit" aria-hidden="true"><PiggyBank size={18}/></span>
-        <div><b>Versement programmé</b><small>{when(h.at,now)} · {h.d.label.replace('Versement programmé · ','')}</small></div>
-        <strong>+{fmtEur(h.d.amount)}</strong>
+        <span className="qx-deposit" aria-hidden="true">{h.d.label.startsWith('Versement programmé')?<PiggyBank size={18}/>:<CreditCard size={18}/>}</span>
+        {h.d.label.startsWith('Versement programmé')
+          ?<div><b>Versement programmé</b><small>{when(h.at,now)} · {h.d.label.replace('Versement programmé · ','')}</small></div>
+          :<div><b>{h.d.amount<0?'Retrait':'Ajout d’argent'}</b><small>{when(h.at,now)} · {h.d.label.replace(/^(Ajout depuis|Retrait vers) la /,'')} (démo)</small></div>}
+        <strong>{h.d.amount<0?'−':'+'}{fmtEur(Math.abs(h.d.amount))}</strong>
       </div>)}
       {!history.length&&<p className="qx-empty">Aucun ordre pour l’instant.</p>}
     </section>
@@ -111,7 +113,7 @@ export function Portefeuille({nav,state}:{nav:(p:string)=>void,state:QxState}){
     <div className="qx-reset"><button className="qx-link" onClick={()=>setConfirmReset(true)}>Repartir de 10 000 € (portefeuille démo)</button></div>
     <Disclaimer/>
 
-    {order&&<OrderSheet side={order} onClose={()=>setOrder(null)} onDone={setNotice}/>}
+    {cashSheet&&<CashSheet direction={cashSheet} onClose={()=>setCashSheet(null)} onDone={setNotice}/>}
     {confirmReset&&<Sheet title="Repartir de zéro ?" onClose={()=>setConfirmReset(false)}>
       <p className="qx-note" style={{fontSize:14,color:'var(--qx-soft)'}}>Le portefeuille démo revient à 10 000 € de liquidités. Les positions, l’historique et les comptes rendus sont effacés ; les stratégies actives et le plan sont mis en pause. Ton profil est conservé.</p>
       <div className="qx-sheet-actions" style={{marginTop:18}}>

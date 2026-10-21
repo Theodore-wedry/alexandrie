@@ -42,7 +42,7 @@ npm install
 npm start              # site sur http://localhost:5179 + admin sur http://localhost:5181/chat
 npm run dev            # site seul (5173 par défaut)
 npm run dev:admin      # version admin seule, /api renvoyé vers 5179
-npm test               # tests serveur (node --test, 135 tests, sans appeler l'API)
+npm test               # tests serveur (node --test, 136 tests, sans appeler l'API)
 npx tsc -b             # vérification des types du front
 npm run build          # tsc + build Vite dans dist/
 npm run deploy:vercel            # build + déploiement de test (Preview)
@@ -56,7 +56,7 @@ Configurations de lancement prêtes dans `.claude/launch.json` (ports 5179, 5181
 
 ## Avant de dire « c'est fini »
 
-1. `npm test` passe (135/135 au 21/10/2026).
+1. `npm test` passe (136/136 au 21/10/2026).
 2. `npx tsc -b` ne renvoie aucune erreur.
 3. Tu as ouvert la page modifiée dans le navigateur (`npm start`) en clair **et** en sombre, et en largeur mobile si c'est de l'UI.
 4. Si tu as touché aux données : la fonctionnalité marche dans **les deux modes** (voir piège n° 1).
@@ -123,12 +123,13 @@ Configurations de lancement prêtes dans `.claude/launch.json` (ports 5179, 5181
 
 QuantX a sa propre direction artistique (détail complet dans `QuantX-pack/PROMPT_CLAUDE_CODE.md`, qui fait foi pour la refonte) : inspiration néobanque type Revolut, fond sombre `#0B0B0C`, cartes `#161618` très arrondies (24 px), police Geist avec chiffres tabulaires, hausse `#3DD68C` / baisse `#FF7A7A`. Marque « QuantX » + point vert, comme « Alexandrie. ». **Logos ronds réels des actifs et des applis partout**, via un seul composant `<AssetLogo/>` (fichiers dans `public/logos/assets/`, table `LOCAL` de `src/lib/quantx/logos.ts` : SVG fournis + PNG d’icônes officielles pour TTE, SAN, BNP, LLY, MC, OR, JPM, CW8 ; `LOGO_DEV_KEY` n’est pas configurée). **Jamais d'emoji, pas d'étincelles, pas de dégradés.** Ne touche pas aux autres onglets en travaillant sur QuantX, sauf pour la navigation.
 
-Décisions de Théodore (21/10/2026) : pas de bandeau « Le point de Herzig » sur l’Accueil ; ordre de l’Accueil = Marchés → colonne principale (Actifs, liste « Populaires » par défaut : BTC, NVDA, TSLA… puis Carte du marché juste dessous) | colonne droite (Pourquoi ça bouge, Crée ton indicateur, À venir) → « Ce qui monte le plus » tout en bas ; la fenêtre Acheter/Vendre affiche une carte de démo « •••• 222 » (affichage seul, aucun paiement) ; Portefeuille compact (valeur + actions + courbe dans une carte) ; Graphiques, Stratégies et Herzig tiennent dans l’écran (classe `fit`, seules conversations et listes défilent) ; Herzig commence par 4 questions une par une (prénom/nom, applis avec logos, montant, travail).
+Décisions de Théodore (21/10/2026) : pas de bandeau « Le point de Herzig » sur l’Accueil ; ordre de l’Accueil = Marchés → colonne principale (Actifs, liste « Populaires » par défaut : BTC, NVDA, TSLA… puis Carte du marché juste dessous) | colonne droite (Pourquoi ça bouge, Crée ton indicateur, À venir) → « Ce qui monte le plus » tout en bas ; Portefeuille = Ajouter / Retirer de l’argent fictif via la carte de démo « •••• 222 » (route `POST /api/quantx/cash`, versement positif ou négatif dans `deposits`, aucun paiement) ; acheter / vendre une action se fait uniquement depuis Graphiques (boutons de la barre du graphique) ; Portefeuille compact (valeur + actions + courbe dans une carte) ; Graphiques, Stratégies et Herzig tiennent dans l’écran (classe `fit`, seules conversations et listes défilent) ; Herzig commence par 4 questions une par une (prénom/nom, applis avec logos, montant, travail).
 
 ## Journal
 
 Le plus récent en haut. Une ligne par tâche : date — fait · décidé · reste à faire.
 
+- 2026-10-21 — Portefeuille : Ajouter / Retirer (carte démo •••• 222, route /api/quantx/cash + test) ; Acheter / Vendre déplacés dans Graphiques · décidé par Théodore · mis en production.
 - 2026-10-21 — Accueil : liste « Populaires » (BTC, NVDA, TSLA…) et carte du marché collée sous le tableau ; carte de démo •••• 222 dans Acheter/Vendre · mis en production · reste : commit.
 - 2026-10-21 — QuantX retouché d’après les captures de Théodore (Accueil réordonné sans point de Herzig, vrais logos, en-tête sur une ligne, Portefeuille compact, pages calées à l’écran, questions d’Herzig une par une) · reste : mise en production à valider, limite de dépense Anthropic atteinte (Herzig ne répond plus).
 - 2026-10-21 — QuantX ajouté à ce fichier (écrans, moteur, accès, règle « aucun ordre réel », DA propre) · règle de mise à jour du fichier à chaque tâche · reste : refonte QuantX d'après `QuantX-pack/`, beaucoup de travail non commité (QuantX, OpenMind, docs), Stripe pas branché.

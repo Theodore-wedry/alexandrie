@@ -103,6 +103,19 @@ test('QuantX : ordre manuel démo, prix fixé par le serveur, jamais par le navi
   await t.close();
 });
 
+test('QuantX : ajout et retrait d’argent démo, jamais plus que les liquidités', async()=>{
+  const t=await setup(),admin=await t.login(ADMIN.email);
+  const r=await t.call('/api/quantx/cash',{cookie:admin,body:{direction:'ajout',amount:500}});
+  assert.equal(r.status,200);
+  assert.equal(r.json().state.portfolio.cash,10_500);
+  const w=await t.call('/api/quantx/cash',{cookie:admin,body:{direction:'retrait',amount:200}});
+  assert.equal(w.json().state.portfolio.cash,10_300);
+  assert.deepEqual(w.json().state.portfolio.deposits.map((d:{amount:number})=>d.amount),[500,-200]);
+  assert.equal((await t.call('/api/quantx/cash',{cookie:admin,body:{direction:'retrait',amount:50_000}})).status,400,'retrait au-delà des liquidités');
+  assert.equal((await t.call('/api/quantx/cash',{cookie:admin,body:{direction:'ajout',amount:0}})).status,400);
+  await t.close();
+});
+
 test('QuantX : plan d’Herzig revalidé puis exécuté en démo, avec la raison de chaque achat', async()=>{
   const plan=cleanPlan({title:'P',risk:'dynamique',initialEur:5000,monthlyEur:300,day:5,horizonYears:5,guardrailPct:15,
     slices:[{label:'Tech',pct:30,tickers:['NVDA']},{label:'Crypto',pct:30,tickers:['BTC']},{label:'Inconnu',pct:0}],

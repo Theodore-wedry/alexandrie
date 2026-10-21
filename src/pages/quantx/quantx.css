@@ -261,7 +261,13 @@
 .qx-tb-btn.star.on{color:var(--qx-up)}
 .qx-tb-asset{height:36px;padding:0 12px 0 6px;font-size:14px;font-weight:700;gap:8px}
 .qx-tb-fx{font-style:italic;font-weight:700}
-.qx-tb-create{margin-left:auto;height:34px;padding:0 16px;border:0;border-radius:999px;background:var(--qx-up);color:var(--qx-bg);font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.qx-tb-trade{margin-left:auto;display:inline-flex;gap:6px}
+.qx-tb-trade>button{height:34px;padding:0 16px;border:0;border-radius:999px;font-size:13px;font-weight:700;cursor:pointer}
+.qx-tb-trade>.qx-tb-buy{background:var(--qx-text);color:var(--qx-bg)}
+.qx-tb-trade>.qx-tb-buy:hover{background:#FFFFFF}
+.qx-tb-trade>.qx-tb-sell{background:var(--qx-raised);color:var(--qx-text)}
+.qx-tb-trade>.qx-tb-sell:hover{background:var(--qx-hover)}
+.qx-tb-create{height:34px;padding:0 16px;border:0;border-radius:999px;background:var(--qx-up);color:var(--qx-bg);font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
 .qx-tb-create:hover{filter:brightness(1.06)}
 .qx-pop{position:absolute;top:44px;z-index:20;background:var(--qx-raised);border:1px solid var(--qx-line-2);border-radius:12px;padding:6px;box-shadow:0 12px 32px rgba(0,0,0,.5)}
 .qx-menu{width:260px}

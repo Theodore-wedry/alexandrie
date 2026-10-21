@@ -17,6 +17,7 @@ import {AssetSearch} from './QuantXHeader';
 import {HerzigChat, useHerzig} from './HerzigChat';
 import {STANDARD, TradingChart, type Drawing, type Signal, type Tool} from './TradingChart';
 import {AssetLogo, Disclaimer, HerzigMark, HerzigName} from './ui';
+import {OrderSheet} from './OrderSheet';
 
 const TOOLS:{id:Tool|'trash',label:string,icon:typeof Crosshair}[]=[
   {id:'cross',label:'Réticule',icon:Crosshair},{id:'trend',label:'Ligne de tendance',icon:PenLine},{id:'hline',label:'Ligne horizontale',icon:HLine},
@@ -44,6 +45,9 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
   const [drawings,setDrawings]=useState<Drawing[]>([]);
   const [tick,setTick]=useState(0);
   const [fit,setFit]=useState(0);
+  const [order,setOrder]=useState<'achat'|'vente'|null>(null);
+  const [notice,setNotice]=useState('');
+  useEffect(()=>{if(notice){const t=setTimeout(()=>setNotice(''),5000);return()=>clearTimeout(t)}},[notice]);
   const quotes=useQuotes();
   useEffect(()=>{keep('ticker',ticker)},[ticker]);
   useEffect(()=>{keep('tf',tf)},[tf]);
@@ -108,6 +112,10 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
           <button className="qx-tb-btn" aria-expanded={pop==='menu'} onClick={()=>setPop(pop==='menu'?null:'menu')}><span className="qx-tb-fx">fx</span>Indicateurs</button>
           <button className="qx-tb-btn" aria-label="Alertes" aria-expanded={pop==='alert'} onClick={()=>setPop(pop==='alert'?null:'alert')}><Bell size={17}/></button>
           <button className="qx-tb-btn" aria-label="Recentrer le graphique" title="Recentrer" onClick={()=>setFit(x=>x+1)}><Maximize2 size={16}/></button>
+          <span className="qx-tb-trade">
+            <button className="qx-tb-buy" onClick={()=>setOrder('achat')}>Acheter</button>
+            <button className="qx-tb-sell" onClick={()=>setOrder('vente')}>Vendre</button>
+          </span>
           <button className="qx-tb-create" aria-expanded={create} onClick={()=>setCreate(c=>!c)}><Plus size={13} strokeWidth={2.8}/>Créer un indicateur</button>
 
           {pop==='asset'&&<div className="qx-pop" style={{left:8,width:300,padding:10}}>
@@ -153,7 +161,9 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
           suggestions={['Que dit le graphique ?','Ajoute les bandes de Bollinger','Crée un plus haut 20 bougies',`Alerte si le RSI passe sous 30`]}/>
       </aside>
     </div>
+    {notice&&<p className="qx-note" role="status" style={{textAlign:'center',marginTop:10,color:'var(--qx-up)'}}>{notice}</p>}
     <Disclaimer/>
+    {order&&<OrderSheet side={order} ticker={ticker} onClose={()=>setOrder(null)} onDone={setNotice}/>}
   </main>;
 }
 

@@ -37,6 +37,7 @@ export const qx={
   saveProfile:(p:ProfileInput)=>call('/profile','PUT',p),
   setWatchlist:(tickers:string[])=>call('/watchlist','PUT',{tickers}),
   order:(ticker:string,side:Side,qty:number)=>call('/orders','POST',{ticker,side,qty}),
+  cash:(direction:'ajout'|'retrait',amount:number)=>call('/cash','POST',{direction,amount}),
   saveStrategy:(id:string,rules:StrategyRules,status:StrategyStatus,prompt?:string)=>call(`/strategies/${id}`,'PUT',{rules,status,prompt}),
   deleteStrategy:(id:string)=>call(`/strategies/${id}`,'DELETE'),
   saveIndicator:(i:QxIndicator)=>call(`/indicators/${i.id}`,'PUT',i),

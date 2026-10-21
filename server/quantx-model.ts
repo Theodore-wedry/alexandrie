@@ -134,6 +134,19 @@ export function manualOrder(pf:PortfolioState,input:unknown,now:number):Portfoli
   return r.state;
 }
 
+/** Carte de démonstration affichée dans l’interface : aucun paiement, aucun vrai numéro. */
+export const DEMO_CARD='•••• 222';
+/** Ajout ou retrait d’argent fictif (carte démo) : un versement positif ou négatif, retiré de la courbe de performance. */
+export function cashMove(pf:PortfolioState,input:unknown,now:number):PortfolioState{
+  const o=obj(input);
+  const out=oneOf(o.direction,['ajout','retrait'] as const,'ajout')==='retrait';
+  const amount=Math.round(num(o.amount,0,100_000,0)*100)/100;
+  if(amount<1)fail('Indique un montant d’au moins 1 €.');
+  if(out&&amount>pf.cash+1e-9)fail(`Tu ne peux retirer que tes liquidités : ${fmtEur(pf.cash)}.`);
+  const label=out?`Retrait vers la carte ${DEMO_CARD}`:`Ajout depuis la carte ${DEMO_CARD}`;
+  return {...pf,cash:Math.round((pf.cash+(out?-amount:amount))*100)/100,deposits:[...(pf.deposits??[]),{at:now,amount:out?-amount:amount,label}]};
+}
+
 /** Exécute en démo les achats d’un plan validé ; renvoie le portefeuille et les achats réellement passés. */
 export function executePlan(pf:PortfolioState,plan:PlanProposal,now:number){
   let state=pf;

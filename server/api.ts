@@ -17,7 +17,7 @@ import {freshAgent} from '../src/lib/quantx/agent-engine.ts';
 import {CAPITAL, fresh} from '../src/lib/quantx/ledger.ts';
 import {BROKERS, type HerzigScreen} from '../src/lib/quantx/model.ts';
 import {actionBlock, cleanChartView, HERZIG_TOOLS, herzigAction, herzigContext, herzigSystem} from './herzig.ts';
-import {cleanAlert, cleanIndicator, cleanPlan, cleanProfile, cleanStrategy, cleanThread, executePlan, id as qxId, manualOrder, nextMonthly, QuantXError, SCREENS, sync, syncAgent, tickers, toState, type QxStored} from './quantx-model.ts';
+import {cleanAlert, cleanIndicator, cleanPlan, cleanProfile, cleanStrategy, cleanThread, cashMove, executePlan, id as qxId, manualOrder, nextMonthly, QuantXError, SCREENS, sync, syncAgent, tickers, toState, type QxStored} from './quantx-model.ts';
 import {fileQuantX} from './quantx-store.ts';
 import {createLogoService} from './quantx-logos.ts';
 
@@ -323,6 +323,8 @@ export function createApi(deps:ApiDeps){
     }
     // Ordre manuel : toujours en démo, prix et frais calculés par le serveur.
     if(url==='/api/quantx/orders'&&method==='POST'){const b=await body();return done((s,t)=>({...s,portfolio:manualOrder(s.portfolio??fresh(t),b,t)}))}
+    // Ajout ou retrait d’argent fictif (carte démo) : aucun paiement réel.
+    if(url==='/api/quantx/cash'&&method==='POST'){const b=await body();return done((s,t)=>({...s,portfolio:cashMove(s.portfolio??fresh(t),b,t)}))}
     if(url==='/api/quantx/via-app'&&method==='POST')return done(s=>({...s,viaApp:true}));
     if(url==='/api/quantx/reset'&&method==='POST')return done((s,t)=>{
       const strategies=s.strategies.map(x=>x.status==='active'?{...x,status:'pause' as const,active:false}:x);
