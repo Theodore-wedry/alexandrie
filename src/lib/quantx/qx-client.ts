@@ -36,7 +36,8 @@ export type ProfileInput=Omit<QxProfile,'watchlist'|'ackAt'|'created'|'updated'>
 export const qx={
   saveProfile:(p:ProfileInput)=>call('/profile','PUT',p),
   setWatchlist:(tickers:string[])=>call('/watchlist','PUT',{tickers}),
-  order:(ticker:string,side:Side,qty:number)=>call('/orders','POST',{ticker,side,qty}),
+  order:(ticker:string,side:Side,qty:number,levels:{sl?:number,tp?:number}={})=>call('/orders','POST',{ticker,side,qty,...levels}),
+  bracket:(ticker:string,sl:number|null,tp:number|null)=>call('/brackets','POST',{ticker,sl,tp}),
   cash:(direction:'ajout'|'retrait',amount:number,method:string)=>call('/cash','POST',{direction,amount,method}),
   saveStrategy:(id:string,rules:StrategyRules,status:StrategyStatus,prompt?:string)=>call(`/strategies/${id}`,'PUT',{rules,status,prompt}),
   deleteStrategy:(id:string)=>call(`/strategies/${id}`,'DELETE'),

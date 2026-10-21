@@ -17,7 +17,7 @@ import {freshAgent} from '../src/lib/quantx/agent-engine.ts';
 import {CAPITAL, fresh} from '../src/lib/quantx/ledger.ts';
 import {BROKERS, type HerzigScreen} from '../src/lib/quantx/model.ts';
 import {actionBlock, cleanChartView, HERZIG_TOOLS, herzigAction, herzigContext, herzigSystem} from './herzig.ts';
-import {cleanAlert, cleanIndicator, cleanPlan, cleanProfile, cleanStrategy, cleanThread, cashMove, executePlan, id as qxId, manualOrder, nextMonthly, QuantXError, SCREENS, sync, syncAgent, tickers, toState, type QxStored} from './quantx-model.ts';
+import {cleanAlert, cleanIndicator, cleanPlan, cleanProfile, cleanStrategy, cleanThread, cashMove, cleanBracket, executePlan, putBracket, id as qxId, manualOrder, nextMonthly, QuantXError, SCREENS, sync, syncAgent, tickers, toState, type QxStored} from './quantx-model.ts';
 import {fileQuantX} from './quantx-store.ts';
 import {createLogoService} from './quantx-logos.ts';
 
@@ -322,13 +322,21 @@ export function createApi(deps:ApiDeps){
       return done(s=>{if(!s.profile)throw new QuantXError('Crée d’abord ton profil QuantX.');return {...s,profile:{...s.profile,watchlist:tickers(b.tickers,40),updated:Date.now()}}});
     }
     // Ordre manuel : toujours en démo, prix et frais calculés par le serveur.
-    if(url==='/api/quantx/orders'&&method==='POST'){const b=await body();return done((s,t)=>({...s,portfolio:manualOrder(s.portfolio??fresh(t),b,t)}))}
+    // Un achat peut poser en même temps un stop loss et un take profit (vérifiés par le serveur à chaque lecture).
+    if(url==='/api/quantx/orders'&&method==='POST'){const b=await body();return done((s,t)=>{
+      const portfolio=manualOrder(s.portfolio??fresh(t),b,t);
+      if(b.side!=='achat'||(b.sl==null&&b.tp==null))return {...s,portfolio};
+      const {ticker,bracket}=cleanBracket(b,portfolio,t);
+      return {...s,portfolio,brackets:putBracket(s.brackets,ticker,bracket)};
+    })}
+    // Modifier ou retirer le stop loss / take profit d’une position manuelle.
+    if(url==='/api/quantx/brackets'&&method==='POST'){const b=await body();return done((s,t)=>{const {ticker,bracket}=cleanBracket(b,s.portfolio??fresh(t),t);return {...s,brackets:putBracket(s.brackets,ticker,bracket)}})}
     // Ajout ou retrait d’argent fictif (carte démo) : aucun paiement réel.
     if(url==='/api/quantx/cash'&&method==='POST'){const b=await body();return done((s,t)=>({...s,portfolio:cashMove(s.portfolio??fresh(t),b,t)}))}
     if(url==='/api/quantx/via-app'&&method==='POST')return done(s=>({...s,viaApp:true}));
     if(url==='/api/quantx/reset'&&method==='POST')return done((s,t)=>{
       const strategies=s.strategies.map(x=>x.status==='active'?{...x,status:'pause' as const,active:false}:x);
-      return {...s,portfolio:fresh(t),agent:freshAgent(),strategies,plans:s.plans.map(p=>({...p,status:'pause' as const})),reports:[]};
+      return {...s,portfolio:fresh(t),agent:freshAgent(),brackets:[],strategies,plans:s.plans.map(p=>({...p,status:'pause' as const})),reports:[]};
     });
     // Plan validé par l’utilisateur : revalidé, puis achats exécutés EN DÉMO dans le portefeuille fictif.
     if(url==='/api/quantx/plans'&&method==='POST'){

@@ -62,6 +62,9 @@ export type HerzigAction=
   |{type:'alert',data:{ticker:string,kind:AlertKind,value:number}}
   |{type:'strategy',data:StrategyRules};
 
+/** Stop loss / take profit d’une position achetée à la main (prix dans la devise de l’actif), surveillés par le serveur. */
+export type QxBracket={ticker:string,sl?:number,tp?:number,created:number,/** Dernier instant vérifié. */checkedAt:number};
+
 export type QxState={
   profile:QxProfile|null,
   portfolio:PortfolioState,
@@ -69,6 +72,7 @@ export type QxState={
   strategies:Strategy[],
   indicators:QxIndicator[],
   alerts:QxAlert[],
+  brackets:QxBracket[],
   accounts:QxAccount[],
   plans:QxPlan[],
   reports:QxReport[],

@@ -3,7 +3,7 @@ import {backtest} from '../src/lib/quantx/backtest.ts';
 import {fmtEur, fmtPct} from '../src/lib/quantx/format.ts';
 import {apply, capitalAt, fresh, roundQty, valueAt} from '../src/lib/quantx/ledger.ts';
 import {DAY, instrument, local, priceAt, toEur, utcOf} from '../src/lib/quantx/mock/sim.ts';
-import {BROKERS, EXPERIENCES, HORIZONS, INDICATOR_COLORS, RISK_PROFILES, SECTORS, START_BANDS, type AlertKind, type BrokerId, type HerzigScreen, type IndicatorKind,
+import {BROKERS, EXPERIENCES, HORIZONS, INDICATOR_COLORS, RISK_PROFILES, SECTORS, START_BANDS, type AlertKind, type BrokerId, type HerzigScreen, type QxBracket, type IndicatorKind,
   type PlanProposal, type QxAlert, type QxIndicator, type QxMessage, type QxPlan, type QxProfile, type QxReport, type QxState, type RiskProfile} from '../src/lib/quantx/model.ts';
 import {TRADABLE, sanitizeRules} from '../src/lib/quantx/strategies.ts';
 import type {AgentState, PortfolioState, Side, Strategy, StrategyStatus} from '../src/lib/quantx/types.ts';
@@ -19,8 +19,8 @@ const fail=(message:string):never=>{throw new QuantXError(message)};
 
 /** Ce que le serveur garde par utilisateur. `version` : verrou optimiste du portefeuille (deux onglets ouverts). */
 export type QxStored={version:number,profile:QxProfile|null,portfolio:PortfolioState|null,agent:AgentState,strategies:Strategy[],indicators:QxIndicator[],
-  alerts:QxAlert[],accounts:{provider:BrokerId,connectedAt:number}[],plans:QxPlan[],reports:QxReport[],threads:Partial<Record<HerzigScreen,QxMessage[]>>,viaApp:boolean};
-export const emptyStored=():QxStored=>({version:0,profile:null,portfolio:null,agent:freshAgent(),strategies:[],indicators:[],alerts:[],accounts:[],plans:[],reports:[],threads:{},viaApp:false});
+  alerts:QxAlert[],brackets:QxBracket[],accounts:{provider:BrokerId,connectedAt:number}[],plans:QxPlan[],reports:QxReport[],threads:Partial<Record<HerzigScreen,QxMessage[]>>,viaApp:boolean};
+export const emptyStored=():QxStored=>({version:0,profile:null,portfolio:null,agent:freshAgent(),strategies:[],indicators:[],alerts:[],brackets:[],accounts:[],plans:[],reports:[],threads:{},viaApp:false});
 
 export const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const SCREENS:HerzigScreen[]=['herzig','graphiques','strategies'];
@@ -134,6 +134,49 @@ export function manualOrder(pf:PortfolioState,input:unknown,now:number):Portfoli
   return r.state;
 }
 
+/**
+ * Stop loss / take profit d’une position manuelle : le stop sous le cours actuel, l’objectif au-dessus (prix dans la devise de l’actif).
+ * Deux valeurs vides : on retire la protection. Le prix de référence est celui du serveur, jamais celui du navigateur.
+ */
+export function cleanBracket(input:unknown,pf:PortfolioState,now:number):{ticker:string,bracket:QxBracket|null}{
+  const o=obj(input);
+  const ticker=tickers([o.ticker],1)[0]??fail('Actif inconnu.');
+  const price=priceAt(ticker,now),level=(v:unknown)=>v===null||v===undefined||v===''?undefined:num(v,0,1e9,NaN);
+  const sl=level(o.sl),tp=level(o.tp);
+  if(sl===undefined&&tp===undefined)return {ticker,bracket:null};
+  if(!pf.positions.some(p=>p.ticker===ticker&&p.source==='manuel'))fail('Achète d’abord cet actif pour poser un stop loss ou un take profit.');
+  if(sl!==undefined&&!(sl>0&&sl<price))fail('Le stop loss doit être sous le cours actuel.');
+  if(tp!==undefined&&!(tp>price))fail('Le take profit doit être au-dessus du cours actuel.');
+  return {ticker,bracket:{ticker,...(sl!==undefined?{sl}:{}),...(tp!==undefined?{tp}:{}),created:now,checkedAt:now}};
+}
+export const putBracket=(list:QxBracket[],ticker:string,b:QxBracket|null)=>[...list.filter(x=>x.ticker!==ticker),...(b?[b]:[])];
+
+/** Pas de vérification des stops : cinq minutes, sur 30 jours au plus (rattrapage à l’ouverture). */
+const BRACKET_STEP=300_000,BRACKET_SPAN=30*DAY;
+/** Stops et objectifs atteints depuis la dernière vérification : la position manuelle est vendue en démo, au cours du moment. */
+export function runBrackets(pf:PortfolioState,brackets:QxBracket[],now:number){
+  let state=pf,changed=false;
+  const left:QxBracket[]=[];
+  for(const b of brackets){
+    const pos=state.positions.find(p=>p.ticker===b.ticker&&p.source==='manuel');
+    if(!pos){changed=true;continue}
+    let hit:{at:number,why:string}|null=null;
+    for(let t=Math.max(b.checkedAt,now-BRACKET_SPAN)+BRACKET_STEP;t<=now&&!hit;t+=BRACKET_STEP){
+      const p=priceAt(b.ticker,t);
+      if(b.sl!==undefined&&p<=b.sl)hit={at:t,why:'Stop loss atteint'};
+      else if(b.tp!==undefined&&p>=b.tp)hit={at:t,why:'Take profit atteint'};
+    }
+    if(hit){
+      const r=apply(state,{ticker:b.ticker,side:'vente',qty:pos.qty,at:hit.at,source:'manuel',reason:hit.why});
+      if(!('error' in r)){state=r.state;changed=true;continue}
+    }
+    const checkedAt=now-(now-b.checkedAt)%BRACKET_STEP;
+    if(checkedAt!==b.checkedAt)changed=true;
+    left.push({...b,checkedAt});
+  }
+  return {pf:state,brackets:changed?left:brackets,changed};
+}
+
 /** Moyens de paiement de démonstration affichés dans l’interface : aucun paiement, aucun vrai numéro. Retrait : cartes seulement. */
 export const PAY_METHODS={visa:'Visa •••• 222',mastercard:'Mastercard •••• 4821',applepay:'Apple Pay',googlepay:'Google Pay'} as const;
 const CARDS=['visa','mastercard'] as const;
@@ -210,6 +253,8 @@ export function sync(stored:QxStored,now:number):{stored:QxStored,changed:boolea
     if(next<=now)next=nextMonthly(plan.day,now);
     return next===plan.nextContribution?plan:{...plan,nextContribution:next};
   });
+  const guarded=runBrackets(pf,stored.brackets??[],now);
+  if(guarded.changed){pf=guarded.pf;changed=true}
   let agent=syncAgent(stored.agent,pf,stored.strategies,now);
   if(agent!==stored.agent)changed=true;
   const ran=runAgent(agent,pf,stored.strategies,now);
@@ -217,7 +262,7 @@ export function sync(stored:QxStored,now:number):{stored:QxStored,changed:boolea
   let reports=stored.reports;
   const report=weeklyReport(pf,now);
   if(report&&!reports.some(r=>r.week===report.week)){reports=[report,...reports].slice(0,26);changed=true}
-  return {stored:{...stored,portfolio:pf,agent,plans,reports},changed};
+  return {stored:{...stored,portfolio:pf,agent,plans,reports,brackets:guarded.brackets},changed};
 }
 
 /** État envoyé au navigateur : soldes des comptes reliés lus auprès du connecteur (simulé), fils de discussion complets. */
@@ -226,6 +271,6 @@ export async function toState(stored:QxStored,now:number):Promise<QxState>{
     const meta=BROKERS.find(b=>b.id===a.provider)!,bal=await simulatedBroker.balances(a.provider);
     return {provider:a.provider,name:meta.name,kind:meta.kind,balanceEur:bal.totalEur,connectedAt:a.connectedAt,simulated:true as const};
   }));
-  return {profile:stored.profile,portfolio:stored.portfolio??fresh(now),agent:stored.agent,strategies:stored.strategies,indicators:stored.indicators,alerts:stored.alerts,
+  return {profile:stored.profile,portfolio:stored.portfolio??fresh(now),agent:stored.agent,strategies:stored.strategies,indicators:stored.indicators,alerts:stored.alerts,brackets:stored.brackets??[],
     accounts,plans:stored.plans,reports:stored.reports,threads:{herzig:stored.threads.herzig??[],graphiques:stored.threads.graphiques??[],strategies:stored.threads.strategies??[]},viaApp:stored.viaApp};
 }

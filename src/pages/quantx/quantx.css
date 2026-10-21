@@ -241,8 +241,8 @@
 .qx-sheet-sum{display:flex;justify-content:space-between;font-size:14px;color:var(--qx-muted)}
 .qx-sheet-sum b{color:var(--qx-text);font-weight:600}
 .qx-sheet-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px}
-.qx-amount{display:flex;justify-content:center;align-items:baseline;gap:4px;margin-top:8px;font-size:48px;font-weight:600;letter-spacing:-.03em;cursor:text}
-.qx-amount input{background:none;border:0;outline:none;color:var(--qx-text);font:inherit;letter-spacing:inherit;text-align:right;padding:0;min-width:1ch;max-width:8ch}
+.qx-amount{display:flex;justify-content:center;padding-right:.9ch;align-items:baseline;gap:4px;margin-top:8px;font-size:48px;font-weight:600;letter-spacing:-.03em;cursor:text}
+.qx-amount input{background:none;border:0;outline:none;color:var(--qx-text);font:inherit;letter-spacing:inherit;text-align:right;padding:0;width:5.2ch}
 .qx-amount input:focus-visible{outline:none}
 .qx-amount input::placeholder{color:var(--qx-off)}
 .qx-amount>span{color:var(--qx-muted)}
@@ -260,7 +260,7 @@
 .qx-methods small{flex:1;font-size:13px;color:var(--qx-muted)}
 .qx-methods i{width:18px;height:18px;border-radius:999px;border:2px solid var(--qx-off);flex:none}
 .qx-methods button.on i{border:5px solid var(--qx-up)}
-.qx-sheet .qx-submit{width:100%}
+.quantx .qx-submit,.qx-sheet .qx-submit{width:100%;color:var(--qx-bg)}
 .qx-submit.light{background:var(--qx-text)}
 .qx-pay-logo{flex:none;border-radius:5px;box-shadow:0 0 0 1px var(--qx-line-2)}
 .qx-error{font-size:14px;color:var(--qx-down);margin:0}
@@ -268,7 +268,22 @@
 
 /* ——— Graphiques ——— */
 .qx-chart-layout{display:flex;flex-wrap:wrap;gap:16px;align-items:stretch}
-.qx-chart-card{flex:999 1 720px;min-width:0;background:var(--qx-chart);border:1px solid var(--qx-line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
+.qx-chart-card{position:relative;flex:999 1 720px;min-width:0;background:var(--qx-chart);border:1px solid var(--qx-line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
+.qx-chart-tabs{position:relative;display:flex;align-items:center;gap:2px;padding:6px 8px 0;border-bottom:1px solid var(--qx-line);overflow-x:auto;scrollbar-width:none}
+.qx-chart-tab{display:flex;align-items:center;border-radius:10px 10px 0 0;color:var(--qx-muted);flex:none}
+.qx-chart-tab>button:first-child{display:flex;align-items:center;gap:8px;height:34px;padding:0 6px 0 12px;border:0;background:none;color:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.qx-chart-tab:hover{color:var(--qx-text);background:rgba(255,255,255,.03)}
+.qx-chart-tab.on{background:var(--qx-raised);color:var(--qx-text)}
+.qx-chart-tab-x{width:22px;height:22px;margin-right:6px;border:0;border-radius:6px;background:none;color:var(--qx-faint);display:grid;place-items:center;cursor:pointer}
+.qx-chart-tab-x:hover{background:var(--qx-hover);color:var(--qx-text)}
+.qx-chart-tab-add{width:30px;height:30px;margin:0 0 4px 4px;border:0;border-radius:8px;background:none;color:var(--qx-muted);display:grid;place-items:center;cursor:pointer;flex:none}
+.qx-chart-tab-add:hover{background:var(--qx-raised);color:var(--qx-text)}
+.qx-position-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px;padding:8px 14px;border-bottom:1px solid var(--qx-line);font-size:13px;color:var(--qx-muted)}
+.qx-position-bar b{color:var(--qx-text);font-weight:600}
+.qx-position-bar>.qx-link{margin-left:auto;font-size:13px;color:var(--qx-up)}
+.qx-submit.red{background:var(--qx-down)}
+.qx-side-vente>button.on{background:var(--qx-down);color:var(--qx-bg)}
+.qx-side-achat>button.on{background:var(--qx-up);color:var(--qx-bg)}
 .qx-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--qx-line);position:relative}
 .qx-tb-sep{width:1px;height:22px;background:rgba(255,255,255,.08)}
 .qx-tb-btn{height:32px;min-width:34px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--qx-text-2);font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}

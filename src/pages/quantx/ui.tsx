@@ -60,7 +60,7 @@ export function Sheet({title,onClose,children}:{title:string,onClose:()=>void,ch
   useEffect(()=>{
     const prev=document.activeElement as HTMLElement|null;
     // Un champ en autoFocus a déjà le focus : on ne le lui reprend pas.
-    if(!ref.current?.contains(document.activeElement))ref.current?.querySelector<HTMLElement>('input,select,button')?.focus();
+    if(!ref.current?.contains(document.activeElement))(ref.current?.querySelector<HTMLElement>('input,select,textarea')??ref.current?.querySelector<HTMLElement>('button'))?.focus();
     const key=(e:KeyboardEvent)=>{if(e.key==='Escape')close.current()};
     window.addEventListener('keydown',key);
     return()=>{window.removeEventListener('keydown',key);prev?.focus()};

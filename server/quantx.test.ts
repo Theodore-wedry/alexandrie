@@ -10,9 +10,9 @@ import {createSupabase} from './supabase.ts';
 import {supabaseQuantX} from './quantx-store.ts';
 import {simulatedBroker} from './brokers/simulated.ts';
 import {actionBlock, herzigAction, HERZIG_TOOLS} from './herzig.ts';
-import {cleanPlan, cleanProfile, emptyStored, executePlan, nextMonthly, sync, weeklyReport} from './quantx-model.ts';
+import {cleanPlan, cleanProfile, emptyStored, executePlan, manualOrder, nextMonthly, runBrackets, sync, weeklyReport} from './quantx-model.ts';
 import {apply, fresh} from '../src/lib/quantx/ledger.ts';
-import {DAY} from '../src/lib/quantx/mock/sim.ts';
+import {DAY, priceAt} from '../src/lib/quantx/mock/sim.ts';
 import {scenarios} from '../src/lib/quantx/model.ts';
 
 /**
@@ -101,6 +101,26 @@ test('QuantX : ordre manuel démo, prix fixé par le serveur, jamais par le navi
   assert.equal((await t.call('/api/quantx/orders',{cookie:admin,body:{ticker:'NVDA',side:'achat',qty:1e6}})).status,400,'liquidités insuffisantes');
   assert.equal((await t.call('/api/quantx/orders',{cookie:admin,body:{ticker:'FAUX',side:'achat',qty:1}})).status,400);
   await t.close();
+});
+
+test('QuantX : stop loss et take profit vérifiés par le serveur, vente démo au moment où le niveau est touché', async()=>{
+  const t=await setup(),admin=await t.login(ADMIN.email);
+  const bad=await t.call('/api/quantx/orders',{cookie:admin,body:{ticker:'BTC',side:'achat',qty:.01,sl:1e9}});
+  assert.equal(bad.status,400,'stop loss au-dessus du cours refusé');
+  const r=await t.call('/api/quantx/orders',{cookie:admin,body:{ticker:'BTC',side:'achat',qty:.01,sl:1,tp:1e8}});
+  assert.equal(r.status,200);
+  assert.deepEqual(r.json().state.brackets.map((b:{ticker:string,sl:number,tp:number})=>[b.ticker,b.sl,b.tp]),[['BTC',1,1e8]]);
+  const off=await t.call('/api/quantx/brackets',{cookie:admin,body:{ticker:'BTC',sl:null,tp:null}});
+  assert.equal(off.json().state.brackets.length,0,'protection retirée');
+  await t.close();
+  // Moteur seul : un stop juste sous le cours est touché dans les jours qui suivent, la position est vendue.
+  const start=Date.UTC(2026,9,5,12),pf0=fresh(start),bought=manualOrder(pf0,{ticker:'BTC',side:'achat',qty:.01},start);
+  const p0=priceAt('BTC',start);
+  const out=runBrackets(bought,[{ticker:'BTC',sl:p0*.995,created:start,checkedAt:start}],start+10*DAY);
+  assert.ok(out.changed);
+  assert.equal(out.pf.positions.length,0,'position vendue');
+  assert.equal(out.pf.trades.at(-1)?.reason??out.pf.trades[0].reason,'Stop loss atteint');
+  assert.equal(out.brackets.length,0);
 });
 
 test('QuantX : ajout et retrait d’argent démo, jamais plus que les liquidités', async()=>{

@@ -5,7 +5,7 @@ import {SPAN} from '../../lib/quantx/backtest';
 import {fresh} from '../../lib/quantx/ledger';
 import type {StrategyRules} from '../../lib/quantx/types';
 import {candlesFor, TIMEFRAMES, type Timeframe} from '../../lib/quantx/chart-math';
-import {fmtNum} from '../../lib/quantx/format';
+import {fmtNum, fmtQty} from '../../lib/quantx/format';
 import {useQuotes} from '../../lib/quantx/marketData';
 import {instrument} from '../../lib/quantx/mock/sim';
 import {INSTRUMENTS} from '../../lib/quantx/mock/instruments';
@@ -17,7 +17,7 @@ import {AssetSearch} from './QuantXHeader';
 import {HerzigChat, useHerzig} from './HerzigChat';
 import {STANDARD, TradingChart, type Drawing, type Signal, type Tool} from './TradingChart';
 import {AssetLogo, Disclaimer, HerzigMark, HerzigName} from './ui';
-import {OrderSheet} from './OrderSheet';
+import {BracketSheet, OrderSheet} from './OrderSheet';
 
 const TOOLS:{id:Tool|'trash',label:string,icon:typeof Crosshair}[]=[
   {id:'cross',label:'Réticule',icon:Crosshair},{id:'trend',label:'Ligne de tendance',icon:PenLine},{id:'hline',label:'Ligne horizontale',icon:HLine},
@@ -40,12 +40,25 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
   const [shown,setShown]=useState<Set<StandardIndicator>>(()=>new Set(local<StandardIndicator[]>('shown',['ma50','ma200','rsi','vol'])));
   const [hidden,setHidden]=useState<Set<string>>(()=>new Set(local<string[]>('hidden',[])));
   const [tool,setTool]=useState<Tool>('cross');
-  const [pop,setPop]=useState<'menu'|'alert'|'asset'|null>(null);
+  const [pop,setPop]=useState<'menu'|'alert'|'asset'|'tab'|null>(null);
   const [create,setCreate]=useState(()=>location.hash==='#creer');
   const [drawings,setDrawings]=useState<Drawing[]>([]);
   const [tick,setTick]=useState(0);
   const [fit,setFit]=useState(0);
   const [order,setOrder]=useState<'achat'|'vente'|null>(null);
+  const [protect,setProtect]=useState(false);
+  // Onglets de graphiques, comme des onglets de navigateur : l’actif ouvert y est toujours.
+  const [tabs,setTabs]=useState<string[]>(()=>local<string[]>('tabs',[]).filter(t=>INSTRUMENTS.some(i=>i.ticker===t)));
+  const shownTabs=tabs.includes(ticker)?tabs:[...tabs,ticker];
+  useEffect(()=>{if(!tabs.includes(ticker))setTabs(t=>[...t,ticker].slice(-8))},[ticker,tabs]);
+  useEffect(()=>{keep('tabs',tabs)},[tabs]);
+  const openTab=(t:string)=>nav(`/quantx/graphiques/${encodeURIComponent(t)}`);
+  const closeTab=(t:string)=>{
+    const rest=shownTabs.filter(x=>x!==t);
+    if(!rest.length)return;
+    setTabs(rest);
+    if(t===ticker)openTab(rest[Math.max(0,shownTabs.indexOf(t)-1)]);
+  };
   const [notice,setNotice]=useState('');
   useEffect(()=>{if(notice){const t=setTimeout(()=>setNotice(''),5000);return()=>clearTimeout(t)}},[notice]);
   const quotes=useQuotes();
@@ -59,6 +72,8 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
   useEffect(()=>{const t=setInterval(()=>setTick(x=>x+1),['1J','1S'].includes(tf)?120_000:20_000);return()=>clearInterval(t)},[tf]);
   const candles=useMemo(()=>candlesFor(ticker,tf,Date.now()),[ticker,tf,tick]);
   const customs=state.indicators.filter(i=>!hidden.has(i.id));
+  const held=state.portfolio.positions.find(p=>p.ticker===ticker&&p.source==='manuel');
+  const bracket=state.brackets.find(b=>b.ticker===ticker);
 
   // Signaux d’une stratégie (lien « Voir les signaux sur le graphique ») : ordres de son test sur 6 mois, pour cet actif.
   const strategyId=/#strategie-([0-9a-f-]{36})/i.exec(location.hash)?.[1]??null;
@@ -86,10 +101,10 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
   const watched=watch.includes(ticker);
   const inst=instrument(ticker);
   const toggle=(k:StandardIndicator)=>setShown(s=>{const n=new Set(s);if(n.has(k))n.delete(k);else n.add(k);return n});
-  const popRef=useRef<HTMLDivElement>(null);
+  const popRef=useRef<HTMLDivElement>(null),tabsRef=useRef<HTMLDivElement>(null);
   useEffect(()=>{
     if(!pop)return;
-    const close=(e:MouseEvent)=>{if(popRef.current&&!popRef.current.contains(e.target as Node))setPop(null)};
+    const close=(e:MouseEvent)=>{const t=e.target as Node;if(popRef.current&&!popRef.current.contains(t)&&!tabsRef.current?.contains(t))setPop(null)};
     const key=(e:KeyboardEvent)=>{if(e.key==='Escape')setPop(null)};
     window.addEventListener('mousedown',close);window.addEventListener('keydown',key);
     return()=>{window.removeEventListener('mousedown',close);window.removeEventListener('keydown',key)};
@@ -98,6 +113,18 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
   return <main className="qx-main wide fit">
     <div className="qx-chart-layout">
       <section aria-label={`Graphique ${inst.name}`} className="qx-chart-card">
+        <div ref={tabsRef}>
+        <div role="tablist" aria-label="Graphiques ouverts" className="qx-chart-tabs">
+          {shownTabs.map(t=><div key={t} role="presentation" className={`qx-chart-tab ${t===ticker?'on':''}`}>
+            <button role="tab" aria-selected={t===ticker} onClick={()=>openTab(t)}><AssetLogo symbol={t} size={18}/>{instrument(t).label}</button>
+            {shownTabs.length>1&&<button className="qx-chart-tab-x" aria-label={`Fermer ${instrument(t).name}`} onClick={()=>closeTab(t)}><X size={12}/></button>}
+          </div>)}
+          <button className="qx-chart-tab-add" aria-label="Ouvrir un autre graphique" aria-expanded={pop==='tab'} onClick={()=>setPop(pop==='tab'?null:'tab')}><Plus size={15}/></button>
+        </div>
+        {pop==='tab'&&<div className="qx-pop" style={{left:8,top:40,width:300,padding:10}}>
+          <AssetSearch nav={nav} placeholder="Ouvrir : Tesla, ETH, LVMH…" autoFocus className="qx-search-pop" onPick={t=>{setPop(null);setTabs(x=>x.includes(t)?x:[...x,t].slice(-8));openTab(t)}}/>
+        </div>}
+        </div>
         <div role="toolbar" aria-label="Barre du graphique" className="qx-toolbar" ref={popRef}>
           <button className="qx-tb-btn qx-tb-asset" aria-expanded={pop==='asset'} onClick={()=>setPop(pop==='asset'?null:'asset')}>
             <AssetLogo symbol={ticker} size={22}/>{inst.label}<Search size={14} color="var(--qx-muted)"/>
@@ -136,6 +163,12 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
           {pop==='alert'&&<AlertPopover state={state} ticker={ticker} tf={tf} price={quotes[ticker]?.price}/>}
         </div>
 
+        {held&&<div className="qx-position-bar">
+          <span>Ta position : <b>{fmtQty(held.qty)} {inst.label}</b></span>
+          <span>Stop loss <b>{bracket?.sl!==undefined?priceOf(ticker,bracket.sl):'—'}</b></span>
+          <span>Take profit <b>{bracket?.tp!==undefined?priceOf(ticker,bracket.tp):'—'}</b></span>
+          <button className="qx-link" onClick={()=>setProtect(true)}>{bracket?'Modifier':'Ajouter un SL / TP'}</button>
+        </div>}
         {create&&<CreateIndicator onClose={()=>setCreate(false)} count={state.indicators.length}/>}
 
         <div className="qx-chart-body">
@@ -164,6 +197,7 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
     {notice&&<p className="qx-note" role="status" style={{textAlign:'center',marginTop:10,color:'var(--qx-up)'}}>{notice}</p>}
     <Disclaimer/>
     {order&&<OrderSheet side={order} ticker={ticker} onClose={()=>setOrder(null)} onDone={setNotice}/>}
+    {protect&&<BracketSheet ticker={ticker} onClose={()=>setProtect(false)} onDone={setNotice}/>}
   </main>;
 }
 
