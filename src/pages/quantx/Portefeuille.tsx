@@ -1,5 +1,5 @@
 import {useMemo, useRef, useState, type PointerEvent} from 'react';
-import {ArrowDownLeft, ArrowUpRight, Clock3, CreditCard, LineChart, PiggyBank} from 'lucide-react';
+import {ArrowDownLeft, ArrowUpRight, Clock3, LineChart, PiggyBank} from 'lucide-react';
 import {agentStats} from '../../lib/quantx/agent-engine';
 import {fmtDayTime, fmtEur, fmtNum, fmtPct, fmtQty, fmtSignedEur, fmtTime} from '../../lib/quantx/format';
 import {capitalAt, valuation, valueAt} from '../../lib/quantx/ledger';
@@ -9,7 +9,7 @@ import {holdingLine, shortName} from '../../lib/quantx/display';
 import {qx} from '../../lib/quantx/qx-client';
 import type {QxState} from '../../lib/quantx/model';
 import type {Trade} from '../../lib/quantx/types';
-import {CashSheet} from './OrderSheet';
+import {CashSheet, payLogo} from './OrderSheet';
 import {AssetLogo, Delta, Disclaimer, Pills, Sheet, useNow} from './ui';
 
 type Period='1J'|'1S'|'1M'|'3M'|'1A'|'Tout';
@@ -101,10 +101,11 @@ export function Portefeuille({nav,state}:{nav:(p:string)=>void,state:QxState}){
         <div><b>{h.t.side==='achat'?'Achat':'Vente'} · {fmtQty(h.t.qty)} {shortName(h.t.ticker)}</b><small>{when(h.at,now)} · {SOURCE[h.t.source]}{h.t.pnlEur!==undefined?` · ${fmtSignedEur(h.t.pnlEur)} réalisé`:''}</small></div>
         <strong>{h.t.side==='achat'?'−':'+'}{fmtEur(h.t.side==='achat'?h.t.valueEur+h.t.feeEur:h.t.valueEur-h.t.feeEur)}</strong>
       </div>:<div key={`d${h.at}`} className="qx-order">
-        <span className="qx-deposit" aria-hidden="true">{h.d.label.startsWith('Versement programmé')?<PiggyBank size={18}/>:<CreditCard size={18}/>}</span>
         {h.d.label.startsWith('Versement programmé')
-          ?<div><b>Versement programmé</b><small>{when(h.at,now)} · {h.d.label.replace('Versement programmé · ','')}</small></div>
-          :<div><b>{h.d.amount<0?'Retrait':'Ajout d’argent'}</b><small>{when(h.at,now)} · {h.d.label.replace(/^(Ajout depuis|Retrait vers) la /,'')} (démo)</small></div>}
+          ?<><span className="qx-deposit" aria-hidden="true"><PiggyBank size={18}/></span>
+            <div><b>Versement programmé</b><small>{when(h.at,now)} · {h.d.label.replace('Versement programmé · ','')}</small></div></>
+          :<><img className="qx-pay-logo" src={payLogo(methodOf(h.d.label))} width={40} height={26} alt=""/>
+            <div><b>{h.d.amount<0?'Retrait':'Ajout d’argent'}</b><small>{when(h.at,now)} · {h.d.label.replace(/^(Ajout|Retrait) · /,'').replace(/^(Ajout depuis|Retrait vers) la carte/,'Visa')}</small></div></>}
         <strong>{h.d.amount<0?'−':'+'}{fmtEur(Math.abs(h.d.amount))}</strong>
       </div>)}
       {!history.length&&<p className="qx-empty">Aucun ordre pour l’instant.</p>}
@@ -123,6 +124,9 @@ export function Portefeuille({nav,state}:{nav:(p:string)=>void,state:QxState}){
     </Sheet>}
   </main>;
 }
+
+/** Moyen de paiement d’un ajout ou d’un retrait, d’après son libellé (anciens libellés : carte Visa). */
+const methodOf=(label:string)=>/Mastercard/.test(label)?'mastercard':/Apple Pay/.test(label)?'applepay':/Google Pay/.test(label)?'googlepay':'visa';
 
 const dayFmt=new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'short',timeZone:'Europe/Paris'});
 function when(t:number,now:number){

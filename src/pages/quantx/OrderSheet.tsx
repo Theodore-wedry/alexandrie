@@ -1,5 +1,4 @@
 import {useState, type FormEvent} from 'react';
-import {CreditCard} from 'lucide-react';
 import {fmtEur, fmtQty} from '../../lib/quantx/format';
 import {FEE} from '../../lib/quantx/ledger';
 import {assets, useQuotes} from '../../lib/quantx/marketData';
@@ -50,45 +49,59 @@ export function OrderSheet({side:initialSide,ticker:initialTicker,onClose,onDone
       {error&&<p className="qx-error" role="alert">{error}</p>}
       <div className="qx-sheet-actions">
         <button type="button" className="qx-btn ghost" onClick={onClose}>Annuler</button>
-        <button type="submit" className="qx-btn light" disabled={!ticker||n<=0||busy}>{busy?'Envoi…':side==='achat'?'Acheter en démo':'Vendre en démo'}</button>
+        <button type="submit" className={`qx-btn ${side==='achat'?'green':'red'}`} disabled={!ticker||n<=0||busy}>{busy?'Envoi…':side==='achat'?'Acheter en démo':'Vendre en démo'}</button>
       </div>
     </form>
   </Sheet>;
 }
 
-/** Ajouter ou retirer de l’argent fictif sur la carte de démonstration « •••• 222 » : aucun paiement, aucun numéro réel. */
+/** Moyens de paiement de démonstration (mêmes libellés que le serveur) ; retrait : cartes seulement. */
+const METHODS=[
+  {id:'visa',name:'Visa',detail:'•••• 222',card:true},
+  {id:'mastercard',name:'Mastercard',detail:'•••• 4821',card:true},
+  {id:'applepay',name:'Apple Pay',detail:'iPhone',card:false},
+  {id:'googlepay',name:'Google Pay',detail:'Android',card:false},
+] as const;
+export const payLogo=(id:string)=>`/logos/pay/${id}.svg`;
+
+/** Ajouter ou retirer de l’argent fictif : aucun paiement, aucun vrai numéro. */
 export function CashSheet({direction:initial,onClose,onDone}:{direction:'ajout'|'retrait',onClose:()=>void,onDone?:(msg:string)=>void}){
   const state=useQx();
   const [direction,setDirection]=useState(initial);
   const [amount,setAmount]=useState('');
+  const [method,setMethod]=useState<string>('visa');
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const n=Number(amount.replace(',','.'))||0,cash=state?.portfolio.cash??0;
   const out=direction==='retrait';
+  const list=METHODS.filter(m=>!out||m.card);
+  const chosen=list.find(m=>m.id===method)??list[0];
   const submit=async(e:FormEvent)=>{
     e.preventDefault();
     if(n<1||busy)return;
     setBusy(true);setError('');
-    try{await qx.cash(direction,n);onDone?.(`${out?'Retrait':'Ajout'} démo de ${fmtEur(n)} ${out?'vers':'depuis'} la carte •••• 222.`);onClose()}
+    try{await qx.cash(direction,n,chosen.id);onDone?.(`${out?'Retrait':'Ajout'} de ${fmtEur(n)} · ${chosen.name} ${chosen.card?chosen.detail:''}`.trim());onClose()}
     catch(err){setError(err instanceof Error?err.message:String(err));setBusy(false)}
   };
-  return <Sheet title={out?'Retirer de l’argent (démo)':'Ajouter de l’argent (démo)'} onClose={onClose}>
+  return <Sheet title={out?'Retirer':'Ajouter de l’argent'} onClose={onClose}>
     <form className="qx-sheet-grid" onSubmit={submit}>
       <Pills label="Sens" options={[{id:'ajout',label:'Ajouter'},{id:'retrait',label:'Retirer'}]} value={direction} onChange={v=>{setDirection(v);setError('')}}/>
-      <label className="qx-field">Montant
-        <span className="qx-input-wrap"><input inputMode="decimal" value={amount} placeholder="100" autoFocus onChange={e=>setAmount(e.target.value.replace(/[^0-9.,]/g,'').slice(0,9))}/><span className="qx-muted">€</span></span>
+      <label className="qx-amount">
+        <input inputMode="decimal" value={amount} placeholder="0" autoFocus aria-label="Montant en euros" style={{width:`${Math.max(1,amount.length)+.5}ch`}}
+          onChange={e=>setAmount(e.target.value.replace(/[^0-9.,]/g,'').slice(0,8))}/><span>€</span>
       </label>
-      <div className="qx-choices">{[50,100,500,1000].map(v=><button key={v} type="button" className={`qx-choice ${n===v?'on':''}`} onClick={()=>setAmount(String(v))}>{fmtEur(v,0)}</button>)}</div>
-      <div className="qx-paycard">
-        <span aria-hidden="true"><CreditCard size={18}/></span>
-        <div><small>{out?'Versé sur':'Depuis'}</small><b>Carte •••• 222</b></div>
-        <em>Démo</em>
+      <p className="qx-amount-sub">{out?`Disponible : ${fmtEur(cash)}`:`Solde : ${fmtEur(cash)}`}</p>
+      <div className="qx-chips">{(out?[50,100,500]:[50,100,500,1000]).map(v=><button key={v} type="button" className={n===v?'on':''} onClick={()=>setAmount(String(v))}>{fmtEur(v,0)}</button>)}
+        {out&&<button type="button" className={n===cash?'on':''} onClick={()=>setAmount(String(Math.floor(cash*100)/100))}>Tout</button>}</div>
+      <div role="radiogroup" aria-label={out?'Vers':'Depuis'} className="qx-methods">
+        <span>{out?'Vers':'Depuis'}</span>
+        {list.map(m=><button key={m.id} type="button" role="radio" aria-checked={chosen.id===m.id} className={chosen.id===m.id?'on':''} onClick={()=>setMethod(m.id)}>
+          <img src={payLogo(m.id)} width={40} height={26} alt=""/><b>{m.name}</b><small>{m.detail}</small><i aria-hidden="true"/>
+        </button>)}
       </div>
-      <p className="qx-note">Liquidités démo : {fmtEur(cash)}. {out?'Tu peux retirer jusqu’à ce montant.':'Argent fictif : aucun paiement n’est fait.'}</p>
       {error&&<p className="qx-error" role="alert">{error}</p>}
-      <div className="qx-sheet-actions">
-        <button type="button" className="qx-btn ghost" onClick={onClose}>Annuler</button>
-        <button type="submit" className="qx-btn light" disabled={n<1||busy||(out&&n>cash)}>{busy?'Envoi…':out?'Retirer en démo':'Ajouter en démo'}</button>
-      </div>
+      <button type="submit" className={`qx-submit ${out?'light':''}`} disabled={n<1||busy||(out&&n>cash)}>
+        {busy?'Envoi…':n>=1?`${out?'Retirer':'Ajouter'} ${fmtEur(n)}`:out?'Retirer':'Ajouter'}</button>
+      <p className="qx-note" style={{textAlign:'center'}}>Démo · aucun paiement réel</p>
     </form>
   </Sheet>;
 }

@@ -108,7 +108,9 @@ test('QuantX : ajout et retrait d’argent démo, jamais plus que les liquidité
   const r=await t.call('/api/quantx/cash',{cookie:admin,body:{direction:'ajout',amount:500}});
   assert.equal(r.status,200);
   assert.equal(r.json().state.portfolio.cash,10_500);
-  const w=await t.call('/api/quantx/cash',{cookie:admin,body:{direction:'retrait',amount:200}});
+  assert.equal(r.json().state.portfolio.deposits[0].label,'Ajout · Visa •••• 222','carte Visa par défaut');
+  const w=await t.call('/api/quantx/cash',{cookie:admin,body:{direction:'retrait',amount:200,method:'applepay'}});
+  assert.equal(w.json().state.portfolio.deposits[1].label,'Retrait · Visa •••• 222','retrait vers une carte seulement');
   assert.equal(w.json().state.portfolio.cash,10_300);
   assert.deepEqual(w.json().state.portfolio.deposits.map((d:{amount:number})=>d.amount),[500,-200]);
   assert.equal((await t.call('/api/quantx/cash',{cookie:admin,body:{direction:'retrait',amount:50_000}})).status,400,'retrait au-delà des liquidités');

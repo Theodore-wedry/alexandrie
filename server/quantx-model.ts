@@ -134,16 +134,18 @@ export function manualOrder(pf:PortfolioState,input:unknown,now:number):Portfoli
   return r.state;
 }
 
-/** Carte de démonstration affichée dans l’interface : aucun paiement, aucun vrai numéro. */
-export const DEMO_CARD='•••• 222';
-/** Ajout ou retrait d’argent fictif (carte démo) : un versement positif ou négatif, retiré de la courbe de performance. */
+/** Moyens de paiement de démonstration affichés dans l’interface : aucun paiement, aucun vrai numéro. Retrait : cartes seulement. */
+export const PAY_METHODS={visa:'Visa •••• 222',mastercard:'Mastercard •••• 4821',applepay:'Apple Pay',googlepay:'Google Pay'} as const;
+const CARDS=['visa','mastercard'] as const;
+/** Ajout ou retrait d’argent fictif : un versement positif ou négatif, retiré de la courbe de performance. */
 export function cashMove(pf:PortfolioState,input:unknown,now:number):PortfolioState{
   const o=obj(input);
   const out=oneOf(o.direction,['ajout','retrait'] as const,'ajout')==='retrait';
+  const method=out?oneOf(o.method,CARDS,'visa'):oneOf(o.method,Object.keys(PAY_METHODS) as (keyof typeof PAY_METHODS)[],'visa');
   const amount=Math.round(num(o.amount,0,100_000,0)*100)/100;
   if(amount<1)fail('Indique un montant d’au moins 1 €.');
   if(out&&amount>pf.cash+1e-9)fail(`Tu ne peux retirer que tes liquidités : ${fmtEur(pf.cash)}.`);
-  const label=out?`Retrait vers la carte ${DEMO_CARD}`:`Ajout depuis la carte ${DEMO_CARD}`;
+  const label=`${out?'Retrait':'Ajout'} · ${PAY_METHODS[method]}`;
   return {...pf,cash:Math.round((pf.cash+(out?-amount:amount))*100)/100,deposits:[...(pf.deposits??[]),{at:now,amount:out?-amount:amount,label}]};
 }
 

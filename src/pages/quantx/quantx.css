@@ -83,6 +83,8 @@
 .qx-btn.light:hover{background:#FFFFFF}
 .qx-btn.green{background:var(--qx-up);color:var(--qx-bg)}
 .qx-btn.green:hover{filter:brightness(1.06)}
+.qx-btn.red{background:var(--qx-down);color:var(--qx-bg)}
+.qx-btn.red:hover{filter:brightness(1.06)}
 .qx-btn.ghost{background:transparent;color:var(--qx-muted)}
 .qx-btn.ghost:hover{color:var(--qx-text);background:var(--qx-raised)}
 .qx-btn.small{height:36px;padding:0 14px;font-size:13px}
@@ -239,12 +241,28 @@
 .qx-sheet-sum{display:flex;justify-content:space-between;font-size:14px;color:var(--qx-muted)}
 .qx-sheet-sum b{color:var(--qx-text);font-weight:600}
 .qx-sheet-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px}
-.qx-paycard{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;border:1px solid var(--qx-line-2);background:var(--qx-raised)}
-.qx-paycard>span{width:40px;height:28px;flex:none;border-radius:6px;background:var(--qx-bg);color:var(--qx-up);display:grid;place-items:center}
-.qx-paycard>div{flex:1;min-width:0}
-.qx-paycard small{display:block;font-size:12px;color:var(--qx-muted)}
-.qx-paycard b{display:block;font-size:15px;font-weight:600;letter-spacing:.02em}
-.qx-paycard>em{font-style:normal;font-size:12px;font-weight:600;color:var(--qx-muted);border:1px solid var(--qx-line-2);border-radius:999px;padding:2px 8px}
+.qx-amount{display:flex;justify-content:center;align-items:baseline;gap:4px;margin-top:8px;font-size:48px;font-weight:600;letter-spacing:-.03em;cursor:text}
+.qx-amount input{background:none;border:0;outline:none;color:var(--qx-text);font:inherit;letter-spacing:inherit;text-align:right;padding:0;min-width:1ch;max-width:8ch}
+.qx-amount input:focus-visible{outline:none}
+.qx-amount input::placeholder{color:var(--qx-off)}
+.qx-amount>span{color:var(--qx-muted)}
+.qx-amount-sub{margin:-8px 0 0;text-align:center;font-size:13px;color:var(--qx-muted)}
+.qx-chips{display:flex;justify-content:center;flex-wrap:wrap;gap:6px}
+.qx-chips>button{height:32px;padding:0 14px;border-radius:999px;border:1px solid var(--qx-line-2);background:transparent;color:var(--qx-soft);font-size:13px;font-weight:600;cursor:pointer}
+.qx-chips>button:hover{color:var(--qx-text);border-color:var(--qx-line-3)}
+.qx-chips>button.on{background:var(--qx-text);color:var(--qx-bg);border-color:var(--qx-text)}
+.qx-methods{display:flex;flex-direction:column;border-radius:16px;background:var(--qx-raised);padding:4px}
+.qx-methods>span{font-size:12px;color:var(--qx-muted);padding:8px 12px 4px}
+.qx-methods>button{display:flex;align-items:center;gap:12px;padding:10px 12px;border:0;border-radius:12px;background:transparent;color:var(--qx-text);cursor:pointer;text-align:left}
+.qx-methods>button:hover{background:var(--qx-hover)}
+.qx-methods img{flex:none;border-radius:5px;box-shadow:0 0 0 1px var(--qx-line-2)}
+.qx-methods b{font-size:14px;font-weight:500}
+.qx-methods small{flex:1;font-size:13px;color:var(--qx-muted)}
+.qx-methods i{width:18px;height:18px;border-radius:999px;border:2px solid var(--qx-off);flex:none}
+.qx-methods button.on i{border:5px solid var(--qx-up)}
+.qx-sheet .qx-submit{width:100%}
+.qx-submit.light{background:var(--qx-text)}
+.qx-pay-logo{flex:none;border-radius:5px;box-shadow:0 0 0 1px var(--qx-line-2)}
 .qx-error{font-size:14px;color:var(--qx-down);margin:0}
 .qx-note{font-size:13px;color:var(--qx-faint);margin:0}
 
@@ -263,12 +281,11 @@
 .qx-tb-fx{font-style:italic;font-weight:700}
 .qx-tb-trade{margin-left:auto;display:inline-flex;gap:6px}
 .qx-tb-trade>button{height:34px;padding:0 16px;border:0;border-radius:999px;font-size:13px;font-weight:700;cursor:pointer}
-.qx-tb-trade>.qx-tb-buy{background:var(--qx-text);color:var(--qx-bg)}
-.qx-tb-trade>.qx-tb-buy:hover{background:#FFFFFF}
-.qx-tb-trade>.qx-tb-sell{background:var(--qx-raised);color:var(--qx-text)}
-.qx-tb-trade>.qx-tb-sell:hover{background:var(--qx-hover)}
-.qx-tb-create{height:34px;padding:0 16px;border:0;border-radius:999px;background:var(--qx-up);color:var(--qx-bg);font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
-.qx-tb-create:hover{filter:brightness(1.06)}
+.qx-tb-trade>.qx-tb-buy{background:var(--qx-up);color:var(--qx-bg)}
+.qx-tb-trade>.qx-tb-sell{background:var(--qx-down);color:var(--qx-bg)}
+.qx-tb-trade>button:hover{filter:brightness(1.08)}
+.qx-tb-create{height:34px;padding:0 16px;border:0;border-radius:999px;background:var(--qx-raised);color:var(--qx-text);font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.qx-tb-create:hover{background:var(--qx-hover)}
 .qx-pop{position:absolute;top:44px;z-index:20;background:var(--qx-raised);border:1px solid var(--qx-line-2);border-radius:12px;padding:6px;box-shadow:0 12px 32px rgba(0,0,0,.5)}
 .qx-menu{width:260px}
 .qx-menu-item{width:100%;height:36px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--qx-text);font-size:13px;text-align:left;cursor:pointer;display:flex;align-items:center;gap:10px}
