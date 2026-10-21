@@ -54,13 +54,17 @@ export const Disclaimer=({children='Version test · données simulées · pas un
 /** Fenêtre modale légère (ordre démo, confirmation). Échap et clic à l’extérieur ferment. */
 export function Sheet({title,onClose,children}:{title:string,onClose:()=>void,children:ReactNode}){
   const id=useId(),ref=useRef<HTMLDivElement>(null);
+  // onClose change à chaque rendu du parent (cours en direct) : on garde la dernière version sans relancer l’effet,
+  // sinon le focus repartait sur le premier bouton pendant la saisie.
+  const close=useRef(onClose);close.current=onClose;
   useEffect(()=>{
     const prev=document.activeElement as HTMLElement|null;
-    ref.current?.querySelector<HTMLElement>('input,select,button')?.focus();
-    const key=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose()};
+    // Un champ en autoFocus a déjà le focus : on ne le lui reprend pas.
+    if(!ref.current?.contains(document.activeElement))ref.current?.querySelector<HTMLElement>('input,select,button')?.focus();
+    const key=(e:KeyboardEvent)=>{if(e.key==='Escape')close.current()};
     window.addEventListener('keydown',key);
     return()=>{window.removeEventListener('keydown',key);prev?.focus()};
-  },[onClose]);
+  },[]);
   return <div className="qx-sheet-shade" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}>
     <div className="qx-sheet" role="dialog" aria-modal="true" aria-labelledby={id} ref={ref}>
       <h2 id={id}>{title}</h2>

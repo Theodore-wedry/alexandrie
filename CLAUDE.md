@@ -129,6 +129,7 @@ Décisions de Théodore (21/10/2026) : pas de bandeau « Le point de Herzig » s
 
 Le plus récent en haut. Une ligne par tâche : date — fait · décidé · reste à faire.
 
+- 2026-10-21 — Correctif : les fenêtres QuantX (`Sheet`) ne reprennent plus le focus à chaque mise à jour des cours (le curseur sautait sur « Ajouter » pendant la saisie) · mis en production.
 - 2026-10-21 — Acheter vert / Vendre rouge ; fenêtre Ajouter / Retirer refaite façon néobanque avec logos Visa, Mastercard, Apple Pay, Google Pay · mis en production · reste : relier le dépôt à GitHub (aucun remote).
 - 2026-10-21 — Portefeuille : Ajouter / Retirer (carte démo •••• 222, route /api/quantx/cash + test) ; Acheter / Vendre déplacés dans Graphiques · décidé par Théodore · mis en production.
 - 2026-10-21 — Accueil : liste « Populaires » (BTC, NVDA, TSLA…) et carte du marché collée sous le tableau ; carte de démo •••• 222 dans Acheter/Vendre · mis en production · reste : commit.
