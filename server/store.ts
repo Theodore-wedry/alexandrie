@@ -1,6 +1,7 @@
 import {mkdirSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {DEFAULT_SETTINGS, sanitizeSettings, TIERS, type Settings, type Tier} from './config.ts';
+import type {QxStored} from './quantx-model.ts';
 
 /**
  * Données du serveur, dans un simple fichier JSON (data/alexandrie.json, ignoré par git).
@@ -11,10 +12,14 @@ export type User={id:string,email:string,name:string,role:Role,passwordHash:stri
   /** Compte suspendu par l’admin : plus de connexion ni de requête. */
   suspended?:boolean,
   /** Limite quotidienne propre à cet étudiant (sinon, réglage général). */
-  dailyLimit?:number};
+  dailyLimit?:number,
+  /** Offre du compte (gratuit par défaut) : écrite par le serveur, jamais par le navigateur. */
+  plan?:'gratuit'|'rat'|'ramses'|'max'};
 export type Session={userId:string,expires:number};
 export type TierStats={requests:number,inputTokens:number,outputTokens:number,cacheWriteTokens:number,cacheReadTokens:number,costUsd:number};
-export type DayStats={requests:number,costUsd:number,quota:Record<string,number>,tiers:Record<Tier,TierStats>};
+export type DayStats={requests:number,costUsd:number,quota:Record<string,number>,tiers:Record<Tier,TierStats>,
+  /** Requêtes ALMA + revues de code du plan Gratuit, par compte. */
+  openmind?:Record<string,number>};
 /** Demande et début de réponse, consultables par l'administrateur pendant requestLogRetentionDays jours. */
 export type RequestContent={id:number,userId:string,at:number,status:'success'|'error'|'aborted',prompt:string,response:string};
 export type RequestLog={at:number,day:string,userId:string,tier:Tier,model:string,inputTokens:number,outputTokens:number,cacheWriteTokens:number,cacheReadTokens:number,costUsd:number,score:number,reasons:string[],status:'ok'|'error'|'stopped'};
@@ -32,6 +37,8 @@ export type Data={
   requestLogs?:RequestContent[],
   /** Conservation de l'historique des demandes, en jours (90 par défaut). */
   requestLogRetentionDays?:number,
+  /** QuantX, par utilisateur (portefeuille démo, profil, stratégies…) : voir server/quantx-store.ts. */
+  quantx?:Record<string,QxStored>,
 };
 
 const LOG_LIMIT=5000;

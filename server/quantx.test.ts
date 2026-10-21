@@ -1,0 +1,224 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer, type Server} from 'node:http';
+import type {AddressInfo} from 'node:net';
+import {createApi, type LlmClient, type LlmParams} from './api.ts';
+import {hashAdminPassword} from './auth.ts';
+import {MODEL_IDS} from './config.ts';
+import {createStore} from './store.ts';
+import {createSupabase} from './supabase.ts';
+import {supabaseQuantX} from './quantx-store.ts';
+import {simulatedBroker} from './brokers/simulated.ts';
+import {actionBlock, herzigAction, HERZIG_TOOLS} from './herzig.ts';
+import {cleanPlan, cleanProfile, emptyStored, executePlan, nextMonthly, sync, weeklyReport} from './quantx-model.ts';
+import {apply, fresh} from '../src/lib/quantx/ledger.ts';
+import {DAY} from '../src/lib/quantx/mock/sim.ts';
+import {scenarios} from '../src/lib/quantx/model.ts';
+
+/**
+ * QuantX côté serveur : validation, ordres DÉMO, accès, Herzig (outils structurés) et stockage Supabase.
+ * Le client LLM et Supabase sont simulés : aucun appel réseau, aucun crédit.
+ */
+const ADMIN={email:'admin@ecole.fr',password:'mot-de-passe-admin-2026'};
+const ADMIN_HASH=await hashAdminPassword(ADMIN.password);
+const NOW=Date.UTC(2026,9,21,13,0);
+
+function fakeClient(){
+  const calls:LlmParams[]=[];
+  const client:LlmClient={
+    stream(params){
+      calls.push(params);
+      // Herzig répond, puis « appelle » l’outil de plan : le serveur doit valider et transmettre un bloc.
+      const raw=JSON.stringify({titre:'Plan test',profil:'dynamique',montant_initial:5000,versement_mensuel:300,jour_versement:5,horizon_ans:5,garde_fou_pct:15,
+        repartition:[{classe:'Tech US',pct:50,actifs:['NVDA'],pourquoi:'Croissance'},{classe:'Réserve',pct:50,actifs:[],pourquoi:'Liquidités'}],
+        achats:[{ticker:'NVDA',montant:1000,raison:'Tendance haussière'},{ticker:'INCONNU',montant:500,raison:'x'}]});
+      const block=params.tools?.block('proposer_plan',raw)??'';
+      return {
+        text:(async function*(){yield 'Voici mon plan.';if(block)yield block})(),
+        final:async()=>({model:params.model,stopReason:'end_turn',usage:{input_tokens:1000,output_tokens:500}}),
+        abort(){},
+      };
+    },
+    checkModel:async()=>true,
+  };
+  return {client,calls};
+}
+
+async function setup(){
+  const store=createStore(null),fake=fakeClient();
+  const api=createApi({store,auth:{schoolDomains:[],admin:{email:ADMIN.email,passwordHash:ADMIN_HASH}},apiKey:()=>'sk-ant-test-1234',client:()=>fake.client,quantx:()=>['wedrytheo']});
+  const server:Server=createServer((req,res)=>{api.handle(req,res).then(h=>{if(!h){res.statusCode=404;res.end()}})});
+  await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
+  const base=`http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const call=async(path:string,init:{method?:string,body?:unknown,cookie?:string}={})=>{
+    const res=await fetch(base+path,{method:init.method??(init.body?'POST':'GET'),headers:{'Content-Type':'application/json',...(init.cookie?{Cookie:init.cookie}:{})},body:init.body?JSON.stringify(init.body):undefined});
+    const text=await res.text();
+    return {status:res.status,text,json:()=>JSON.parse(text)};
+  };
+  const login=async(email:string)=>{
+    const r=email===ADMIN.email
+      ?await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:ADMIN.password})})
+      :await fetch(base+'/api/auth/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:'motdepasse123'})});
+    assert.ok(r.status<300,await r.text());
+    return r.headers.get('set-cookie')!.split(';')[0];
+  };
+  return {store,fake,call,login,close:()=>new Promise(r=>server.close(r))};
+}
+const profile={firstName:'Théo',lastName:'',sectors:['Tech','Crypto'],risk:'dynamique',startBand:'1 000 – 5 000 €',monthly:300,horizon:'5 ans',experience:'Un peu',ack:true};
+
+test('QuantX : toutes les routes refusées sans accès, ouvertes à l’admin et aux comptes listés', async()=>{
+  const t=await setup();
+  const student=await t.login('eleve@ecole.fr'),theo=await t.login('wedrytheo@ecole.fr'),admin=await t.login(ADMIN.email);
+  for(const [path,method] of [['/api/quantx/state','GET'],['/api/quantx/profile','PUT'],['/api/quantx/orders','POST'],['/api/quantx/plans','POST'],['/api/quantx/logo/AMZN','GET']] as const){
+    const r=await t.call(path,{method,cookie:student,body:method==='GET'?undefined:{}});
+    assert.equal(r.status,403,`${method} ${path}`);
+  }
+  assert.equal((await t.call('/api/quantx/state')).status,401,'sans session');
+  assert.equal((await t.call('/api/quantx/state',{cookie:theo})).status,200);
+  const s=(await t.call('/api/quantx/state',{cookie:admin})).json().state;
+  assert.equal(s.profile,null);assert.equal(s.portfolio.cash,10_000);
+  await t.close();
+});
+
+test('QuantX : profil validé par le serveur (secteurs, case version test)', async()=>{
+  const t=await setup(),admin=await t.login(ADMIN.email);
+  assert.equal((await t.call('/api/quantx/profile',{method:'PUT',cookie:admin,body:{...profile,ack:false}})).status,400);
+  assert.equal((await t.call('/api/quantx/profile',{method:'PUT',cookie:admin,body:{...profile,sectors:['Inventé']}})).status,400);
+  const r=await t.call('/api/quantx/profile',{method:'PUT',cookie:admin,body:{...profile,risk:'risqué'}});
+  assert.equal(r.status,200);
+  assert.equal(r.json().state.profile.risk,'equilibre','valeur inconnue ramenée à la valeur par défaut');
+  assert.throws(()=>cleanProfile({...profile,firstName:''},null,NOW),/prénom/);
+  await t.close();
+});
+
+test('QuantX : ordre manuel démo, prix fixé par le serveur, jamais par le navigateur', async()=>{
+  const t=await setup(),admin=await t.login(ADMIN.email);
+  const r=await t.call('/api/quantx/orders',{cookie:admin,body:{ticker:'NVDA',side:'achat',qty:2,price:0.01}});
+  assert.equal(r.status,200);
+  const trade=r.json().state.portfolio.trades[0];
+  assert.ok(trade.price>50,'le prix envoyé par le navigateur est ignoré');
+  assert.equal(trade.source,'manuel');
+  assert.equal((await t.call('/api/quantx/orders',{cookie:admin,body:{ticker:'NVDA',side:'achat',qty:1e6}})).status,400,'liquidités insuffisantes');
+  assert.equal((await t.call('/api/quantx/orders',{cookie:admin,body:{ticker:'FAUX',side:'achat',qty:1}})).status,400);
+  await t.close();
+});
+
+test('QuantX : plan d’Herzig revalidé puis exécuté en démo, avec la raison de chaque achat', async()=>{
+  const plan=cleanPlan({title:'P',risk:'dynamique',initialEur:5000,monthlyEur:300,day:5,horizonYears:5,guardrailPct:15,
+    slices:[{label:'Tech',pct:30,tickers:['NVDA']},{label:'Crypto',pct:30,tickers:['BTC']},{label:'Inconnu',pct:0}],
+    buys:[{ticker:'NVDA',amountEur:4000,reason:'Tendance'},{ticker:'ZZZ',amountEur:100},{ticker:'BTC',amountEur:4000,reason:'Diversifier'}]},10_000);
+  assert.deepEqual(plan.slices.map(s=>s.pct),[50,50],'répartition ramenée à 100 %');
+  assert.deepEqual(plan.buys.map(b=>b.ticker),['NVDA','BTC'],'actif inconnu écarté');
+  assert.equal(plan.buys.reduce((n,b)=>n+b.amountEur,0),5000,'achats plafonnés au montant de départ');
+  const r=executePlan(fresh(NOW),plan,NOW);
+  assert.ok(r.portfolio.positions.every(p=>p.source==='herzig'&&p.reason));
+  assert.ok(r.portfolio.trades.every(t=>t.source==='herzig'));
+  assert.ok(r.portfolio.cash>=5000-1e-6);
+
+  const t=await setup(),admin=await t.login(ADMIN.email);
+  const res=await t.call('/api/quantx/plans',{cookie:admin,body:{plan}});
+  assert.equal(res.status,200);
+  const s=res.json().state;
+  assert.equal(s.plans.length,1);assert.equal(s.plans[0].status,'actif');
+  assert.ok(s.plans[0].nextContribution>Date.now(),'prochain versement programmé');
+  assert.equal(res.json().bought.length,2);
+  await t.close();
+});
+
+test('QuantX : versements programmés, agent et compte rendu du lundi à la lecture', ()=>{
+  const start=Date.UTC(2026,8,1,10);
+  let pf=fresh(start);
+  const r=apply(pf,{ticker:'NVDA',side:'achat',qty:10,at:start+DAY,source:'herzig',reason:'test'});
+  assert.ok(!('error' in r));pf=r.state;
+  const plan={...cleanPlan({title:'P',risk:'equilibre',initialEur:1000,monthlyEur:300,day:5,slices:[{label:'Tech',pct:100}],buys:[]},10_000),id:'p',status:'actif' as const,source:'QuantX',created:start,nextContribution:nextMonthly(5,start)};
+  const out=sync({...emptyStored(),portfolio:pf,plans:[plan]},Date.UTC(2026,9,21,12));
+  assert.equal(out.stored.portfolio!.deposits!.length,2,'5 septembre et 5 octobre');
+  assert.equal(out.stored.portfolio!.cash,pf.cash+600);
+  assert.ok(out.stored.plans[0].nextContribution>Date.UTC(2026,9,21),'prochain : 5 novembre');
+  assert.equal(out.stored.reports.length,1,'compte rendu du lundi 19 octobre');
+  assert.match(out.stored.reports[0].text,/Semaine en (hausse|baisse)/);
+  assert.equal(weeklyReport(fresh(Date.UTC(2026,9,20)),Date.UTC(2026,9,21)),null,'pas de compte rendu sans semaine complète');
+  const again=sync(out.stored,Date.UTC(2026,9,21,13));
+  assert.equal(again.stored.reports.length,1,'un seul compte rendu par semaine');
+});
+
+test('QuantX : scénarios d’un plan calculés par le code, de la fourchette basse à la haute', ()=>{
+  const s=scenarios({initialEur:5000,monthlyEur:300,horizonYears:5,risk:'dynamique'});
+  assert.equal(s.paid,5000+300*60);
+  assert.ok(s.low<s.paid&&s.paid<s.mid&&s.mid<s.high);
+});
+
+test('Herzig : outils structurés validés par le serveur, propres à chaque écran', ()=>{
+  const names=(screen:keyof typeof HERZIG_TOOLS)=>HERZIG_TOOLS[screen].map(t=>(t as {name:string}).name).sort();
+  assert.deepEqual(names('herzig'),['proposer_plan','suggerer_reponses']);
+  assert.deepEqual(names('graphiques'),['afficher_indicateur','creer_alerte','creer_indicateur','suggerer_reponses']);
+  assert.deepEqual(names('strategies'),['proposer_strategie','suggerer_reponses']);
+  assert.equal(herzigAction('graphiques','proposer_plan','{}',10_000),null,'outil d’un autre écran refusé');
+  assert.equal(herzigAction('herzig','suggerer_reponses','{"choix":["seul"]}',10_000),null,'au moins deux choix');
+  assert.equal(herzigAction('graphiques','creer_alerte','{"ticker":"NVDA","condition":"rsi_below","valeur":150}',10_000),null,'RSI hors bornes');
+  assert.equal(herzigAction('graphiques','creer_alerte','pas du json',10_000),null);
+  const ind=herzigAction('graphiques','creer_indicateur','{"calcul":"high","periode":500,"couleur":"#000000"}',10_000);
+  assert.deepEqual(ind,{type:'indicator_create',data:{name:'Plus haut 200',kind:'high',period:200,color:'#F472B6'}});
+  const strat=herzigAction('strategies','proposer_strategie',JSON.stringify({name:'Rebond',assets:['NVDA','AAPL'],entry:[{indicator:'rsi',op:'<',value:30}],stopLoss:4,positionSize:10}),10_000);
+  assert.equal(strat?.type,'strategy');
+  assert.match(actionBlock(strat!),/^\n\n```herzig\n\{"type":"strategy"/);
+});
+
+test('Herzig : mode quantx-herzig refusé sans accès ; contexte serveur, outils et modèle Sonnet au minimum', async()=>{
+  const t=await setup();
+  const body={conversationId:crypto.randomUUID(),effort:'moyen',mode:'quantx-herzig',quantx:{screen:'herzig'},messages:[{role:'user',content:'Je passe par QuantX.'}],personalization:{tone:'direct'}};
+  const student=await t.login('eleve@ecole.fr');
+  assert.equal((await t.call('/api/chat',{cookie:student,body})).status,403);
+  assert.equal(t.fake.calls.length,0);
+  const admin=await t.login(ADMIN.email);
+  await t.call('/api/quantx/profile',{method:'PUT',cookie:admin,body:profile});
+  const r=await t.call('/api/chat',{cookie:admin,body});
+  assert.equal(r.status,200);
+  const [call]=t.fake.calls;
+  assert.notEqual(call.model,MODEL_IDS.haiku);
+  assert.match(call.system,/Tu es Herzig/);
+  assert.match(call.system,/Profil : Théo/,'profil lu par le serveur');
+  assert.match(call.system,/aucun ordre n’est jamais envoyé à un courtier/);
+  assert.deepEqual(call.tools?.defs.map(d=>(d as {name:string}).name),['suggerer_reponses','proposer_plan']);
+  const block=/```herzig\n(.+)\n```/.exec(r.text);
+  assert.ok(block,'plan transmis dans un bloc');
+  const action=JSON.parse(block![1]);
+  assert.equal(action.type,'plan');
+  assert.deepEqual(action.data.buys.map((b:{ticker:string})=>b.ticker),['NVDA'],'actif inconnu retiré par le serveur');
+  const state=(await t.call('/api/quantx/state',{cookie:admin})).json().state;
+  assert.equal(state.portfolio.positions.length,0,'proposer un plan n’achète rien');
+  await t.close();
+});
+
+test('QuantX : aucun chemin vers un ordre réel', ()=>{
+  // Le connecteur de comptes est en lecture seule : aucune méthode pour passer un ordre ou déplacer de l’argent.
+  assert.deepEqual(Object.keys(simulatedBroker).sort(),['balances','describe','holdings']);
+});
+
+test('QuantX (Supabase) : verrou optimiste du portefeuille et écriture des seules lignes modifiées', async()=>{
+  const calls:{method:string,path:string,body:unknown}[]=[];
+  let version:number|null=1;
+  const f=(async(url:string|URL,init?:RequestInit)=>{
+    const u=new URL(String(url)),body=init?.body?JSON.parse(String(init.body)):undefined;
+    calls.push({method:init?.method??'GET',path:u.pathname,body});
+    const json=(d:unknown)=>new Response(JSON.stringify(d),{status:200,headers:{'Content-Type':'application/json'}});
+    if(u.pathname==='/rest/v1/rpc/quantx_commit')return json(version);
+    if((init?.method??'GET')==='GET')return json([]);
+    return new Response('',{status:201});
+  }) as typeof fetch;
+  const qx=supabaseQuantX(createSupabase({url:'https://faux.supabase.co',publishableKey:'sb_publishable_x',secretKey:'sb_secret_x'},f));
+  const user='11111111-1111-4111-8111-111111111111';
+  const prev=await qx.load(user);
+  assert.equal(prev.portfolio,null);
+  assert.ok(calls.every(c=>c.path.startsWith('/rest/v1/quantx_')),'tables quantx_* seulement');
+  calls.length=0;
+  const pf=fresh(NOW);
+  const next={...prev,portfolio:pf,indicators:[{id:'22222222-2222-4222-8222-222222222222',name:'EMA 21',kind:'ema' as const,period:21,color:'#F472B6',created:NOW}]};
+  assert.equal(await qx.save(user,next,prev),true);
+  const commit=calls.find(c=>c.path==='/rest/v1/rpc/quantx_commit')!.body as Record<string,unknown>;
+  assert.equal(commit.p_user,user);assert.equal(commit.p_version,0);
+  assert.deepEqual(calls.filter(c=>c.method==='POST'&&!c.path.includes('rpc')).map(c=>c.path),['/rest/v1/quantx_indicators'],'seul l’indicateur ajouté est écrit');
+  version=null;calls.length=0;
+  assert.equal(await qx.save(user,{...next,portfolio:fresh(NOW+1)},next),false,'conflit : rien d’autre n’est écrit');
+  assert.equal(calls.length,1);
+});

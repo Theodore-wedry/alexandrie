@@ -29,10 +29,9 @@ import {SettingsPage} from './pages/Settings';
 import {isSection} from './pages/settings-sections';
 import {LegalPage, LEGAL_ROUTES} from './pages/Legal';
 const ModulePage=lazy(()=>import('./pages/ModulePage').then(m=>({default:m.ModulePage})));
-const OpenMindPage=lazy(()=>import('./pages/OpenMind').then(m=>({default:m.OpenMindPage})));
+// OpenMind : interface à part (/openmind), chargée seulement quand on l’ouvre.
+const OpenMindApp=lazy(()=>import('./pages/openmind/OpenMindApp').then(m=>({default:m.OpenMindApp})));
 const QuantXPage=lazy(()=>import('./pages/quantx/QuantX').then(m=>({default:m.QuantXPage})));
-const QuantXBrand=lazy(()=>import('./pages/quantx/QuantXHeader').then(m=>({default:m.QuantXBrand})));
-const QuantXStatus=lazy(()=>import('./pages/quantx/QuantXHeader').then(m=>({default:m.QuantXStatus})));
 // Espace Analyse : chargé seulement quand l’administrateur l’ouvre.
 const AnalysePage=lazy(()=>import('./admin/Analyse').then(m=>({default:m.AnalysePage})));
 // Recrutement (/rejoindre) : page publique, chargée à part.
@@ -49,7 +48,7 @@ const isMac=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent);
 const SHORTCUT=isMac?'⌘':'Ctrl';
 const MAX_FILES=4,MAX_FILE_SIZE=5*1024*1024;
 const TEXT_FILE=/\.(txt|md|csv|json|tex|py|js|ts|java|c|cpp|html|css)$/i;
-const APP_ROUTES=['/work','/openmind','/lux','/abonnement','/memoire','/skills','/plugins'];
+const APP_ROUTES=['/work','/lux','/abonnement','/memoire','/skills','/plugins'];
 
 /** Modèle réellement utilisé : Ultra retombe sur Alexandrie 1 si l’offre ne l’inclut pas. */
 const effectiveModel=(model:ModelId|undefined,ultra:boolean):ModelId=>!model||(model==='aikida-1-ultra'&&!ultra)?'aikida-1':model;
@@ -149,6 +148,7 @@ export function App(){
   const settingsRoute=route.startsWith('/parametres');
   const projectsRoute=route.startsWith('/projets');
   const quantxRoute=route==='/quantx'||route.startsWith('/quantx/');
+  const openmindRoute=route==='/openmind'||route.startsWith('/openmind/');
   const appPage=chat||settingsRoute||projectsRoute||quantxRoute||APP_ROUTES.includes(route);
   const admin=useAdmin();
   const account=useAccount();
@@ -172,7 +172,7 @@ export function App(){
 
   useEffect(()=>{initAccount()},[]);
   // L’espace de travail est réservé aux étudiants connectés.
-  useEffect(()=>{if(account.ready&&!account.user&&appPage)nav('/connexion')},[account.ready,account.user,appPage,nav]);
+  useEffect(()=>{if(account.ready&&!account.user&&(appPage||openmindRoute))nav('/connexion')},[account.ready,account.user,appPage,openmindRoute,nav]);
   // Un compte sans accès qui ouvre /quantx est renvoyé vers le chat, sans message d’erreur ni entrée d’historique.
   useEffect(()=>{if(account.ready&&account.user&&quantxRoute&&quantxAccess===false){history.replaceState({},'','/chat');setRoute('/chat');setHash('')}},[account.ready,account.user,quantxRoute,quantxAccess]);
 
@@ -419,8 +419,9 @@ export function App(){
   else if(projectsRoute)page=<ProjectsPage key={route} projectId={route.split('/')[2]??null} convs={convs} nav={nav} onNewChat={newProjectChat} onOpen={openConversation} notify={setNotice}/>;
   else if(route==='/memoire')page=<MemoryPage nav={nav} notify={setNotice}/>;
   else if(route==='/skills'||route==='/plugins')page=<ExtensionsPage key={route} kind={route==='/skills'?'skills':'plugins'} nav={nav} notify={setNotice}/>;
-  else if(quantxRoute)page=quantxAllowed?<Suspense fallback={<div className="module-loading" role="status">Chargement…</div>}><QuantXPage route={route} nav={nav}/></Suspense>:null;
-  else if(route==='/openmind'&&!lockedTab('openmind'))page=<Suspense fallback={<div className="module-loading" role="status">Chargement…</div>}><OpenMindPage isAdmin={account.user?.role==='admin'}/></Suspense>;
+  // QuantX a sa propre barre du haut (marque, onglets, recherche, solde) : elle remplace celle de l’espace de travail.
+  else if(quantxRoute)page=quantxAllowed&&account.user?<Suspense fallback={<div className="module-loading" role="status">Chargement…</div>}>
+    <QuantXPage route={route} nav={nav} userId={account.user.id} chrome={{sidebarOpen:sidebar,openSidebar:()=>setSidebar(true),openMobile:()=>setMobile(true)}}/></Suspense>:null;
   else{
     const kind=route==='/openmind'?'openmind':'lux';
     page=<Suspense fallback={<div className="module-loading" role="status">Chargement…</div>}><ModulePage key={kind} kind={kind} hasAccess={!lockedTab(kind)} nav={nav}/></Suspense>;
@@ -433,11 +434,11 @@ export function App(){
         onCollapse={()=>{setSidebar(false);setMobile(false)}} onNewChat={newChat} onSearch={()=>{setMobile(false);setPalette(true)}} onOpen={openConversation}
         onDelete={setDeleting} onNavigate={nav} streamingId={stream?.convId??null} onLogout={logout} route={route} isAdmin={account.user?.role==='admin'}/>
       <main className="workspace">
-        <header className="workspace-header">
+        {!(quantxRoute&&quantxAllowed)&&<header className="workspace-header">
           <div>
             {!sidebar&&<button className="icon-button desktop-expand" aria-label="Ouvrir la navigation" onClick={()=>setSidebar(true)}><PanelLeftOpen size={19}/></button>}
             <button className="icon-button mobile-menu" aria-label="Ouvrir le menu" onClick={()=>setMobile(true)}><Menu size={21}/></button>
-            {quantxRoute&&quantxAllowed?<Suspense fallback={null}><QuantXBrand onHome={()=>nav('/quantx')}/></Suspense>:<button className="header-brand" onClick={newChat}>Alexandrie<span>.</span></button>}
+            <button className="header-brand" onClick={newChat}>Alexandrie<span>.</span></button>
           </div>
           <div className={`workspace-tabs ${quantxAllowed?'has-quantx':''}`} aria-label="Modules Alexandrie">
             <button aria-pressed={chat} className={chat?'active':''} onClick={()=>nav(active?'/chat/'+active:'/chat')}><MessageSquare size={13}/>Alexandrie</button>
@@ -445,13 +446,14 @@ export function App(){
             <button aria-pressed={route==='/lux'} className={route==='/lux'?'active':''} title="LUX" onClick={()=>openModule('lux')}><Monitor size={13}/>LUX</button>
             {quantxAllowed&&<button aria-pressed={quantxRoute} className={quantxRoute?'active':''} title="QuantX" onClick={()=>nav('/quantx')}><CandlestickChart size={13}/>QuantX</button>}
           </div>
-          <div className={`header-right ${quantxRoute&&quantxAllowed?'with-quantx':''}`}>{quantxRoute&&quantxAllowed&&<Suspense fallback={null}><QuantXStatus/></Suspense>}{account.user?.role==='admin'&&<button className="admin-toggle" title="Espace administrateur : inscrits, connexions, activité" onClick={()=>nav('/analyse')}><BarChart3 size={14}/>Analyse</button>}{!server&&ADMIN_BUILD&&<button className={`admin-toggle ${admin?'on':''}`} aria-pressed={admin} title="Mode admin : messages illimités" onClick={()=>{adminStore.set(!admin);setNotice(admin?'Mode admin désactivé':'Mode admin : messages illimités')}}><Shield size={14}/>Admin{admin&&<span>Illimité</span>}</button>}</div>
-        </header>
+          <div className="header-right">{account.user?.role==='admin'&&<button className="admin-toggle" title="Espace administrateur : inscrits, connexions, activité" onClick={()=>nav('/analyse')}><BarChart3 size={14}/>Analyse</button>}{!server&&ADMIN_BUILD&&<button className={`admin-toggle ${admin?'on':''}`} aria-pressed={admin} title="Mode admin : messages illimités" onClick={()=>{adminStore.set(!admin);setNotice(admin?'Mode admin désactivé':'Mode admin : messages illimités')}}><Shield size={14}/>Admin{admin&&<span>Illimité</span>}</button>}</div>
+        </header>}
         {offline&&<div className="offline"><WifiOff size={15}/>Tu es hors ligne. Tes conversations restent accessibles.</div>}
         {storageError&&<div className="offline">{storageError}</div>}
         {page}
       </main>
     </div>
+    :openmindRoute?<Suspense fallback={<div className="module-loading" role="status">Chargement…</div>}><OpenMindApp route={route} nav={nav} isAdmin={account.user?.role==='admin'} normalIncluded={plan.entitlements.openmindProjectsPerMonth>0}/></Suspense>
     :route==='/analyse'||route.startsWith('/analyse/')?<Suspense fallback={null}><AnalysePage route={route} nav={nav} theme={theme} toggleTheme={toggleTheme}/></Suspense>
     :route==='/beta'?<BetaPage nav={nav}/>
     :route==='/rejoindre'?<Suspense fallback={null}><RecruitPage nav={nav}/></Suspense>

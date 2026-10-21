@@ -19,8 +19,10 @@ export type ChatRequest={
   memory?:string,
   /** Projet de la conversation : ses instructions s’ajoutent au contexte du modèle. */
   project?:{name:string,instructions:string},
-  /** OpenMind ; ALMA est traité comme OpenMind hors compte admin. QuantX : réservé aux comptes autorisés (refusé sinon). */
-  mode?:'alma'|'openmind'|'quantx-ask'|'quantx-rules',
+  /** OpenMind : ALMA (ouvert à tous), Normal (« openmind ») ou revue de code. QuantX : réservé aux comptes autorisés (refusé sinon). */
+  mode?:'alma'|'openmind'|'review'|'quantx-ask'|'quantx-rules'|'quantx-herzig',
+  /** Herzig (QuantX) : écran et graphique ouvert ; le reste du contexte est lu par le serveur. */
+  quantx?:{screen:'herzig'|'graphiques'|'strategies',chart?:{ticker:string,tf:string,shown:string[]}},
 };
 
 /** Erreur expliquée par le serveur (limite atteinte, budget épuisé…), affichable telle quelle. */

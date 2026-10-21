@@ -8,9 +8,18 @@ import {emptyTier, nextParisMidnight, parisDay, type Store, type User} from './s
 import {clearSessionCookies, DataError, sessionCookies, SUSPENDED, type DataStore, type UserContext} from './supabase-store.ts';
 import type {AuthSession} from './supabase.ts';
 import {ALMA_PROMPT, OPENMIND_PROMPT} from './alma-prompt.ts';
+import {REVIEW_PROMPT} from './review-prompt.ts';
+import {OPENMIND_FREE_DAILY, type OpenMindQuota} from './openmind-workspace.ts';
 import {createNormalCheckout, normalAccess, priceLabel, type OpenMindPricing} from './openmind-pricing.ts';
 import {QUANTX_ASK_PROMPT, QUANTX_RULES_PROMPT} from './quantx-prompt.ts';
 import {quantxAllowed} from './quantx-access.ts';
+import {freshAgent} from '../src/lib/quantx/agent-engine.ts';
+import {CAPITAL, fresh} from '../src/lib/quantx/ledger.ts';
+import {BROKERS, type HerzigScreen} from '../src/lib/quantx/model.ts';
+import {actionBlock, cleanChartView, HERZIG_TOOLS, herzigAction, herzigContext, herzigSystem} from './herzig.ts';
+import {cleanAlert, cleanIndicator, cleanPlan, cleanProfile, cleanStrategy, cleanThread, executePlan, id as qxId, manualOrder, nextMonthly, QuantXError, SCREENS, sync, syncAgent, tickers, toState, type QxStored} from './quantx-model.ts';
+import {fileQuantX} from './quantx-store.ts';
+import {createLogoService} from './quantx-logos.ts';
 
 /**
  * API du serveur Alexandrie : comptes, quotas, routage automatique des modèles, budget et tableau de bord admin.
@@ -23,7 +32,9 @@ export type LlmContent=
 export type LlmMessage={role:'user'|'assistant',content:string|LlmContent[]};
 export type LlmParams={model:string,maxTokens:number,effort:Effort,system:string,messages:LlmMessage[],fallbacks:boolean,cache:boolean,
   /** OpenMind : le modèle peut poser une question à choix (outil poser_question), rendue en carte cliquable. */
-  questions?:boolean};
+  questions?:boolean,
+  /** Outils propres à un écran (Herzig) : définitions, et conversion d’un appel validé en bloc transmis au navigateur (null : ignoré). */
+  tools?:{defs:object[],block:(name:string,input:string)=>string|null}};
 export type LlmFinal={model:string,stopReason:string|null,usage:UsageLike};
 export type LlmStream={text:AsyncIterable<string>,final:()=>Promise<LlmFinal>,abort:()=>void};
 export type LlmClient={stream:(params:LlmParams)=>LlmStream,checkModel:(id:string)=>Promise<boolean>};
@@ -45,6 +56,8 @@ export type TwoFactorGate={
 export type ApiDeps={store:Store,auth:AuthEnv,apiKey:()=>string,client:(key:string)=>LlmClient,now?:()=>Date,db?:DataStore|null,twoFactor?:TwoFactorGate|null,
   /** Comptes ayant accès à QuantX en plus de l’administrateur ; absent : l’administrateur seul. */
   quantx?:()=>string[],
+  /** Clé du fournisseur de logos (LOGO_DEV_KEY) et requêtes vers lui (remplaçables dans les tests). */
+  logoKey?:()=>string,logoFetch?:typeof fetch,
   /** Tarifs d’OpenMind ; absent : aucun compte concerné. */
   openmind?:()=>OpenMindPricing|null,
   /** Requêtes vers Stripe (remplaçable dans les tests). */
@@ -58,9 +71,12 @@ type ChatBody={
   personalization?:{name?:unknown,aboutMe?:unknown,responseStyle?:unknown,tone?:unknown},
   memory?:unknown,
   project?:{name?:unknown,instructions?:unknown},
-  /** 'openmind' : agent de code ; 'alma' : mode ALMA d’OpenMind, réservé à l’administrateur (sinon traité comme 'openmind').
-   * 'quantx-ask' / 'quantx-rules' : onglet QuantX, réservé à l’administrateur et aux comptes de QUANTX_ACCOUNTS (refusé sinon). */
+  /** 'openmind' : agent de code ; 'alma' : mode ALMA d’OpenMind (ouvert à tous) ; 'review' : revue de code d’OpenMind.
+   * ALMA et revue : compteur propre en plan Gratuit (OPENMIND_FREE_DAILY par jour).
+   * 'quantx-ask' / 'quantx-rules' / 'quantx-herzig' : onglet QuantX, réservé à l’administrateur et aux comptes de QUANTX_ACCOUNTS (refusé sinon). */
   mode?:unknown,
+  /** Herzig : écran (herzig, graphiques, strategies) et graphique ouvert. Le reste du contexte est lu par le serveur. */
+  quantx?:{screen?:unknown,chart?:unknown},
 };
 
 const IMAGE_TYPES=['image/png','image/jpeg','image/gif','image/webp'] as const;
@@ -95,23 +111,28 @@ const BASE_PROMPT=[
 const TONES:Record<string,string>={neutre:'Ton neutre et posé.',chaleureux:'Ton chaleureux et encourageant, sans en faire trop.',direct:'Ton direct : va droit au but.'};
 
 /** Mode OpenMind de la requête : ALMA seulement pour l’administrateur. */
-function codeMode(body:ChatBody,admin:boolean):'alma'|'openmind'|null{
-  if(body.mode==='alma')return admin?'alma':'openmind';
-  return body.mode==='openmind'?'openmind':null;
+type CodeMode='alma'|'openmind'|'review';
+/** Mode OpenMind de la requête : ALMA (guidé), Normal (« openmind ») ou revue de code. ALMA est ouvert à tous les comptes. */
+function codeMode(body:ChatBody):CodeMode|null{
+  return body.mode==='alma'||body.mode==='openmind'||body.mode==='review'?body.mode:null;
 }
+/** ALMA et revue de code : comptés sur le compteur OpenMind en plan Gratuit. */
+const isGuided=(mode:CodeMode|null)=>mode==='alma'||mode==='review';
+const openmindQuotaError=(limit:number)=>new HttpError(429,'openmind_quota',`Tu as utilisé tes ${limit} requêtes OpenMind du jour (mode ALMA et revues de code). Elles reviennent à minuit, ou passe à l’offre BASIC pour continuer.`);
 
 /** Mode QuantX de la requête : refusé avant toute réservation pour un compte sans accès à QuantX. */
-function quantxMode(body:ChatBody,allowed:boolean):'ask'|'rules'|null{
-  const mode=body.mode==='quantx-ask'?'ask':body.mode==='quantx-rules'?'rules':null;
+type QuantXMode='ask'|'rules'|'herzig';
+function quantxMode(body:ChatBody,allowed:boolean):QuantXMode|null{
+  const mode=body.mode==='quantx-ask'?'ask':body.mode==='quantx-rules'?'rules':body.mode==='quantx-herzig'?'herzig':null;
   if(mode&&!allowed)throw new HttpError(403,'forbidden','QuantX n’est pas ouvert à ce compte.');
   return mode;
 }
 
 /** `quantx` : mode QuantX déjà vérifié par quantxMode. */
-function systemPrompt(body:ChatBody,admin=false,quantx:'ask'|'rules'|null=null){
-  if(quantx)return quantx==='rules'?QUANTX_RULES_PROMPT:QUANTX_ASK_PROMPT;
-  const mode=codeMode(body,admin);
-  if(mode)return mode==='alma'?ALMA_PROMPT:OPENMIND_PROMPT;
+function systemPrompt(body:ChatBody,admin=false,quantx:QuantXMode|null=null){
+  if(quantx==='ask'||quantx==='rules')return quantx==='rules'?QUANTX_RULES_PROMPT:QUANTX_ASK_PROMPT;
+  const mode=codeMode(body);
+  if(mode)return mode==='alma'?ALMA_PROMPT:mode==='review'?REVIEW_PROMPT:OPENMIND_PROMPT;
   const p=body.personalization??{};
   const extra=[
     TONES[str(p.tone,20)]??'',
@@ -167,7 +188,13 @@ export function createApi(deps:ApiDeps){
     const used=day.quota[user.id]??0;
     const unlimited=user.role==='admin'&&s.adminUnlimited;
     const limit=user.dailyLimit??s.dailyLimit;
-    return {limit:unlimited?null:limit,used,remaining:unlimited?null:Math.max(0,limit-used),resetAt:nextParisMidnight(now()).toISOString()};
+    return {limit:unlimited?null:limit,used,remaining:unlimited?null:Math.max(0,limit-used),resetAt:nextParisMidnight(now()).toISOString(),openmind:openmindQuotaFor(user)};
+  }
+  /** Compteur ALMA + revues de code : plan Gratuit seulement (l’admin illimité et les offres payantes n’en ont pas). */
+  function openmindQuotaFor(user:User):OpenMindQuota{
+    if((user.role==='admin'&&settings().adminUnlimited)||(user.plan??'gratuit')!=='gratuit')return null;
+    const used=store.day(parisDay(now())).openmind?.[user.id]??0;
+    return {limit:OPENMIND_FREE_DAILY,used,remaining:Math.max(0,OPENMIND_FREE_DAILY-used)};
   }
 
   function currentUser(req:IncomingMessage){
@@ -225,32 +252,147 @@ export function createApi(deps:ApiDeps){
   /* ───────── OpenMind : tarifs ───────── */
   const openmindAccess=(email:string)=>normalAccess(email,deps.openmind?.()??null);
   /** Mode Normal d’un compte concerné par les tarifs et pas encore débloqué : refusé avant toute réservation. */
-  function requireNormalAccess(mode:'alma'|'openmind'|null,email:string){
+  function requireNormalAccess(mode:CodeMode|null,email:string){
     if(mode!=='openmind')return;
     const a=openmindAccess(email);
     if(!a.unlocked)throw new HttpError(402,'payment_required',`Le mode Normal d’OpenMind coûte ${priceLabel(a.priceCents)}. Le mode ALMA reste gratuit.`);
   }
   /* ───────── QuantX : accès ───────── */
   const quantxFor=(email:string,admin:boolean)=>quantxAllowed(email,admin,deps.quantx?.()??[]);
-  /** Accès du compte connecté, dans les deux modes de stockage (l’interface s’en sert pour afficher l’onglet). */
-  async function handleQuantX(req:IncomingMessage,res:ServerResponse,url:string,method:string):Promise<boolean>{
-    if(url!=='/api/quantx/access'||method!=='GET')return false;
-    if(!db){const u=requireUser(req);return send(res,200,{allowed:quantxFor(u.email,u.role==='admin')}),true}
+  /** Données QuantX : tables quantx_* (Supabase) ou fichier JSON, derrière la même interface. */
+  const quantxStore=db?db.quantx:fileQuantX(store);
+  const logo=createLogoService({key:()=>deps.logoKey?.()??'',cache:quantxStore.logo,fetchImpl:deps.logoFetch});
+  const FORBIDDEN_QX='QuantX n’est pas ouvert à ce compte.';
+  /** Compte connecté ayant accès à QuantX (identifiant de son profil : interne pour l’administrateur en mode Supabase). */
+  async function quantxUser(req:IncomingMessage,res:ServerResponse):Promise<{id:string,email:string}>{
+    if(!db){const u=requireUser(req);if(!quantxFor(u.email,u.role==='admin'))throw new HttpError(403,'forbidden',FORBIDDEN_QX);return {id:u.id,email:u.email}}
     const who=await whoDb(req,res);
     if(!who)throw new HttpError(401,'auth','Connecte-toi pour continuer.');
-    return send(res,200,{allowed:who.kind==='admin'||quantxFor((await contextDb(who)).user.email,false)}),true;
+    const ctx=await contextDb(who);
+    if(who.kind!=='admin'&&!quantxFor(ctx.user.email,false))throw new HttpError(403,'forbidden',FORBIDDEN_QX);
+    return {id:ctx.user.id,email:ctx.user.email};
+  }
+  /**
+   * Lecture, mise à jour (versements, agent, compte rendu), modification puis écriture. En cas de conflit
+   * (le portefeuille a changé entre-temps, autre onglet), on relit et on rejoue une fois.
+   */
+  async function quantxMutate(userId:string,change:(s:QxStored,t:number)=>QxStored|Promise<QxStored>=s=>s){
+    for(let attempt=0;attempt<2;attempt++){
+      const t=now().getTime(),loaded=await quantxStore.load(userId);
+      const next=await change(sync(loaded,t).stored,t);
+      if(await quantxStore.save(userId,next,loaded))return toState(next,t);
+    }
+    throw new HttpError(409,'conflict','Ton portefeuille vient d’être modifié ailleurs. Recharge la page.');
+  }
+  /** Herzig : consignes et contexte construits ici à partir des données du serveur, outils de l’écran demandé. */
+  async function herzigFor(userId:string,body:ChatBody){
+    const q=body.quantx??{},screen=(SCREENS as unknown[]).includes(q.screen)?q.screen as HerzigScreen:'herzig';
+    const t=now().getTime(),stored=sync(await quantxStore.load(userId),t).stored,cash=stored.portfolio?.cash??CAPITAL;
+    return {system:herzigSystem(screen,await herzigContext(stored,screen,cleanChartView(q.chart),t)),
+      tools:{defs:HERZIG_TOOLS[screen],block:(name:string,raw:string)=>{const a=herzigAction(screen,name,raw,cash);return a?actionBlock(a):null}}};
+  }
+  const listPut=<T extends {id:string}>(list:T[],item:T)=>list.some(x=>x.id===item.id)?list.map(x=>x.id===item.id?item:x):[...list,item];
+
+  /** Accès (l’interface s’en sert pour afficher l’onglet), puis toutes les routes de QuantX, dans les deux modes de stockage. */
+  async function handleQuantX(req:IncomingMessage,res:ServerResponse,url:string,method:string):Promise<boolean>{
+    if(!url.startsWith('/api/quantx/'))return false;
+    if(url==='/api/quantx/access'&&method==='GET'){
+      if(!db){const u=requireUser(req);return send(res,200,{allowed:quantxFor(u.email,u.role==='admin')}),true}
+      const who=await whoDb(req,res);
+      if(!who)throw new HttpError(401,'auth','Connecte-toi pour continuer.');
+      return send(res,200,{allowed:who.kind==='admin'||quantxFor((await contextDb(who)).user.email,false)}),true;
+    }
+    const logoPath=/^\/api\/quantx\/logo\/([A-Za-z0-9.]{1,16})$/.exec(url);
+    if(logoPath&&method==='GET'){
+      await quantxUser(req,res);
+      const l=await logo(logoPath[1]);
+      if(!l)return send(res,404,{error:'Logo indisponible.',code:'not_found'},{'Cache-Control':'private, max-age=3600'}),true;
+      res.statusCode=200;res.setHeader('Content-Type',l.type);res.setHeader('Cache-Control','private, max-age=604800');res.setHeader('X-Content-Type-Options','nosniff');
+      res.end(l.body);return true;
+    }
+    const user=await quantxUser(req,res);
+    const done=async(change?:(s:QxStored,t:number)=>QxStored|Promise<QxStored>,extra:Record<string,unknown>={})=>(send(res,200,{state:await quantxMutate(user.id,change),...extra}),true);
+    const body=async()=>method==='GET'||method==='DELETE'?{}:await readBody(req) as Record<string,unknown>;
+    const item=/^\/api\/quantx\/(strategies|indicators|alerts|plans|accounts|threads)\/([A-Za-z0-9-]{1,64})$/.exec(url);
+
+    if(url==='/api/quantx/state'&&method==='GET')return done();
+    if(url==='/api/quantx/profile'&&method==='PUT'){const b=await body();return done((s,t)=>({...s,profile:cleanProfile(b,s.profile,t)}))}
+    if(url==='/api/quantx/watchlist'&&method==='PUT'){
+      const b=await body();
+      return done(s=>{if(!s.profile)throw new QuantXError('Crée d’abord ton profil QuantX.');return {...s,profile:{...s.profile,watchlist:tickers(b.tickers,40),updated:Date.now()}}});
+    }
+    // Ordre manuel : toujours en démo, prix et frais calculés par le serveur.
+    if(url==='/api/quantx/orders'&&method==='POST'){const b=await body();return done((s,t)=>({...s,portfolio:manualOrder(s.portfolio??fresh(t),b,t)}))}
+    if(url==='/api/quantx/via-app'&&method==='POST')return done(s=>({...s,viaApp:true}));
+    if(url==='/api/quantx/reset'&&method==='POST')return done((s,t)=>{
+      const strategies=s.strategies.map(x=>x.status==='active'?{...x,status:'pause' as const,active:false}:x);
+      return {...s,portfolio:fresh(t),agent:freshAgent(),strategies,plans:s.plans.map(p=>({...p,status:'pause' as const})),reports:[]};
+    });
+    // Plan validé par l’utilisateur : revalidé, puis achats exécutés EN DÉMO dans le portefeuille fictif.
+    if(url==='/api/quantx/plans'&&method==='POST'){
+      const b=await body();
+      let result:ReturnType<typeof executePlan>|null=null;
+      const state=await quantxMutate(user.id,(s,t)=>{
+        const pf=s.portfolio??fresh(t),plan=cleanPlan(b.plan,pf.cash);
+        result=executePlan(pf,plan,t);
+        const source=s.viaApp||!s.accounts.length?'ton compte QuantX':`ton compte ${BROKERS.find(x=>x.id===s.accounts[0].provider)!.name}`;
+        const created={...plan,id:crypto.randomUUID(),status:'actif' as const,source,created:t,nextContribution:plan.monthlyEur?nextMonthly(plan.day,t):0};
+        return {...s,portfolio:result.portfolio,plans:[created,...s.plans.map(p=>p.status==='actif'?{...p,status:'pause' as const}:p)]};
+      });
+      const r=result as ReturnType<typeof executePlan>|null;
+      return send(res,200,{state,bought:r?.done??[],skipped:r?.skipped??[]}),true;
+    }
+    if(item){
+      const [,kind,key]=item;
+      if(kind==='threads'&&method==='PUT'){
+        if(!(SCREENS as string[]).includes(key))throw new HttpError(404,'not_found','Ressource introuvable.');
+        const b=await body();return done(s=>({...s,threads:{...s.threads,[key]:cleanThread(b)}}));
+      }
+      if(kind==='accounts'&&(method==='PUT'||method==='DELETE')){
+        if(!BROKERS.some(x=>x.id===key))throw new HttpError(404,'not_found','Appli inconnue.');
+        return done((s,t)=>({...s,accounts:method==='DELETE'?s.accounts.filter(a=>a.provider!==key):s.accounts.some(a=>a.provider===key)?s.accounts:[...s.accounts,{provider:key as typeof BROKERS[number]['id'],connectedAt:t}]}));
+      }
+      const itemId=qxId(key);
+      if(kind==='plans'&&method==='PUT'){
+        const b=await body();
+        return done(s=>({...s,plans:s.plans.map(p=>p.id===itemId?{...p,status:b.status==='pause'?'pause':'actif'}:p)}));
+      }
+      if(kind==='strategies'&&method==='PUT'){
+        const b=await body();
+        return done((s,t)=>{
+          const strategies=listPut(s.strategies,cleanStrategy(b,itemId,s.strategies.find(x=>x.id===itemId),t));
+          return {...s,strategies,agent:syncAgent(s.agent,s.portfolio??fresh(t),strategies,t)};
+        });
+      }
+      if(kind==='strategies'&&method==='DELETE')return done(s=>{
+        if(s.strategies.find(x=>x.id===itemId)?.status==='active')throw new QuantXError('Mets la stratégie en pause avant de la supprimer.');
+        return {...s,strategies:s.strategies.filter(x=>x.id!==itemId)};
+      });
+      if(kind==='indicators'&&method==='PUT'){const b=await body();return done((s,t)=>({...s,indicators:listPut(s.indicators,cleanIndicator(b,itemId,t)).slice(-30)}))}
+      if(kind==='indicators'&&method==='DELETE')return done(s=>({...s,indicators:s.indicators.filter(x=>x.id!==itemId)}));
+      if(kind==='alerts'&&method==='PUT'){const b=await body();return done((s,t)=>({...s,alerts:listPut(s.alerts,cleanAlert(b,itemId,t)).slice(-50)}))}
+      if(kind==='alerts'&&method==='DELETE')return done(s=>({...s,alerts:s.alerts.filter(x=>x.id!==itemId)}));
+    }
+    throw new HttpError(404,'not_found','Ressource introuvable.');
   }
   /** Adresse du compte connecté, dans les deux modes de stockage. */
   async function currentEmail(req:IncomingMessage,res:ServerResponse):Promise<string>{
-    if(!db)return requireUser(req).email;
+    return (await currentAccount(req,res)).email;
+  }
+  /** Adresse et quota du compte connecté (dont le compteur OpenMind), dans les deux modes de stockage. */
+  async function currentAccount(req:IncomingMessage,res:ServerResponse):Promise<{email:string,quota:{resetAt:string,openmind?:OpenMindQuota}}>{
+    if(!db){const u=requireUser(req);return {email:u.email,quota:quotaFor(u)}}
     const who=await whoDb(req,res);
     if(!who)throw new HttpError(401,'auth','Connecte-toi pour continuer.');
-    return (await contextDb(who)).user.email;
+    const ctx=await contextDb(who);
+    return {email:ctx.user.email,quota:ctx.quota};
   }
   async function handleOpenMind(req:IncomingMessage,res:ServerResponse,url:string,method:string):Promise<boolean>{
     if(url==='/api/openmind/access'&&method==='GET'){
-      const a=openmindAccess(await currentEmail(req,res));
-      return send(res,200,{...a,priceLabel:priceLabel(a.priceCents)}),true;
+      const {email,quota}=await currentAccount(req,res);
+      const a=openmindAccess(email);
+      // alma : requêtes ALMA + revues de code restantes aujourd’hui (null : pas de limite propre à OpenMind).
+      return send(res,200,{...a,priceLabel:priceLabel(a.priceCents),alma:quota.openmind??null,resetAt:quota.resetAt}),true;
     }
     if(url==='/api/billing/openmind-checkout'&&method==='POST'){
       const email=await currentEmail(req,res);
@@ -320,7 +462,7 @@ export function createApi(deps:ApiDeps){
     if(!who)throw new HttpError(401,'auth','Connecte-toi pour continuer.');
     const account=await contextDb(who);
     const body=await readBody(req) as ChatBody;
-    // Droit d’accès vérifié avant la clé API : un compte sans accès reçoit toujours le même refus.
+    // Droit d’accès vérifié avant la clé API : un non-admin reçoit toujours le même refus.
     const quantx=quantxMode(body,quantxFor(account.user.email,who.kind==='admin'));
     const key=requireApiKey(deps);
     const s=await settingsDb();
@@ -330,17 +472,20 @@ export function createApi(deps:ApiDeps){
 
     const context=await db!.ai.routeContext(userId,body.conversationId);
     if(context.busy)throw new HttpError(429,'busy','Une réponse est déjà en cours. Attends qu’elle se termine.');
-    if(account.quota.remaining!==null&&account.quota.remaining<=0)
+    const mode=codeMode(body);
+    const omQuota=isGuided(mode)?account.quota.openmind??null:null;
+    if(omQuota){if(omQuota.remaining<=0)throw openmindQuotaError(omQuota.limit)}
+    else if(account.quota.remaining!==null&&account.quota.remaining<=0)
       throw new HttpError(429,'quota',`Tu as utilisé tes ${account.quota.limit} requêtes du jour. Elles reviennent à minuit.`);
 
     const lastText=str(last.content,100_000);
     const route=classify({text:lastText,attachments:files.route,previousTier:context.previousTier??undefined,historyTurns:turns},s);
-    const mode=codeMode(body,who.kind==='admin');
     requireNormalAccess(mode,account.user.email);
     // OpenMind écrit des fichiers entiers, QuantX des règles structurées : jamais sur le plus petit modèle.
     if(mode&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('OpenMind')}
-    if(quantx==='rules'&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('QuantX')}
-    const system=systemPrompt(body,who.kind==='admin',quantx);
+    if(quantx&&quantx!=='ask'&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('QuantX')}
+    const herzig=quantx==='herzig'?await herzigFor(userId,body):null;
+    const system=herzig?.system??systemPrompt(body,who.kind==='admin',quantx);
     const chars=system.length+lastText.length+previous.reduce((n,m)=>n+m.content.length,0);
     const inputTokens=estimateInputTokens(chars,files.route);
     const state:BudgetState={
@@ -354,12 +499,13 @@ export function createApi(deps:ApiDeps){
     const reasons=[...route.reasons,...decision.notes];
 
     // Réservation atomique en base : quota du jour, requête unique en cours, modèle autorisé, pire coût dans le budget.
-    let begin=await db!.ai.begin(userId,tier,decision.estimateUsd,{score:route.score,reasons,conversationId:body.conversationId});
+    let begin=await db!.ai.begin(userId,tier,decision.estimateUsd,{score:route.score,reasons,conversationId:body.conversationId,kind:isGuided(mode)?mode as 'alma'|'review':'chat'});
     if(!begin.ok&&begin.code==='opus_limit'){
       tier='sonnet';reasons.push('limite Opus du jour');
-      begin=await db!.ai.begin(userId,tier,worstCaseUsd(tier,inputTokens,s),{score:route.score,reasons,conversationId:body.conversationId});
+      begin=await db!.ai.begin(userId,tier,worstCaseUsd(tier,inputTokens,s),{score:route.score,reasons,conversationId:body.conversationId,kind:isGuided(mode)?mode as 'alma'|'review':'chat'});
     }
     if(!begin.ok){
+      if(begin.code==='openmind_quota')throw openmindQuotaError(begin.quota?.openmind?.limit??OPENMIND_FREE_DAILY);
       if(begin.code==='quota')throw new HttpError(429,'quota',`Tu as utilisé tes ${begin.quota?.limit??s.dailyLimit} requêtes du jour. Elles reviennent à minuit.`);
       const [status,code,message]=BLOCKED[begin.code]??[503,'budget','Le service est momentanément indisponible : le budget prévu est atteint. Préviens l’administrateur.'];
       throw new HttpError(status,code,message);
@@ -385,7 +531,8 @@ export function createApi(deps:ApiDeps){
       const stream=deps.client(key).stream({
         model,maxTokens:s.maxTokens[tier],effort:effortFor(tier,body.effort,s),system,messages,
         fallbacks:s.fallbacks&&tier!=='haiku',
-        questions:Boolean(mode),
+        questions:mode==='alma'||mode==='openmind',
+        ...(herzig?{tools:herzig.tools}:{}),
         cache:s.promptCaching&&inputTokens>=2000,
       });
       res.on('close',()=>{if(!res.writableFinished){aborted=true;stream.abort()}});
@@ -503,6 +650,20 @@ export function createApi(deps:ApiDeps){
       return send(res,200,await db!.conversations.remove(who.token,conv[1])),true;
     }
 
+    // Espace OpenMind (projets, conversations, revues de code) : jeton de l'étudiant (RLS). Mode Supabase seulement :
+    // en mode fichier et pour l'administrateur, l'espace reste dans le navigateur, comme l'historique du chat.
+    if(url==='/api/openmind/workspace'&&method==='GET'){
+      const who=await requireStudentDb(req,res);
+      return send(res,200,await db!.openmind.list(who.token)),true;
+    }
+    const om=/^\/api\/openmind\/(projects|threads|reviews)\/([0-9a-f-]{36})$/i.exec(url);
+    if(om&&(method==='PUT'||method==='DELETE')){
+      const who=await requireStudentDb(req,res);
+      const kind=om[1] as 'projects'|'threads'|'reviews';
+      if(method==='DELETE')return send(res,200,await db!.openmind.remove(who.token,kind,om[2])),true;
+      return send(res,200,await db!.openmind.save(who.token,kind,om[2],await readBody(req))),true;
+    }
+
     // Réglages appliqués par le serveur : lus et écrits dans la base, chaque valeur modifiée journalisée (avant / après).
     if(url==='/api/admin/settings'&&(method==='GET'||method==='PUT')){
       requireAdmin(req);
@@ -615,11 +776,15 @@ export function createApi(deps:ApiDeps){
     // Quota : vérifié et réservé dans le même tour de boucle, donc impossible à contourner en parallèle.
     if(inFlight.has(user.id))throw new HttpError(429,'busy','Une réponse est déjà en cours. Attends qu’elle se termine.');
     const quota=quotaFor(user),day=store.day(parisDay(now()));
-    if(quota.remaining!==null&&quota.remaining<=0)throw new HttpError(429,'quota',`Tu as utilisé tes ${quota.limit} requêtes du jour. Elles reviennent à minuit.`);
-    day.quota[user.id]=(day.quota[user.id]??0)+1;
+    const mode=codeMode(body);
+    // ALMA et revue de code en plan Gratuit : compteur OpenMind, à la place du quota du chat.
+    const counter=isGuided(mode)&&quota.openmind?(day.openmind??={}):day.quota;
+    if(quota.openmind&&counter!==day.quota){if(quota.openmind.remaining<=0)throw openmindQuotaError(quota.openmind.limit)}
+    else if(quota.remaining!==null&&quota.remaining<=0)throw new HttpError(429,'quota',`Tu as utilisé tes ${quota.limit} requêtes du jour. Elles reviennent à minuit.`);
+    counter[user.id]=(counter[user.id]??0)+1;
     inFlight.add(user.id);
     let refund=true,estimate=0,tier:Tier='sonnet';
-    const release=()=>{inFlight.delete(user.id);reserved.all-=estimate;reserved[tier]-=estimate;if(refund){day.quota[user.id]=Math.max(0,(day.quota[user.id]??1)-1)}store.save()};
+    const release=()=>{inFlight.delete(user.id);reserved.all-=estimate;reserved[tier]-=estimate;if(refund){counter[user.id]=Math.max(0,(counter[user.id]??1)-1)}store.save()};
 
     try{
       const conversationKey=`${user.id}:${str(body.conversationId,80)}`;
@@ -628,11 +793,11 @@ export function createApi(deps:ApiDeps){
       let answer='',logged=false;
       const logOnce=(status:'success'|'error'|'aborted')=>{if(!logged){logged=true;logContent(user.id,status,prompt,answer||(status==='error'?'(aucune réponse : erreur du service)':''))}};
       const route=classify({text:lastText,attachments:files.route,previousTier:store.data.conversations[conversationKey]?.tier,historyTurns:turns},s);
-      const mode=codeMode(body,user.role==='admin');
       requireNormalAccess(mode,user.email);
       if(mode&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('OpenMind')}
-      if(quantx==='rules'&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('QuantX')}
-      const system=systemPrompt(body,user.role==='admin',quantx);
+      if(quantx&&quantx!=='ask'&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('QuantX')}
+      const herzig=quantx==='herzig'?await herzigFor(user.id,body):null;
+      const system=herzig?.system??systemPrompt(body,user.role==='admin',quantx);
       const chars=system.length+lastText.length+previous.reduce((n,m)=>n+m.content.length,0);
       const inputTokens=estimateInputTokens(chars,files.route);
       const decision=decide(route.tier,inputTokens,s,budgetState(store.data,reserved));
@@ -647,7 +812,8 @@ export function createApi(deps:ApiDeps){
       const stream=deps.client(key).stream({
         model,maxTokens:s.maxTokens[tier],effort:effortFor(tier,body.effort,s),system,messages,
         fallbacks:s.fallbacks&&tier!=='haiku',
-        questions:Boolean(mode),
+        questions:mode==='alma'||mode==='openmind',
+        ...(herzig?{tools:herzig.tools}:{}),
         // Cache seulement si le contexte est long (au-delà du minimum de 512 jetons) et réutilisable par la question suivante.
         cache:s.promptCaching&&inputTokens>=2000,
       });
@@ -787,6 +953,7 @@ export function createApi(deps:ApiDeps){
       if(error instanceof HttpError)return send(res,error.status,{error:error.message,code:error.code}),true;
       if(error instanceof AuthError)return send(res,error.status,{error:error.message,code:'auth'}),true;
       if(error instanceof DataError)return send(res,error.status,{error:error.message,code:error.code}),true;
+      if(error instanceof QuantXError)return send(res,error.status,{error:error.message,code:error.code}),true;
       // Erreur de l’API ou inattendue : jamais de détail technique (ni clé, ni modèle) vers le navigateur.
       console.error('[alexandrie]',error instanceof Error?error.message:error);
       const status=(error as {status?:number}).status;
@@ -795,7 +962,9 @@ export function createApi(deps:ApiDeps){
         return send(res,502,{error:INVALID_KEY,code:'api_key'}),true;
       }
       const credit=status===400&&/credit balance/i.test(error instanceof Error?error.message:'');
+      const limit=status===400&&/usage limits/i.test(error instanceof Error?error.message:'');
       const message=credit?'Le service de réponses est indisponible : le crédit du compte Anthropic est épuisé. Préviens l’administrateur.'
+        :limit?'Le service de réponses est indisponible : la limite de dépense fixée sur le compte Anthropic est atteinte. Préviens l’administrateur.'
         :status===429||status===529?'Le service est très sollicité. Réessaie dans un instant.'
         :'Le service de réponses ne répond pas. Réessaie dans un instant.';
       return send(res,502,{error:message,code:'upstream'}),true;

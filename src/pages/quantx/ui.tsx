@@ -1,72 +1,80 @@
-import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
-import {AlertTriangle, RotateCcw} from 'lucide-react';
+import {useEffect, useId, useRef, useState, type ReactNode} from 'react';
+import {initialOf, localLogo, remoteLogo} from '../../lib/quantx/logos';
 import {fmtPct} from '../../lib/quantx/format';
 
-/** Chargement asynchrone d’un service, avec relance après erreur. */
-export function useAsync<T>(load:()=>Promise<T>,deps:unknown[]){
-  const [state,setState]=useState<{data:T|null,error:string,loading:boolean}>({data:null,error:'',loading:true});
-  const [attempt,setAttempt]=useState(0);
-  useEffect(()=>{
-    let live=true;
-    setState(s=>({...s,loading:true,error:''}));
-    load().then(data=>{if(live)setState({data,error:'',loading:false})},e=>{if(live)setState({data:null,error:e instanceof Error?e.message:'Erreur inattendue.',loading:false})});
-    return()=>{live=false};
-  },[...deps,attempt]);
-  return {...state,retry:useCallback(()=>setAttempt(a=>a+1),[])};
+/** Composants communs de QuantX. Couleurs : variables --qx-* de quantx.css. */
+
+/** Logos qui n’ont pas pu être chargés : on ne les redemande pas pendant la session. */
+const broken=new Set<string>();
+
+/** Le seul composant de logo de QuantX : actifs (NVDA, BTC, AIR.PA…) et applis (n26, coinbase…). */
+export function AssetLogo({symbol,size=40,className=''}:{symbol:string,size?:number,className?:string}){
+  const [failed,setFailed]=useState<string|null>(null);
+  const src=localLogo(symbol)??remoteLogo(symbol);
+  const style={width:size,height:size};
+  if(!src||failed===symbol||broken.has(symbol))
+    return <span className={`qx-logo qx-logo-initial ${className}`} style={{...style,fontSize:Math.round(size*.42)}} aria-hidden="true">{initialOf(symbol)}</span>;
+  return <img className={`qx-logo ${className}`} src={src} width={size} height={size} style={style} alt="" loading="lazy" decoding="async"
+    onError={()=>{broken.add(symbol);setFailed(symbol)}}/>;
 }
 
-/** Bloc du tableau de bord : titre, actions, contenu. */
-export function Panel({title,kicker,actions,children,className='',id}:{title?:ReactNode,kicker?:ReactNode,actions?:ReactNode,children:ReactNode,className?:string,id?:string}){
-  return <section className={`qx-panel ${className}`} aria-labelledby={id&&title?`${id}-title`:undefined}>
-    {(title||actions)&&<header className="qx-panel-head">
-      <div>{kicker&&<span className="qx-kicker">{kicker}</span>}{title&&<h2 id={id?`${id}-title`:undefined}>{title}</h2>}</div>
-      {actions&&<div className="qx-panel-actions">{actions}</div>}
-    </header>}
-    {children}
-  </section>;
+/** « QuantX. » : le mot-symbole, suivi du point vert. */
+export const Wordmark=({className=''}:{className?:string})=><span className={`qx-wordmark ${className}`}>QuantX<span>.</span></span>;
+/** Herzig : rond blanc, « H » noir et point vert. */
+export const HerzigMark=({size=34}:{size?:number})=><span className="qx-hmark" style={{width:size,height:size,fontSize:Math.round(size*.47)}} aria-hidden="true">H<span>.</span></span>;
+export const HerzigName=()=><>Herzig<span className="qx-dot">.</span></>;
+
+/** Variation colorée ; `chip` : sur fond teinté (tableaux). */
+export function Delta({value,chip=false,decimals=2,className=''}:{value:number,chip?:boolean,decimals?:number,className?:string}){
+  const dir=value>0?'up':value<0?'down':'flat';
+  return <span className={`qx-delta ${dir} ${chip?'chip':''} ${className}`}>{fmtPct(value,decimals)}</span>;
 }
 
-export function Skeleton({rows=4,height=18}:{rows?:number,height?:number}){
-  return <div className="qx-skeleton" role="status" aria-label="Chargement">{Array.from({length:rows},(_,i)=><span key={i} style={{height,width:`${92-(i*13)%35}%`}}/>)}</div>;
-}
-export function Empty({icon,title,text,action}:{icon?:ReactNode,title:string,text?:ReactNode,action?:ReactNode}){
-  return <div className="qx-empty">{icon}<strong>{title}</strong>{text&&<p>{text}</p>}{action}</div>;
-}
-export function Failure({message,onRetry}:{message:string,onRetry:()=>void}){
-  return <div className="qx-empty qx-failure" role="alert"><AlertTriangle size={18}/><strong>Impossible de charger ce bloc</strong><p>{message}</p><button className="qx-btn" onClick={onRetry}><RotateCcw size={14}/>Réessayer</button></div>;
-}
-
-/** Sens d’une variation : couleur + flèche (jamais la couleur seule). */
-export const tone=(n:number)=>n>0?'up':n<0?'down':'flat';
-export function Delta({value,children,className=''}:{value:number,children?:ReactNode,className?:string}){
-  const t=tone(value);
-  return <span className={`qx-delta ${t} ${className}`}><span aria-hidden="true">{t==='up'?'▲':t==='down'?'▼':'■'}</span>{children??fmtPct(value)}<span className="sr-only">{t==='up'?' (hausse)':t==='down'?' (baisse)':''}</span></span>;
-}
-
-/** Valeur qui clignote en vert ou en rouge quand elle change. */
-export function Flash({value,children,className=''}:{value:number,children:ReactNode,className?:string}){
-  const prev=useRef(value);
-  const [flash,setFlash]=useState<{dir:string,n:number}>({dir:'',n:0});
-  useEffect(()=>{
-    if(value!==prev.current){setFlash(f=>({dir:value>prev.current?'up':'down',n:f.n+1}));prev.current=value}
-  },[value]);
-  return <span key={flash.n} className={`qx-flash ${flash.dir?`flash-${flash.dir}`:''} ${className}`}>{children}</span>;
-}
-
-/** Choix exclusif compact (périodes, filtres). */
-export function Segmented<T extends string>({options,value,onChange,label,small}:{options:readonly (T|{id:T,label:ReactNode})[],value:T,onChange:(v:T)=>void,label:string,small?:boolean}){
-  return <div className={`qx-seg ${small?'small':''}`} role="group" aria-label={label}>
-    {options.map(o=>{const id=typeof o==='string'?o:o.id;return <button key={id} type="button" aria-pressed={id===value} className={id===value?'active':''} onClick={()=>onChange(id)}>{typeof o==='string'?o:o.label}</button>})}
+/** Onglets en pilule. `tone` : fond des onglets inactifs (raised : #1E1E21, card : #161618, none : transparent). */
+export function Pills<T extends string>({options,value,onChange,label,tone='raised',size='md',className=''}:{options:readonly T[]|{id:T,label:ReactNode}[],value:T,onChange:(v:T)=>void,label:string,tone?:'raised'|'card'|'none',size?:'sm'|'md'|'lg',className?:string}){
+  const list=(options as readonly (T|{id:T,label:ReactNode})[]).map(o=>typeof o==='string'?{id:o,label:o as ReactNode}:o);
+  return <div role="tablist" aria-label={label} className={`qx-pills tone-${tone} size-${size} ${className}`}>
+    {list.map(o=><button key={o.id} type="button" role="tab" aria-selected={o.id===value} className={o.id===value?'on':''} onClick={()=>onChange(o.id)}>{o.label}</button>)}
   </div>;
 }
 
-export function Kpi({label,value,sub,className=''}:{label:string,value:ReactNode,sub?:ReactNode,className?:string}){
-  return <div className={`qx-kpi ${className}`}><span>{label}</span><strong className="num">{value}</strong>{sub&&<small>{sub}</small>}</div>;
+/** Mini-courbe : verte si la dernière valeur dépasse la première, rouge sinon. */
+export function Sparkline({points,width=72,height=28,className='',stroke=1.6}:{points:number[],width?:number,height?:number,className?:string,stroke?:number}){
+  if(points.length<2)return <svg className={className} width={width} height={height} aria-hidden="true"/>;
+  const lo=Math.min(...points),hi=Math.max(...points),span=hi-lo||1,pad=2;
+  const d=points.map((p,i)=>`${i?'L':'M'}${(i/(points.length-1)*(width-2*pad)+pad).toFixed(1)} ${((hi-p)/span*(height-2*pad)+pad).toFixed(1)}`).join(' ');
+  const up=points[points.length-1]>=points[0];
+  return <svg className={`qx-spark ${className}`} viewBox={`0 0 ${width} ${height}`} width={width} height={height} preserveAspectRatio="none" aria-hidden="true">
+    <path d={d} fill="none" stroke={up?'var(--qx-up)':'var(--qx-down)'} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
+  </svg>;
 }
 
-/** Re-rendu régulier (heures relatives, durées). */
-export function useNow(ms=15_000){
-  const [now,setNow]=useState(Date.now());
-  useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),ms);return()=>clearInterval(t)},[ms]);
+export const Disclaimer=({children='Version test · données simulées · pas un conseil en investissement'}:{children?:ReactNode})=><p className="qx-disclaimer">{children}</p>;
+
+/** Fenêtre modale légère (ordre démo, confirmation). Échap et clic à l’extérieur ferment. */
+export function Sheet({title,onClose,children}:{title:string,onClose:()=>void,children:ReactNode}){
+  const id=useId(),ref=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const prev=document.activeElement as HTMLElement|null;
+    ref.current?.querySelector<HTMLElement>('input,select,button')?.focus();
+    const key=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose()};
+    window.addEventListener('keydown',key);
+    return()=>{window.removeEventListener('keydown',key);prev?.focus()};
+  },[onClose]);
+  return <div className="qx-sheet-shade" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}>
+    <div className="qx-sheet" role="dialog" aria-modal="true" aria-labelledby={id} ref={ref}>
+      <h2 id={id}>{title}</h2>
+      {children}
+    </div>
+  </div>;
+}
+
+/** Heure qui avance d’elle-même (marchés, agenda). */
+export function useNow(every=30_000){
+  const [now,setNow]=useState(()=>Date.now());
+  useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),every);return()=>clearInterval(t)},[every]);
   return now;
 }
+
+/** Première lettre en capitale (« jeu. 14:30 » → « Jeu. 14:30 »). */
+export const capital=(s:string)=>s.charAt(0).toLocaleUpperCase('fr')+s.slice(1);

@@ -1,5 +1,7 @@
 import {randomBytes} from 'node:crypto';
 import {SERVICE, SupabaseError, type As, type AuthSession, type Supabase} from './supabase.ts';
+import {supabaseQuantX} from './quantx-store.ts';
+import {cleanProject, cleanReview, cleanThread, fromProjectRow, fromReviewRow, fromThreadRow, projectRow, reviewRow, threadRow, WorkspaceError, type OpenMindQuota, type ProjectRow, type ReviewRow, type ThreadRow} from './openmind-workspace.ts';
 
 /**
  * Données d'Alexandrie dans Supabase : sessions, comptes, quotas, requêtes IA, historique, statistiques admin, RGPD.
@@ -15,7 +17,9 @@ export type Role='student'|'admin';
 export type AccountStatus='active'|'suspended'|'disabled';
 export type AccountUser={id:string,email:string,name:string,role:Role,status:AccountStatus};
 /** limit et remaining à null : illimité (administrateur). */
-export type Quota={limit:number|null,used:number,remaining:number|null,resetAt:string};
+export type Quota={limit:number|null,used:number,remaining:number|null,resetAt:string,
+  /** Compteur ALMA + revues de code du plan Gratuit ; null : l’offre utilise son quota habituel. */
+  openmind?:OpenMindQuota};
 export type UserContext={user:AccountUser,quota:Quota};
 export type Tier='haiku'|'sonnet'|'opus';
 
@@ -301,9 +305,9 @@ export function createDataStore(sb:Supabase,rules:SignupRules){
     routeContext:(userId:string,conversationId?:unknown)=>
       sb.rpc<BudgetState&{previousTier:Tier|null,busy:boolean}>('ai_route_context',{p_user:userId,p_conversation:conversationUuid(conversationId)},SERVICE).catch(dbError),
     /** Vérifie et réserve atomiquement : compte actif, une seule requête en cours, modèle autorisé, quota du jour, limite Opus, budgets. */
-    begin:(userId:string,tier:Tier,estimateUsd:number,route?:{score?:number,reasons?:string[],conversationId?:unknown})=>
+    begin:(userId:string,tier:Tier,estimateUsd:number,route?:{score?:number,reasons?:string[],conversationId?:unknown,kind?:'chat'|'alma'|'review'})=>
       sb.rpc<BeginResult>('ai_begin',{
-        p_user:userId,p_tier:tier,p_estimate_usd:Math.max(0,estimateUsd),
+        p_user:userId,p_tier:tier,p_estimate_usd:Math.max(0,estimateUsd),p_kind:route?.kind??'chat',
         p_route_score:route?.score??null,p_route_reasons:route?.reasons?.slice(0,20)??null,p_conversation:conversationUuid(route?.conversationId),
       },SERVICE).catch(dbError),
     finish:(requestId:number,f:FinishInput)=>sb.rpc<Quota|null>('ai_finish',{
@@ -343,6 +347,35 @@ export function createDataStore(sb:Supabase,rules:SignupRules){
     },
     async removeAll(token:string){
       return {deleted:await sb.rpc<number>('delete_my_conversations',{},{token}).catch(dbError)};
+    },
+  };
+
+  /* ───────── Espace OpenMind : projets, conversations, revues (jeton de l'étudiant : RLS) ───────── */
+
+  const wsError=(e:unknown):never=>{if(e instanceof WorkspaceError)throw new DataError(400,e.message,'invalid');return dbError(e)};
+  const openmind={
+    async list(token:string){
+      const [projects,threads,reviews]=await Promise.all([
+        sb.rest.select<ProjectRow>('openmind_projects','select=id,name,created_at,updated_at&order=updated_at.desc&limit=200',{token}),
+        sb.rest.select<ThreadRow>('openmind_threads','select=id,project_id,title,mode,messages,created_at,updated_at&order=updated_at.desc&limit=1000',{token}),
+        sb.rest.select<ReviewRow>('code_reviews','select=id,project_id,title,language,original,corrected,corrections,summary,created_at&order=created_at.desc&limit=1000',{token}),
+      ]).catch(dbError);
+      return {projects:projects.map(fromProjectRow),threads:threads.map(fromThreadRow),reviews:reviews.map(fromReviewRow)};
+    },
+    async save(token:string,kind:'projects'|'threads'|'reviews',id:string,input:unknown){
+      try{
+        const [table,row]=kind==='projects'?['openmind_projects',projectRow(cleanProject(input,id))]
+          :kind==='threads'?['openmind_threads',threadRow(cleanThread(input,id))]
+          :['code_reviews',reviewRow(cleanReview(input,id))];
+        await sb.rest.insert(table,row,{token},{upsert:true,returning:false});
+        return {id};
+      }catch(e){return wsError(e)}
+    },
+    async remove(token:string,kind:'projects'|'threads'|'reviews',id:string){
+      if(!UUID.test(id))throw new DataError(400,'Identifiant invalide.','invalid');
+      const table=kind==='projects'?'openmind_projects':kind==='threads'?'openmind_threads':'code_reviews';
+      const rows=await sb.rest.delete<{id:string}>(table,`id=eq.${enc(id)}&select=id`,{token}).catch(dbError);
+      return {deleted:rows.length};
     },
   };
 
@@ -442,7 +475,9 @@ export function createDataStore(sb:Supabase,rules:SignupRules){
     ready,resolveSession,context,signUp,signIn,ensureAdmin,
     signOut:(token:string)=>sb.auth.signOut(token),
     recover:(email:string,redirectTo?:string)=>sb.auth.recover(String(email).trim().toLowerCase(),redirectTo).catch(()=>null),
-    settings,ai,conversations,admin,journal,privacy,requestLog,
+    settings,ai,conversations,openmind,admin,journal,privacy,requestLog,
+    /** QuantX : tables quantx_*, écrites par la clé secrète après le contrôle d’accès du serveur. */
+    quantx:supabaseQuantX(sb),
   };
 }
 export type DataStore=ReturnType<typeof createDataStore>;

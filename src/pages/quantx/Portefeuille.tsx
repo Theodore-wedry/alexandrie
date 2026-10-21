@@ -1,0 +1,183 @@
+import {useMemo, useRef, useState, type PointerEvent} from 'react';
+import {Clock3, LineChart, Minus, PiggyBank, Plus} from 'lucide-react';
+import {agentStats} from '../../lib/quantx/agent-engine';
+import {fmtDayTime, fmtEur, fmtNum, fmtPct, fmtQty, fmtSignedEur, fmtTime} from '../../lib/quantx/format';
+import {capitalAt, valuation, valueAt} from '../../lib/quantx/ledger';
+import {classOf, useQuotes} from '../../lib/quantx/marketData';
+import {DAY, instrument} from '../../lib/quantx/mock/sim';
+import {holdingLine, shortName} from '../../lib/quantx/display';
+import {qx} from '../../lib/quantx/qx-client';
+import type {QxState} from '../../lib/quantx/model';
+import type {Trade} from '../../lib/quantx/types';
+import {OrderSheet} from './OrderSheet';
+import {AssetLogo, Delta, Disclaimer, Pills, Sheet, useNow} from './ui';
+
+type Period='1J'|'1S'|'1M'|'3M'|'1A'|'Tout';
+const SPAN:Record<Exclude<Period,'Tout'>,number>={'1J':DAY,'1S':7*DAY,'1M':30*DAY,'3M':91*DAY,'1A':365*DAY};
+const SOURCE:Record<Trade['source'],string>={agent:'par l’agent',manuel:'manuel',herzig:'par Herzig'};
+
+export function Portefeuille({nav,state}:{nav:(p:string)=>void,state:QxState}){
+  const quotes=useQuotes(),now=useNow(20_000);
+  const [period,setPeriod]=useState<Period>('Tout');
+  const [order,setOrder]=useState<'achat'|'vente'|null>(null);
+  const [allHistory,setAllHistory]=useState(false);
+  const [confirmReset,setConfirmReset]=useState(false);
+  const [notice,setNotice]=useState('');
+  const pf=state.portfolio;
+  const v=valuation(pf,now,Object.keys(quotes).length?quotes:undefined);
+  const [whole,cents]=fmtEur(v.value).split(',');
+  const open=(t:string)=>nav(`/quantx/graphiques/${encodeURIComponent(t)}`);
+
+  // Répartition : actions US, actions européennes, ETF, crypto, liquidités.
+  const groups=new Map<string,number>();
+  for(const r of v.rows){const i=instrument(r.ticker),g=i.kind==='crypto'?'Crypto':classOf(r.ticker)==='ETF Monde'?'ETF Monde':i.market==='us'?'Actions US':'Actions EU';groups.set(g,(groups.get(g)??0)+r.valueEur)}
+  const COLORS:Record<string,string>={'Actions US':'var(--qx-c1)','Crypto':'var(--qx-c2)','Actions EU':'var(--qx-c3)','ETF Monde':'var(--qx-c4)','Liquidités':'var(--qx-cash)'};
+  const alloc=[...[...groups].sort((a,b)=>b[1]-a[1]),['Liquidités',v.cash] as [string,number]].map(([name,val])=>({name,pct:v.value?val/v.value*100:0,color:COLORS[name]}));
+
+  const history=[
+    ...pf.trades.map(t=>({kind:'trade' as const,at:t.at,t})),
+    ...(pf.deposits??[]).map(d=>({kind:'deposit' as const,at:d.at,d})),
+  ].sort((a,b)=>b.at-a.at);
+  const active=state.strategies.filter(s=>s.status==='active');
+  const plan=state.plans.find(p=>p.status==='actif');
+
+  return <main className="qx-main narrow">
+    <section aria-label="Valeur du portefeuille" className="qx-hero">
+      <span>Portefeuille démo · EUR</span>
+      <strong>{whole}<small>,{cents}</small></strong>
+      <p className={v.pnl>=0?'qx-delta up':'qx-delta down'}>{fmtSignedEur(v.pnl)} ({fmtPct(v.pnlPct)}) <em>depuis le début</em></p>
+    </section>
+
+    <Curve state={state} period={period} now={now} value={v.value}/>
+    <div className="qx-periods"><Pills label="Période" options={['1J','1S','1M','3M','1A','Tout'] as const} value={period} onChange={setPeriod} tone="none"/></div>
+
+    <section aria-label="Actions rapides" className="qx-actions">
+      <button onClick={()=>setOrder('achat')}><span><Plus size={22}/></span>Acheter</button>
+      <button onClick={()=>setOrder('vente')}><span><Minus size={22}/></span>Vendre</button>
+      <button onClick={()=>nav('/quantx/strategies')}><span><LineChart size={22}/></span>Stratégie</button>
+      <button onClick={()=>nav('/quantx/herzig')}><span><Clock3 size={22}/></span>Agent</button>
+    </section>
+    {notice&&<p className="qx-note" role="status" style={{textAlign:'center',marginTop:16}}>{notice}</p>}
+
+    <div className="qx-cols" style={{marginTop:64}}>
+      <section aria-label="Positions" className="qx-card qx-col-main" style={{gap:0}}>
+        <div className="qx-card-head" style={{marginBottom:12}}><h2 className="md">Positions</h2><span>{v.rows.length} actif{v.rows.length>1?'s':''} · liquidités {fmtEur(v.cash)}</span></div>
+        {v.rows.map(r=><button key={r.ticker} className="qx-pos" onClick={()=>open(r.ticker)}>
+          <AssetLogo symbol={r.ticker} size={44}/>
+          <div><b>{instrument(r.ticker).name}</b><small>{holdingLine(r.ticker,r.qty)}</small>{r.reason&&<small className="reason">Herzig : {r.reason}</small>}</div>
+          <div><b>{fmtEur(r.valueEur)}</b><Delta value={r.pnlPct}/></div>
+        </button>)}
+        {!v.rows.length&&<p className="qx-empty">Aucune position pour l’instant. Achète un actif, lance une stratégie ou laisse Herzig te proposer un plan.</p>}
+      </section>
+
+      <div className="qx-col-side">
+        {active.length?<StrategyCard state={state} nav={nav} now={now}/>
+        :plan?<button className="qx-card qx-hz" onClick={()=>nav('/quantx/herzig')}>
+          <span>Herzig · plan en marche</span><h3>{plan.title}</h3>
+          <p>{plan.slices.map(s=>`${s.pct} % ${s.label}`).join(' · ')}</p>
+          <div className="qx-stats"><div><span>Versement</span><b>{fmtEur(plan.monthlyEur,0)}</b></div><div><span>Garde-fou</span><b>−{plan.guardrailPct} %</b></div><div><span>Horizon</span><b>{plan.horizonYears} ans</b></div></div>
+          {plan.nextContribution>0&&<footer>Prochain versement le {new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'long',timeZone:'Europe/Paris'}).format(plan.nextContribution)}</footer>}
+        </button>
+        :<button className="qx-card qx-hz" onClick={()=>nav('/quantx/herzig')}>
+          <span>Herzig</span><h3>Laisse Herzig construire ton plan</h3>
+          <p>Trois questions sur ton budget et ta façon d’investir, puis une proposition claire que tu valides ou non.</p>
+        </button>}
+
+        <section aria-label="Répartition" className="qx-card">
+          <h2 style={{fontSize:20,letterSpacing:'-.01em',marginBottom:18}}>Répartition</h2>
+          <div className="qx-alloc-bar" aria-hidden="true">{alloc.filter(a=>a.pct>0).map(a=><span key={a.name} style={{width:`${a.pct}%`,background:a.color}}/>)}</div>
+          <div className="qx-alloc-list">{alloc.map(a=><div key={a.name}><span><i className="qx-swatch" style={{background:a.color}}/>{a.name}</span><span>{fmtNum(a.pct,0)} %</span></div>)}</div>
+        </section>
+      </div>
+    </div>
+
+    <section aria-label="Historique des ordres" className="qx-card" style={{marginTop:24}}>
+      <div className="qx-card-head"><h2 className="md">Historique</h2>{history.length>6&&<button className="qx-link" onClick={()=>setAllHistory(x=>!x)}>{allHistory?'Voir moins':`Tout voir (${history.length})`}</button>}</div>
+      {(allHistory?history:history.slice(0,6)).map(h=>h.kind==='trade'?<div key={h.t.id} className="qx-order">
+        <AssetLogo symbol={h.t.ticker} size={40}/>
+        <div><b>{h.t.side==='achat'?'Achat':'Vente'} · {fmtQty(h.t.qty)} {shortName(h.t.ticker)}</b><small>{when(h.at,now)} · {SOURCE[h.t.source]}{h.t.pnlEur!==undefined?` · ${fmtSignedEur(h.t.pnlEur)} réalisé`:''}</small></div>
+        <strong>{h.t.side==='achat'?'−':'+'}{fmtEur(h.t.side==='achat'?h.t.valueEur+h.t.feeEur:h.t.valueEur-h.t.feeEur)}</strong>
+      </div>:<div key={`d${h.at}`} className="qx-order">
+        <span className="qx-deposit" aria-hidden="true"><PiggyBank size={18}/></span>
+        <div><b>Versement programmé</b><small>{when(h.at,now)} · {h.d.label.replace('Versement programmé · ','')}</small></div>
+        <strong>+{fmtEur(h.d.amount)}</strong>
+      </div>)}
+      {!history.length&&<p className="qx-empty">Aucun ordre pour l’instant.</p>}
+    </section>
+
+    <div className="qx-reset"><button className="qx-link" onClick={()=>setConfirmReset(true)}>Repartir de 10 000 € (portefeuille démo)</button></div>
+    <Disclaimer/>
+
+    {order&&<OrderSheet side={order} onClose={()=>setOrder(null)} onDone={setNotice}/>}
+    {confirmReset&&<Sheet title="Repartir de zéro ?" onClose={()=>setConfirmReset(false)}>
+      <p className="qx-note" style={{fontSize:14,color:'var(--qx-soft)'}}>Le portefeuille démo revient à 10 000 € de liquidités. Les positions, l’historique et les comptes rendus sont effacés ; les stratégies actives et le plan sont mis en pause. Ton profil est conservé.</p>
+      <div className="qx-sheet-actions" style={{marginTop:18}}>
+        <button className="qx-btn ghost" onClick={()=>setConfirmReset(false)}>Annuler</button>
+        <button className="qx-btn light" onClick={()=>{void qx.reset().then(()=>{setConfirmReset(false);setNotice('Portefeuille démo remis à 10 000 €.')},e=>setNotice(e.message))}}>Repartir de zéro</button>
+      </div>
+    </Sheet>}
+  </main>;
+}
+
+const dayFmt=new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'short',timeZone:'Europe/Paris'});
+function when(t:number,now:number){
+  const d=Math.floor(now/DAY)-Math.floor(t/DAY);
+  return d===0?`Aujourd’hui ${fmtTime(t)}`:d===1?`Hier ${fmtTime(t)}`:dayFmt.format(t);
+}
+
+/** Courbe de la valeur du portefeuille (versements retirés : elle montre la performance, pas les apports). */
+function Curve({state,period,now,value}:{state:QxState,period:Period,now:number,value:number}){
+  const pf=state.portfolio;
+  const slot=Math.floor(now/60_000);
+  const points=useMemo(()=>{
+    const from=Math.max(pf.startedAt,period==='Tout'?pf.startedAt:now-SPAN[period]),span=Math.max(now-from,60_000),n=90;
+    return Array.from({length:n},(_,i)=>{const t=from+span*i/(n-1);return {t,v:valueAt(pf,t)-(capitalAt(pf,t)-pf.initial)}});
+  },[pf,period,slot]);
+  points[points.length-1]={t:now,v:value-(capitalAt(pf,now)-pf.initial)};
+  const [hover,setHover]=useState<number|null>(null);
+  const box=useRef<SVGSVGElement>(null);
+  const W=1136,H=220,lo=Math.min(...points.map(p=>p.v)),hi=Math.max(...points.map(p=>p.v)),pad=(hi-lo)*.12||Math.max(1,hi*.002);
+  const x=(i:number)=>i/(points.length-1)*W,y=(v:number)=>H-((v-lo+pad)/(hi-lo+2*pad))*H;
+  const d=smooth(points.map((p,i)=>[x(i),y(p.v)]));
+  const move=(e:PointerEvent<SVGSVGElement>)=>{const r=box.current!.getBoundingClientRect();setHover(Math.max(0,Math.min(points.length-1,Math.round((e.clientX-r.left)/r.width*(points.length-1)))))};
+  const h=hover!==null?points[hover]:null,first=points[0].v;
+  const label=`Valeur du portefeuille, ${period==='Tout'?'depuis le début':`sur ${period}`} : ${fmtPct((points[points.length-1].v/first-1)*100)}`;
+  return <section aria-label="Évolution" className="qx-curve">
+    <svg ref={box} role="img" aria-label={label} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onPointerMove={move} onPointerLeave={()=>setHover(null)}>
+      <line x1="0" y1={y(first)} x2={W} y2={y(first)} stroke="rgba(255,255,255,0.08)" strokeDasharray="4 6" vectorEffect="non-scaling-stroke"/>
+      <path d={d} fill="none" stroke="var(--qx-text)" strokeWidth="2.5" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
+      {h&&<line x1={x(hover!)} x2={x(hover!)} y1="0" y2={H} stroke="rgba(255,255,255,0.25)" strokeDasharray="3 4" vectorEffect="non-scaling-stroke"/>}
+    </svg>
+    {h&&<div className="qx-curve-tip" style={{left:`${hover!/(points.length-1)*100}%`}}><b>{fmtEur(h.v)}</b><span>{fmtDayTime(h.t)}</span></div>}
+  </section>;
+}
+
+/** Courbe lissée (Catmull-Rom convertie en courbes de Bézier). */
+function smooth(p:number[][]){
+  if(p.length<2)return '';
+  let d=`M${p[0][0].toFixed(1)} ${p[0][1].toFixed(1)}`;
+  for(let i=0;i<p.length-1;i++){
+    const a=p[i-1]??p[i],b=p[i],c=p[i+1],e=p[i+2]??c;
+    d+=` C${(b[0]+(c[0]-a[0])/6).toFixed(1)} ${(b[1]+(c[1]-a[1])/6).toFixed(1)}, ${(c[0]-(e[0]-b[0])/6).toFixed(1)} ${(c[1]-(e[1]-b[1])/6).toFixed(1)}, ${c[0].toFixed(1)} ${c[1].toFixed(1)}`;
+  }
+  return d;
+}
+
+/** Carte de la stratégie en marche avec l’agent : rendement, nombre d’ordres, réussite, dernière décision. */
+function StrategyCard({state,nav,now}:{state:QxState,nav:(p:string)=>void,now:number}){
+  const quotes=useQuotes();
+  const active=state.strategies.filter(s=>s.status==='active');
+  const s=agentStats(state.agent,state.portfolio,quotes,now);
+  const last=[...state.agent.log].reverse().find(e=>e.side!=='attente');
+  return <button className="qx-card qx-hz" onClick={()=>nav('/quantx/strategies')}>
+    <span>Agent · {active.length>1?`${active.length} stratégies en marche`:'stratégie en marche'}</span>
+    <h3>{active.map(a=>a.name).join(', ')}</h3>
+    <p>{active[0].summary||active[0].notes}</p>
+    <div className="qx-stats">
+      <div><span>Rendement</span><b className={s.pnlPct>=0?'qx-delta up':'qx-delta down'}>{fmtPct(s.pnlPct,1)}</b></div>
+      <div><span>Ordres</span><b>{s.trades}</b></div>
+      <div><span>Réussite</span><b>{s.winRate===null?'—':`${fmtNum(s.winRate,0)} %`}</b></div>
+    </div>
+    <footer>{last?`${fmtDayTime(last.at)} · ${last.side==='achat'?'achat':'vente'} de ${fmtQty(last.qty)} ${shortName(last.ticker)}`:'Aucune décision pour l’instant : l’agent attend un signal.'}</footer>
+  </button>;
+}

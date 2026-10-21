@@ -291,15 +291,40 @@ test('suspension et quota individuel', async()=>{
   await t.close();
 });
 
-test('mode ALMA : appliqué pour l’admin, ignoré pour un utilisateur', async()=>{
+test('mode ALMA : ouvert à tous ; plan Gratuit limité à 4 requêtes OpenMind par jour, sans toucher au quota du chat', async()=>{
   const t=await setup();
-  const body={conversationId:'alma',effort:'moyen',mode:'alma',messages:[{role:'user',content:'Je veux faire une page contact'}],personalization:{tone:'neutre'}};
+  const body=(mode:string)=>({conversationId:crypto.randomUUID(),effort:'moyen',mode,messages:[{role:'user',content:'Je veux faire une page contact'}],personalization:{tone:'neutre'}});
+  t.store.data.settings.dailyLimit=10;
   const user=await t.account('eleve@ecole.fr');
-  assert.equal((await t.call('/api/chat',{cookie:user,body})).status,200);
+  const access=(await t.call('/api/openmind/access',{cookie:user})).json();
+  assert.deepEqual(access.alma,{limit:4,used:0,remaining:4});
+  for(const mode of ['alma','alma','review','alma'])assert.equal((await t.call('/api/chat',{cookie:user,body:body(mode)})).status,200);
+  assert.ok(t.fake.calls[0].system.startsWith('Tu es OpenMind en mode ALMA'));
+  assert.ok(t.fake.calls[2].system.includes('Revue de code'));
+  assert.ok(!t.fake.calls[2].questions,'pas de question à choix pendant une revue');
+  const blocked=await t.call('/api/chat',{cookie:user,body:body('review')});
+  assert.equal(blocked.status,429);
+  assert.equal(blocked.json().code,'openmind_quota');
+  assert.equal(t.fake.calls.length,4,'refus avant tout appel au modèle');
+  const me=(await t.call('/api/auth/me',{cookie:user})).json();
+  assert.equal(me.quota.used,0,'le quota du chat est intact');
+  assert.deepEqual(me.quota.openmind,{limit:4,used:4,remaining:0});
+  assert.equal((await t.call('/api/chat',{cookie:user,body:body('')})).status,200,'le chat reste disponible');
+  // Offre payante (écrite par le serveur) : pas de compteur OpenMind, quota habituel.
+  t.store.data.users.find(u=>u.email==='eleve@ecole.fr')!.plan='rat';
+  assert.equal((await t.call('/api/chat',{cookie:user,body:body('alma')})).status,200);
+  assert.equal((await t.call('/api/openmind/access',{cookie:user})).json().alma,null);
   const admin=await t.account(ADMIN.email);
-  assert.equal((await t.call('/api/chat',{cookie:admin,body})).status,200);
-  assert.ok(!t.fake.calls[0].system.includes('mode ALMA'));
-  assert.ok(t.fake.calls[1].system.startsWith('Tu es OpenMind en mode ALMA'));
+  assert.equal((await t.call('/api/openmind/access',{cookie:admin})).json().alma,null,'admin illimité');
+  await t.close();
+});
+
+test('mode ALMA : requête en échec avant toute réponse rendue au compteur OpenMind', async()=>{
+  const t=await setup({fake:fakeClient({fail:true})});
+  const user=await t.account('eleve@ecole.fr');
+  const r=await t.call('/api/chat',{cookie:user,body:{conversationId:'x',effort:'moyen',mode:'alma',messages:[{role:'user',content:'Mon site'}]}});
+  assert.equal(r.status,502);
+  assert.equal((await t.call('/api/openmind/access',{cookie:user})).json().alma.used,0);
   await t.close();
 });
 
@@ -350,13 +375,13 @@ test('OpenMind : prompt dédié, questions à choix, jamais le plus petit modèl
   await ask(undefined);
   await ask('openmind');
   await ask('alma');
-  const [chat,openmind,almaAsStudent]=t.fake.calls;
+  const [chat,openmind,alma]=t.fake.calls;
   assert.ok(!chat.questions);
   assert.equal(chat.model,MODEL_IDS.haiku);
   assert.ok(openmind.system.startsWith('Tu es OpenMind, l'));
   assert.equal(openmind.questions,true);
   assert.equal(openmind.model,MODEL_IDS.sonnet);
-  assert.equal(almaAsStudent.system,openmind.system);
+  assert.ok(alma.system.startsWith('Tu es OpenMind en mode ALMA'),'ALMA ouvert à tous les comptes');
   await t.close();
 });
 
@@ -367,7 +392,7 @@ test('OpenMind : ALMA gratuit, Normal payant, seulement pour les comptes listés
   const other=await t.account('eleve@ecole.fr');
   const ask=(cookie:string,mode:string)=>t.call('/api/chat',{cookie,body:{conversationId:crypto.randomUUID(),effort:'moyen',mode,messages:[{role:'user',content:'Un site de foot'}],personalization:{tone:'neutre'}}});
   const access=(await t.call('/api/openmind/access',{cookie:admin})).json();
-  assert.deepEqual(access,{pricing:true,priceCents:200,unlocked:false,billing:false,priceLabel:'2 €'});
+  assert.deepEqual({...access,resetAt:undefined},{pricing:true,priceCents:200,unlocked:false,billing:false,priceLabel:'2 €',alma:null,resetAt:undefined});
   const refused=await ask(admin,'openmind');
   assert.equal(refused.status,402);
   assert.equal(refused.json().code,'payment_required');

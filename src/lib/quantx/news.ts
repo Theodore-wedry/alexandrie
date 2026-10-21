@@ -37,7 +37,7 @@ function schedule(until:number){
 }
 function item(n:number):NewsItem{
   const {at,tpl}=published[n],t=NEWS_POOL[tpl];
-  return {id:`n${n}-${tpl}`,at,title:t.title,source:t.source,tickers:t.tickers,impact:t.impact,moves:Object.fromEntries(t.tickers.map(k=>[k,quoteAt(k,at).changePct]))};
+  return {id:`n${n}-${tpl}`,at,title:t.title,source:t.source,tickers:t.tickers,impact:t.impact,why:t.why,moves:Object.fromEntries(t.tickers.map(k=>[k,quoteAt(k,at).changePct]))};
 }
 
 /** Dernières dépêches publiées avant `now` (les plus récentes d’abord). */

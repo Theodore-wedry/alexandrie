@@ -1,23 +1,12 @@
-import {read, save, uid} from '../storage';
+// Projets, conversations et revues : src/lib/openmind-workspace.ts.
 
 export type OpenMindMode='normal'|'alma';
 /** `images` : noms des images jointes à ce message (dans le dossier images/ du projet). */
 export type OpenMindMessage={id:string,role:'user'|'assistant',text:string,error?:string,images?:string[]};
 /** Image du projet : son chemin (images/stade.jpg) et son contenu, réduit pour tenir dans le navigateur. */
 export type ProjectImage={name:string,url:string};
-export type OpenMindProject={id:string,mode:OpenMindMode,messages:OpenMindMessage[],images?:ProjectImage[]};
 export type CodeFile={name:string,lang:string,code:string};
 export type Question={question:string,choix:string[]};
-
-const KEY='alexandrie-openmind';
-export const newProject=(mode:OpenMindMode):OpenMindProject=>({id:uid(),mode,messages:[]});
-export const loadProject=():OpenMindProject=>{
-  const p=read<OpenMindProject|null>(KEY,null);
-  // Un projet vide repart en mode ALMA, le mode guidé proposé par défaut.
-  if(!p||!Array.isArray(p.messages)||!p.messages.length)return newProject('alma');
-  return {...p,messages:p.messages.filter(m=>m.text||m.error)};
-};
-export const saveProject=(p:OpenMindProject)=>save(KEY,p);
 
 const FENCE=/```([^\n`]*)\n([\s\S]*?)(?:\n```|$)/g;
 const QUESTION=/```question\n([\s\S]*?)\n```/g;
@@ -134,13 +123,15 @@ export function buildPreview(page:string,files:CodeFile[],images:ProjectImage[]=
 export const placeholderPage=(text:string)=>`<!doctype html><body style="margin:0;height:100vh;display:grid;place-items:center;text-align:center;padding:0 24px;box-sizing:border-box;font:14px system-ui,sans-serif;color:#8f9590;background:#fafaf8">${escapeHtml(text)}</body>`;
 
 /* ───────── Tarifs : ALMA gratuit, Normal payant (comptes listés côté serveur) ───────── */
-export type OpenMindAccess={pricing:boolean,priceCents:number,priceLabel:string,unlocked:boolean,billing:boolean};
-export const FREE_ACCESS:OpenMindAccess={pricing:false,priceCents:0,priceLabel:'',unlocked:true,billing:false};
+/** `alma` : requêtes ALMA + revues de code restantes aujourd’hui (plan Gratuit) ; null : pas de limite propre à OpenMind. */
+export type AlmaQuota={limit:number,used:number,remaining:number};
+export type OpenMindAccess={pricing:boolean,priceCents:number,priceLabel:string,unlocked:boolean,billing:boolean,alma:AlmaQuota|null,resetAt?:string};
+export const FREE_ACCESS:OpenMindAccess={pricing:false,priceCents:0,priceLabel:'',unlocked:true,billing:false,alma:null};
 
 export async function fetchOpenMindAccess():Promise<OpenMindAccess>{
   try{
     const res=await fetch('/api/openmind/access',{credentials:'same-origin'});
-    return res.ok?await res.json() as OpenMindAccess:FREE_ACCESS;
+    return res.ok?{...FREE_ACCESS,...await res.json() as OpenMindAccess}:FREE_ACCESS;
   }catch{return FREE_ACCESS}
 }
 

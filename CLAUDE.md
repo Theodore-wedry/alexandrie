@@ -1,0 +1,130 @@
+# CLAUDE.md — Alexandrie
+
+Guide pour toute IA (Claude Code, Codex, Cursor…) qui travaille sur ce dépôt. Lis-le en entier avant de toucher au code.
+Détails : `docs/ARCHITECTURE.md` (comment le code est organisé) et `docs/PRODUIT.md` (ce qu'on construit et pourquoi).
+Le `README.md` date d'avant le branchement du serveur : en cas de contradiction, **ce fichier fait foi**.
+
+## Règle obligatoire : tenir ce fichier à jour
+
+Ce fichier est la mémoire du projet, partagée entre toutes les IA qui y travaillent (Claude Code, Codex, Cursor…). `AGENTS.md` est un lien vers lui : ne modifie que `CLAUDE.md`.
+**À la fin de chaque tâche, avant de dire « c'est fini » :**
+
+1. Si la tâche a changé quelque chose de décrit ici (structure, fichier, route, offre, quota, règle, décision de Théodore), **corrige la section concernée** pour qu'elle décrive l'état réel. Ne laisse jamais une info fausse.
+2. **Ajoute une ligne en haut du « Journal »** (fin du fichier) : `AAAA-MM-JJ — ce qui a été fait · ce qui a été décidé · ce qui reste à faire`. Une ligne, deux au maximum.
+3. Une décision de Théodore (« je garde X », « je ne veux plus Y ») s'écrit **dans la section concernée**, pas seulement dans le journal.
+
+Garde le fichier lisible : pas de détail de code qui se lit dans le code, pas de doublon. Au-delà de 30 lignes de journal, résume les plus anciennes en une ligne par mois. Une simple question sans changement ne s'écrit pas.
+
+## En bref
+
+Alexandrie est un site d'IA grand public, en français, créé par Théodore Wedrychowski (projet solo).
+- **Alexandrie** : le chat (fonction principale, en ligne).
+- **OpenMind** : l'agent de code, page `/openmind`, avec le mode guidé **ALMA** (par défaut) et le mode **Normal**.
+- **Lux** : l'agent 24 h/24 sur l'ordinateur, page `/lux`. Pour l'instant une vitrine, rien n'est branché.
+- **QuantX** : l'espace économie / trading, page `/quantx` (onglets Accueil, Portefeuille, Graphiques, Stratégies, et l'agent **Herzig**). **Simulation uniquement** : portefeuille fictif de 10 000 €, marchés et dépêches simulés, aucun ordre réel. Réservé pour l'instant à l'admin et aux comptes de `QUANTX_ACCOUNTS`, destiné à devenir un onglet de la version payante. Refonte en cours d'après `QuantX-pack/` (voir plus bas).
+
+Les réponses viennent de l'API Claude (Haiku / Sonnet / Opus 5.5), choisies automatiquement par le serveur. Dans l'interface, les modèles s'appellent « Alexandrie 1 Flash / Alexandrie 1 / Alexandrie 1 Ultra » (ids `aikida-1-*`, `src/lib/settings.ts`). Le navigateur ne voit jamais le nom des vrais modèles ni aucune clé.
+
+En ligne : https://alexandrie-ia.vercel.app (projet Vercel `alexandrie`). Base : Supabase (région Paris).
+
+## Stack
+
+- Front : React 19 + TypeScript + Vite 6, CSS à la main (pas de Tailwind), icônes `lucide-react`, animations `gsap`, Markdown `react-markdown` + KaTeX + highlight.
+- Serveur : Node 22+, **sans framework**. `server/` est branché comme plugin Vite en local (`server/claude.ts`) et regroupé en une fonction Vercel en ligne (`server/vercel.ts` → `.deploy/api/index.mjs`).
+- Données : Supabase (REST/RPC appelés à la main dans `server/supabase.ts`, aucune dépendance npm) **ou**, sans les variables Supabase, un fichier JSON local `data/alexandrie.json`.
+- IA : `@anthropic-ai/sdk` (`server/llm.ts`).
+- Vidéo : `video-alma/` est un projet Remotion séparé (vidéo de lancement d'ALMA), avec son propre `package.json`. Pas encore versionné.
+
+## Commandes
+
+```sh
+npm install
+npm start              # site sur http://localhost:5179 + admin sur http://localhost:5181/chat
+npm run dev            # site seul (5173 par défaut)
+npm run dev:admin      # version admin seule, /api renvoyé vers 5179
+npm test               # tests serveur (node --test, 135 tests, sans appeler l'API)
+npx tsc -b             # vérification des types du front
+npm run build          # tsc + build Vite dans dist/
+npm run deploy:vercel            # build + déploiement de test (Preview)
+npm run deploy:vercel -- --prod  # mise en production
+npm run vercel:env     # copie les variables de .env.local vers Vercel (Production)
+npm run admin:password # écrit ADMIN_EMAIL + ADMIN_PASSWORD_HASH dans .env.local
+npm run personal:code  # génère le code de double authentification (comptes theowedry / wedrytheo)
+```
+
+Configurations de lancement prêtes dans `.claude/launch.json` (ports 5179, 5181, 5183 mock, 5185 sans Supabase).
+
+## Avant de dire « c'est fini »
+
+1. `npm test` passe (135/135 au 21/10/2026).
+2. `npx tsc -b` ne renvoie aucune erreur.
+3. Tu as ouvert la page modifiée dans le navigateur (`npm start`) en clair **et** en sombre, et en largeur mobile si c'est de l'UI.
+4. Si tu as touché aux données : la fonctionnalité marche dans **les deux modes** (voir piège n° 1).
+5. Tu n'as pas déployé en production sans que Théodore l'ait demandé.
+
+## Pièges à connaître (lis-les)
+
+1. **Deux modes de données, deux chemins de code.** Dans `server/api.ts`, `handleDb()` sert le mode Supabase et `handle()` le mode fichier JSON. Même chose pour l'admin : `server/admin-supabase.ts` vs `server/admin.ts`. Toute nouvelle route ou règle doit exister dans les deux, ou être explicitement réservée à un mode.
+2. **Deux points d'entrée serveur.** Toute nouvelle dépendance injectée (`createApi({...})`, nouvelle variable d'env, nouveau module) se branche dans `server/claude.ts` **et** dans `server/vercel.ts`. Sinon ça marche en local et casse en ligne.
+3. **Quotas et budget côté serveur uniquement.** En mode Supabase, la RPC `ai_begin` réserve le pire coût dans une transaction, `ai_finish` enregistre le coût réel (remboursement si échec avant tout texte). Ne jamais faire confiance à un compteur venu du navigateur.
+4. **L'offre (abonnement) est encore stockée dans le navigateur** (`planStore` dans `src/lib/plans.ts`), Stripe n'est pas branché (`BILLING_ENABLED=false` dans `src/lib/billing.ts`). Ce n'est pas une protection : ne t'appuie pas dessus pour un droit qui coûte de l'argent.
+5. **Identifiants d'offre trompeurs.** Dans le code : `gratuit` = Gratuit, `rat` = BASIC (2 €), `ramses` = PRO (20 €), `max` = MAX (99 €). Ne renomme pas les identifiants (données déjà enregistrées chez les utilisateurs) ; change seulement `name`/`badge`.
+6. **ALMA est ouvert à tous, avec un quota propre au plan Gratuit** : 4 requêtes par jour (ALMA + revues de code), compteur `daily_usage.openmind_used` réservé par `ai_begin` (`p_kind` `alma` / `review`), `day.openmind` en mode fichier. L'offre côté serveur est `profiles.plan` (`gratuit` par défaut, jamais écrite par le navigateur) : tant que Stripe n'écrit pas cette colonne, tout le monde est en Gratuit côté serveur. Le mode Normal est payant pour les comptes listés dans `OPENMIND_PRICING_ACCOUNTS` (`server/openmind-pricing.ts`, défaut `wedrytheo`). Le webhook Stripe qui débloque automatiquement n'existe pas encore.
+7. **Version admin = build séparé.** `VITE_ADMIN=true` active le bouton admin dans l'interface. Le vrai contrôle est le rôle `admin` côté serveur (`requireAdmin`), jamais `VITE_ADMIN`.
+8. **Secrets.** Toutes les clés sont lues par le serveur. Ne jamais préfixer une clé par `VITE_` (Vite l'enverrait dans le code public). Ne jamais afficher, copier ou committer `.env.local`. `data/`, `.deploy/`, `dist*/` sont ignorés par git.
+9. **Migrations Supabase.** Nouvelle migration = nouveau fichier `supabase/migrations/AAAAMMJJHHMMSS_nom.sql`. Ne modifie jamais une migration existante (elles sont déjà appliquées en production). Pense à la RLS et à `supabase/tests/security_test.sql`.
+10. **QuantX ne passe jamais d'ordre réel.** Les connecteurs de comptes (`server/brokers/`) sont en **lecture seule** par conception : l'interface `BrokerProvider` n'a aucune méthode pour passer un ordre ou déplacer de l'argent, et ne doit jamais en avoir. Aujourd'hui seul `simulated.ts` existe (soldes de démo, aucun identifiant demandé). Les prix des ordres démo sont calculés par le serveur (`server/quantx-model.ts`), jamais repris du navigateur. Dans les prompts (`server/quantx-prompt.ts`) : l'IA explique, le code calcule ; elle n'invente aucun chiffre, ne dit jamais « achète maintenant » ni « gain garanti », et ne donne pas de conseil en investissement personnalisé. Toute page QuantX garde la mention « Version test · pas un conseil en investissement ».
+11. **Accès QuantX côté serveur.** `server/quantx-access.ts` : admin + comptes de `QUANTX_ACCOUNTS` (même écriture que `OPENMIND_PRICING_ACCOUNTS`, défaut `wedrytheo`). Le front (`src/lib/quantx/access.ts`) ne fait que demander `/api/quantx/access` ; un compte refusé qui ouvre `/quantx` est renvoyé vers `/chat`. Les modes `quantx-ask` / `quantx-rules` sont refusés par le serveur avant toute réservation de quota.
+12. **Identité du modèle.** Le prompt système (`BASE_PROMPT` dans `server/api.ts`) dit qu'Alexandrie a été créée par Théodore Wedrychowski et, **si on le demande explicitement**, qu'elle s'appuie sur des modèles Claude d'Anthropic. Garde cette honnêteté : ne fais jamais affirmer à l'IA qu'elle est un modèle entraîné maison.
+
+## Conventions de code
+
+- **Tout est en français** : interface, commentaires, messages d'erreur, noms de routes (`/parametres`, `/abonnement`, `/rejoindre`…), messages de commit.
+- Typographie française dans les textes affichés : apostrophe `’`, espace avant `: ; ? !`, guillemets « ».
+- Le tutoiement est la règle dans l'interface et dans les réponses de l'IA.
+- Style TypeScript compact, déjà présent partout : peu d'espaces, fonctions courtes, une ligne de commentaire `/** … */` qui explique le **pourquoi**. Suis le style du fichier que tu modifies, ne reformate pas un fichier entier.
+- Pas de nouvelle dépendance sans raison forte (le serveur n'en a qu'une : le SDK Anthropic).
+- Erreurs serveur : `throw new HttpError(status, 'code', 'Message lisible par l’utilisateur.')`.
+- Tests : à côté du fichier, `server/xxx.test.ts`, avec `node:test`. Le client LLM est injecté : les tests n'appellent jamais l'API.
+- **Exception QuantX** : l’onglet est toujours en sombre (appli de trading), avec sa propre palette `--qx-*` dans `src/pages/quantx/quantx.css`. Aucun emoji dans QuantX. Les positions d’Herzig sont toujours en démo : aucune route ne parle à un courtier (`BrokerProvider` est en lecture seule).
+- Couleurs et thèmes : variables CSS dans `src/style.css` (`--bg`, `--surface`, `--text`, `--muted`, `--accent`…), redéfinies pour le clair et le sombre. Accent vert : `#1f7a47` en clair, `#3ccf7a` en sombre. Utilise les variables, jamais une couleur en dur. Polices : Geist (interface), Geist Mono (code), Manrope 600 (mot-symbole « Alexandrie. »). Les logos dans `public/assets/` sont les fichiers officiels : ne les redessine pas.
+- Commits : `Zone : ce qui change` (ex. `OpenMind : ALMA par défaut, photos…`).
+
+## Travailler avec Théodore
+
+- Il code peu et découvre le terminal : explique en une phrase ce que fait une commande avant de la lancer, et montre l'erreur brute quand ça casse au lieu de la contourner en silence.
+- Il veut un avis franc : si une demande est fragile (sécurité, coût API, promesse marketing non tenue), dis-le et propose mieux.
+- Pour une décision produit ambiguë (prix, quota, nom), demande plutôt que deviner.
+
+## Où trouver quoi (raccourci)
+
+| Je veux changer… | Fichier |
+| --- | --- |
+| Le prompt système du chat | `server/api.ts` (`BASE_PROMPT`, `systemPrompt`) |
+| Le prompt OpenMind / ALMA | `server/alma-prompt.ts` |
+| Le choix Haiku/Sonnet/Opus | `server/router.ts` (classement) + `server/budget.ts` (garde-fous) |
+| Modèles, tarifs, réglages par défaut | `server/config.ts` |
+| Les offres affichées et leurs droits | `src/lib/plans.ts` |
+| Le routage des pages | `src/App.tsx` (routeur maison sur `location.pathname`) |
+| Le champ de saisie, l'effort Faible/Moyen/Fort | `src/components/Composer.tsx` |
+| L'appel au chat côté navigateur | `src/lib/api.ts` (`streamChat`) |
+| La landing | `src/pages/Landing.tsx`, `LandingParts.tsx`, `landing-v2.css` |
+| OpenMind (interface `/openmind`, projets, revue de code) | `src/pages/openmind/OpenMindApp.tsx`, `src/pages/OpenMind.tsx` (conversation), `src/pages/openmind/ReviewView.tsx`, `src/lib/openmind-workspace.ts` (projets + synchro), `src/lib/review.ts`, `server/review-prompt.ts`, `server/openmind-workspace.ts` |
+| L'espace admin « Analyse » | `src/admin/*` + `server/admin.ts` / `server/admin-supabase.ts` |
+| QuantX (`/quantx` : Accueil, Portefeuille, Graphiques, Stratégies, Herzig, Inscription) | `src/pages/quantx/*` (logos : `AssetLogo` dans `ui.tsx`), données `src/lib/quantx/marketData.ts`, état `src/lib/quantx/qx-client.ts`, serveur `server/quantx-model.ts` (règles, ordres démo), `server/quantx-store.ts` (fichier + Supabase), `server/herzig.ts` (prompt, outils), `server/brokers/` (lecture seule) |
+| Le test de recrutement (`/rejoindre`) | `src/pages/Recruit.tsx`, `server/recruitment*.ts` |
+| La base de données | `supabase/migrations/`, `server/supabase-store.ts`, `docs/SUPABASE.md` |
+| QuantX : écrans | `src/pages/quantx/` (`QuantX.tsx`, `Markets.tsx`, `Portfolio.tsx`, `Strategies.tsx`, `Agent.tsx`, `QuantXHeader.tsx`, `quantx.css`) |
+| QuantX : moteur (marchés simulés, indicateurs, stratégies, backtest, agent, portefeuille) | `src/lib/quantx/` (`mock/sim.ts`, `indicators.ts`, `strategies.ts`, `backtest.ts`, `agent-engine.ts`, `ledger.ts`, `calendar.ts`) — tests : `src/lib/quantx/quantx.test.ts` |
+| QuantX : règles serveur, accès, prompts, comptes reliés | `server/quantx-model.ts`, `server/quantx-access.ts`, `server/quantx-prompt.ts`, `server/brokers/` |
+| QuantX : la refonte demandée (maquettes, logos, DA) | `QuantX-pack/PROMPT_CLAUDE_CODE.md`, `QuantX-pack/maquettes/`, `QuantX-pack/logos/` |
+
+## QuantX — DA propre à l'onglet
+
+QuantX a sa propre direction artistique (détail complet dans `QuantX-pack/PROMPT_CLAUDE_CODE.md`, qui fait foi pour la refonte) : inspiration néobanque type Revolut, fond sombre `#0B0B0C`, cartes `#161618` très arrondies (24 px), police Geist avec chiffres tabulaires, hausse `#3DD68C` / baisse `#FF7A7A`. Marque « QuantX » + point vert, comme « Alexandrie. ». **Logos ronds réels des actifs et des applis partout**, via un seul composant `<AssetLogo/>` (fichiers dans `public/logos/assets/`). **Jamais d'emoji, pas d'étincelles, pas de dégradés.** Ne touche pas aux autres onglets en travaillant sur QuantX, sauf pour la navigation.
+
+## Journal
+
+Le plus récent en haut. Une ligne par tâche : date — fait · décidé · reste à faire.
+
+- 2026-10-21 — QuantX ajouté à ce fichier (écrans, moteur, accès, règle « aucun ordre réel », DA propre) · règle de mise à jour du fichier à chaque tâche · reste : refonte QuantX d'après `QuantX-pack/`, beaucoup de travail non commité (QuantX, OpenMind, docs), Stripe pas branché.

@@ -61,6 +61,8 @@ export function claudeApi():Plugin{
       openmind:()=>pricingFrom(read),
       // QuantX : comptes autorisés en plus de l’admin (QUANTX_ACCOUNTS, défaut wedrytheo).
       quantx:()=>quantxAccountsFrom(read),
+      // Logos des actifs sans fichier fourni : clé du fournisseur (LOGO_DEV_KEY), lue par le serveur seulement.
+      logoKey:()=>read('LOGO_DEV_KEY'),
     });
     // Espace Analyse (admin) : ses routes, puis le journal d’activité, observé autour de l’API.
     admin=db

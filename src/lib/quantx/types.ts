@@ -32,7 +32,7 @@ export type MarketStatus={market:MarketId,label:string,phase:MarketPhase,/** Pro
 
 export type Impact='faible'|'moyen'|'fort';
 /** `moves` : variation du jour (%) de chaque actif cité, à l’instant de la publication. */
-export type NewsItem={id:string,title:string,source:string,at:number,tickers:string[],impact:Impact,moves:Record<string,number>};
+export type NewsItem={id:string,title:string,source:string,at:number,tickers:string[],impact:Impact,moves:Record<string,number>,why:string};
 
 export type Indicator='rsi'|'price_vs_sma50'|'price_vs_sma200'|'sma50_vs_sma200'|'change_1d'|'change_5d';
 /** `<` / `>` : l’indicateur est sous / au-dessus du seuil. `crosses_below` / `crosses_above` : il vient de franchir le seuil (au-dessus au point précédent, en dessous maintenant, et inversement). */
@@ -41,16 +41,26 @@ export type Condition={indicator:Indicator,op:Operator,value:number};
 export type Risk='prudent'|'modéré'|'agressif';
 export type StrategyRules={name:string,summary:string,assets:string[],entry:Condition[],exit:Condition[],stopLoss:number,takeProfit:number,positionSize:number,risk:Risk,notes:string};
 /** `active` : l’agent applique la stratégie (nouvelles entrées) ; en pause, il gère seulement les positions qu’elle a déjà ouvertes. */
-export type Strategy=StrategyRules&{id:string,source:'bibliothèque'|'ia'|'locale',prompt?:string,created:number,active?:boolean};
+export type StrategyStatus='brouillon'|'active'|'pause';
+/** Résultat d’un test sur 6 mois, sans la courbe (gardé avec la stratégie). */
+export type BacktestSummary=Omit<Backtest,'curve'>;
+export type Strategy=StrategyRules&{id:string,source:'bibliothèque'|'ia'|'locale',prompt?:string,created:number,active?:boolean,
+  /** QuantX : brouillon (jamais lancée), active (l’agent l’applique) ou en pause. `active` en découle. */status?:StrategyStatus,
+  test?:BacktestSummary,activatedAt?:number};
 export type BacktestPoint={t:number,value:number,benchmark:number};
 export type Backtest={returnPct:number,benchmarkPct:number,benchmark:string,trades:number,winRate:number,maxDrawdown:number,curve:BacktestPoint[]};
 
 export type Side='achat'|'vente';
+/** Origine d’un ordre démo : l’agent (stratégies), un ordre manuel, ou Herzig (plan validé par l’utilisateur). */
+export type OrderSource='agent'|'manuel'|'herzig';
 export type Trade={id:string,at:number,ticker:string,side:Side,qty:number,price:number,currency:Currency,valueEur:number,feeEur:number,
-  /** Gain ou perte réalisé (ventes seulement), frais inclus. */pnlEur?:number,source:'agent'|'manuel',reason?:string,/** Stratégie de l’agent à l’origine de l’ordre. */strategy?:string};
-export type Position={ticker:string,qty:number,/** Prix moyen d’achat, dans la devise de l’actif. */avg:number,/** Coût total en euros, frais inclus. */costEur:number,openedAt:number,source:'agent'|'manuel',
-  /** Stratégie de l’agent qui a ouvert la position : c’est elle qui décide de la sortie. */strategy?:string};
-export type PortfolioState={v:1,startedAt:number,initial:number,cash:number,positions:Position[],trades:Trade[]};
+  /** Gain ou perte réalisé (ventes seulement), frais inclus. */pnlEur?:number,source:OrderSource,reason?:string,/** Stratégie de l’agent à l’origine de l’ordre. */strategy?:string};
+export type Position={ticker:string,qty:number,/** Prix moyen d’achat, dans la devise de l’actif. */avg:number,/** Coût total en euros, frais inclus. */costEur:number,openedAt:number,source:OrderSource,
+  /** Stratégie de l’agent qui a ouvert la position : c’est elle qui décide de la sortie. */strategy?:string,
+  /** Pourquoi la position a été ouverte (plan d’Herzig). */reason?:string};
+/** Versement programmé ajouté au portefeuille démo (argent fictif) : il compte dans le capital investi, pas dans la performance. */
+export type Deposit={at:number,amount:number,label:string};
+export type PortfolioState={v:1,startedAt:number,initial:number,cash:number,positions:Position[],trades:Trade[],deposits?:Deposit[]};
 
 export type AgentStatus='actif'|'pause';
 /** Ce qui a déclenché une décision ; « signal ignoré » : signal d’entrée sans ordre (liquidités, actif déjà détenu). */

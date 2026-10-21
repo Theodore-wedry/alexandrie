@@ -473,3 +473,113 @@ begin
   if cardinality(failures) = 0 then raise exception 'TESTS OK : %/%', passed, passed;
   else raise exception 'TESTS EN ÉCHEC (% réussis) : %', passed, array_to_string(failures, ' | '); end if;
 end $$;
+
+-- ── OpenMind (20261020000000) : quota ALMA du plan Gratuit, remboursement, espace de travail privé ──
+do $$
+declare a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); pr uuid := gen_random_uuid();
+  passed int := 0; failures text[] := '{}'; j jsonb; r bigint; i int; n int;
+begin
+  update public.app_settings set signup_domains = '{ecole.test}', daily_limit = 5, openmind_free_daily = 4, budget_eur = 100, allowed_models = '{haiku,sonnet,opus}' where id;
+  insert into auth.users (id, email, aud, role) values (a, 'a@ecole.test', 'authenticated', 'authenticated'), (b, 'b@ecole.test', 'authenticated', 'authenticated');
+  perform set_config('request.jwt.claims', json_build_object('role', 'service_role')::text, true);
+  execute 'set local role service_role';
+  -- O1 : 4 requêtes ALMA passent, la 5e est refusée (openmind_quota) ; le quota du chat n'a pas bougé.
+  for i in 1..4 loop
+    j := public.ai_begin(a, 'sonnet', 0.001, 'alma'); r := (j ->> 'requestId')::bigint;
+    perform public.ai_finish(r, 'success', 'claude-sonnet-5-5', 1, 1, 0, 0, 0.001);
+  end loop;
+  j := public.ai_begin(a, 'sonnet', 0.001, 'review');
+  if j ->> 'code' = 'openmind_quota' and (j #>> '{quota,used}')::int = 0 and (j #>> '{quota,openmind,remaining}')::int = 0
+  then passed := passed + 1; else failures := array_append(failures, 'O1 quota ALMA ' || j::text); end if;
+  -- O2 : le chat reste disponible.
+  j := public.ai_begin(a, 'sonnet', 0.001); r := (j ->> 'requestId')::bigint;
+  perform public.ai_finish(r, 'success', 'claude-sonnet-5-5', 1, 1, 0, 0, 0.001);
+  if (j ->> 'ok')::boolean then passed := passed + 1; else failures := array_append(failures, 'O2 chat bloqué'); end if;
+  -- O3 : remboursement d'une requête ALMA (compte b) → rendue au compteur OpenMind.
+  j := public.ai_begin(b, 'sonnet', 0.001, 'alma'); r := (j ->> 'requestId')::bigint;
+  j := public.ai_finish(r, 'error', null, 0, 0, 0, 0, 0, null, null, null, 'upstream', true);
+  if (j #>> '{openmind,used}')::int = 0 then passed := passed + 1; else failures := array_append(failures, 'O3 remboursement ' || j::text); end if;
+  -- O4 : offre payante → pas de compteur OpenMind, quota habituel.
+  update public.profiles set plan = 'rat' where id = b;
+  j := public.ai_begin(b, 'sonnet', 0.001, 'alma'); r := (j ->> 'requestId')::bigint;
+  perform public.ai_finish(r, 'success', 'claude-sonnet-5-5', 1, 1, 0, 0, 0.001);
+  if (j -> 'quota' -> 'openmind') = 'null'::jsonb and (j #>> '{quota,used}')::int = 1 then passed := passed + 1; else failures := array_append(failures, 'O4 offre payante ' || j::text); end if;
+  execute 'reset role';
+  -- O5 : un étudiant ne peut pas changer son offre.
+  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  begin
+    update public.profiles set plan = 'max' where id = a;
+    failures := array_append(failures, 'O5 offre modifiable');
+  exception when insufficient_privilege then passed := passed + 1;
+  end;
+  -- O6 : projets, conversations et revues visibles seulement par leur propriétaire.
+  insert into public.openmind_projects (id, name) values (pr, 'Mon site');
+  insert into public.openmind_threads (id, project_id, title) values (gen_random_uuid(), pr, 'Accueil');
+  insert into public.code_reviews (id, project_id, original) values (gen_random_uuid(), pr, '<p>test');
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  select (select count(*) from public.openmind_projects) + (select count(*) from public.openmind_threads) + (select count(*) from public.code_reviews) into n;
+  if n = 0 then passed := passed + 1; else failures := array_append(failures, 'O6 isolation (' || n || ')'); end if;
+  -- O7 : impossible d'écrire dans le projet d'un autre.
+  begin
+    insert into public.openmind_threads (id, project_id) values (gen_random_uuid(), pr);
+    failures := array_append(failures, 'O7 écriture dans le projet d''un autre');
+  exception when foreign_key_violation or insufficient_privilege then passed := passed + 1;
+  end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+  if cardinality(failures) = 0 then raise exception 'TESTS OK : %/%', passed, passed;
+  else raise exception 'TESTS EN ÉCHEC (% réussis) : %', passed, array_to_string(failures, ' | '); end if;
+end $$;
+
+-- ── QuantX (20261021000000) : écritures réservées au serveur, lecture par le propriétaire, ordres toujours en démo ──
+do $$
+declare a uuid := gen_random_uuid(); b uuid := gen_random_uuid();
+  passed int := 0; failures text[] := '{}'; v int; n int;
+begin
+  update public.app_settings set signup_domains = '{ecole.test}' where id;
+  insert into auth.users (id, email, aud, role) values (a, 'qa@ecole.test', 'authenticated', 'authenticated'), (b, 'qb@ecole.test', 'authenticated', 'authenticated');
+  -- Q1 : le serveur enregistre un portefeuille démo (verrou optimiste) et ses ordres.
+  perform set_config('request.jwt.claims', json_build_object('role', 'service_role')::text, true);
+  execute 'set local role service_role';
+  v := public.quantx_commit(a, 0, '{"initial":10000,"cash":9000,"startedAt":1792540800000,"agent":{}}'::jsonb,
+    '[{"ticker":"NVDA","source":"herzig","qty":5,"avg":180,"costEur":1000,"openedAt":1792540800000,"reason":"test"}]'::jsonb,
+    '[{"id":"t1","at":1792540800000,"ticker":"NVDA","side":"achat","qty":5,"price":180,"currency":"USD","valueEur":999,"feeEur":1,"source":"herzig"}]'::jsonb);
+  if v = 1 then passed := passed + 1; else failures := array_append(failures, 'Q1 commit ' || coalesce(v::text, 'null')); end if;
+  -- Q2 : une version périmée est refusée (deux onglets).
+  v := public.quantx_commit(a, 0, '{"initial":10000,"cash":1,"startedAt":1792540800000,"agent":{}}'::jsonb, '[]'::jsonb, '[]'::jsonb);
+  if v is null and (select cash_eur from public.quantx_portfolios where user_id = a) = 9000 then passed := passed + 1; else failures := array_append(failures, 'Q2 verrou'); end if;
+  -- Q3 : impossible d'enregistrer un ordre qui ne serait pas en démo.
+  begin
+    insert into public.quantx_orders (user_id, id, at, ticker, side, qty, price, currency, value_eur, fee_eur, source, demo)
+    values (a, 't2', now(), 'NVDA', 'achat', 1, 1, 'USD', 1, 0, 'manuel', false);
+    failures := array_append(failures, 'Q3 ordre réel accepté');
+  exception when check_violation then passed := passed + 1;
+  end;
+  execute 'reset role';
+  -- Q4 : un utilisateur ne voit que ses lignes et ne peut rien écrire.
+  perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  select (select count(*) from public.quantx_portfolios) + (select count(*) from public.quantx_positions) + (select count(*) from public.quantx_orders) into n;
+  if n = 0 then passed := passed + 1; else failures := array_append(failures, 'Q4 isolation (' || n || ')'); end if;
+  begin
+    insert into public.quantx_profiles (user_id, first_name, risk, start_band, horizon, experience, ack_at) values (b, 'B', 'prudent', 'x', '5 ans', 'Jamais', now());
+    failures := array_append(failures, 'Q5 écriture directe acceptée');
+  exception when insufficient_privilege then passed := passed + 1;
+  end;
+  begin
+    perform public.quantx_commit(b, 0, '{"initial":10000,"cash":99999999,"startedAt":0,"agent":{}}'::jsonb, '[]'::jsonb, '[]'::jsonb);
+    failures := array_append(failures, 'Q6 commit par un utilisateur');
+  exception when insufficient_privilege then passed := passed + 1;
+  end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  if (select count(*) from public.quantx_positions) = 1 then passed := passed + 1; else failures := array_append(failures, 'Q7 lecture par le propriétaire'); end if;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+  if cardinality(failures) = 0 then raise exception 'TESTS OK : %/%', passed, passed;
+  else raise exception 'TESTS EN ÉCHEC (% réussis) : %', passed, array_to_string(failures, ' | '); end if;
+end $$;

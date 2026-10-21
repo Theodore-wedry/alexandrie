@@ -45,6 +45,8 @@ const api=createApi({
   openmind:()=>pricingFrom(env),
   // QuantX : comptes autorisés en plus de l’admin (QUANTX_ACCOUNTS, défaut wedrytheo).
   quantx:()=>quantxAccountsFrom(env),
+  // Logos des actifs sans fichier fourni : clé du fournisseur (LOGO_DEV_KEY), lue par le serveur seulement.
+  logoKey:()=>env('LOGO_DEV_KEY'),
 });
 const keyProblem=apiKeyProblem(env('ANTHROPIC_API_KEY'));
 if(keyProblem)console.warn(`[alexandrie] Clé API : ${keyProblem}`);

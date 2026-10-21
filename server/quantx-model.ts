@@ -1,0 +1,216 @@
+import {freshAgent, runAgent} from '../src/lib/quantx/agent-engine.ts';
+import {backtest} from '../src/lib/quantx/backtest.ts';
+import {fmtEur, fmtPct} from '../src/lib/quantx/format.ts';
+import {apply, capitalAt, fresh, roundQty, valueAt} from '../src/lib/quantx/ledger.ts';
+import {DAY, instrument, local, priceAt, toEur, utcOf} from '../src/lib/quantx/mock/sim.ts';
+import {BROKERS, EXPERIENCES, HORIZONS, INDICATOR_COLORS, RISK_PROFILES, SECTORS, START_BANDS, type AlertKind, type BrokerId, type HerzigScreen, type IndicatorKind,
+  type PlanProposal, type QxAlert, type QxIndicator, type QxMessage, type QxPlan, type QxProfile, type QxReport, type QxState, type RiskProfile} from '../src/lib/quantx/model.ts';
+import {TRADABLE, sanitizeRules} from '../src/lib/quantx/strategies.ts';
+import type {AgentState, PortfolioState, Side, Strategy, StrategyStatus} from '../src/lib/quantx/types.ts';
+import {simulatedBroker} from './brokers/simulated.ts';
+
+/**
+ * Règles de QuantX côté serveur, en fonctions pures : validation de tout ce qui vient du navigateur ou de l’IA,
+ * exécution des ordres DÉMO (prix calculés ici, jamais repris du navigateur), versements programmés, agent et comptes rendus.
+ * Aucune fonction de ce fichier ne contacte un courtier : il n’existe aucun chemin vers un ordre réel.
+ */
+export class QuantXError extends Error{status:number;code:string;constructor(message:string,status=400,code='invalid'){super(message);this.status=status;this.code=code}}
+const fail=(message:string):never=>{throw new QuantXError(message)};
+
+/** Ce que le serveur garde par utilisateur. `version` : verrou optimiste du portefeuille (deux onglets ouverts). */
+export type QxStored={version:number,profile:QxProfile|null,portfolio:PortfolioState|null,agent:AgentState,strategies:Strategy[],indicators:QxIndicator[],
+  alerts:QxAlert[],accounts:{provider:BrokerId,connectedAt:number}[],plans:QxPlan[],reports:QxReport[],threads:Partial<Record<HerzigScreen,QxMessage[]>>,viaApp:boolean};
+export const emptyStored=():QxStored=>({version:0,profile:null,portfolio:null,agent:freshAgent(),strategies:[],indicators:[],alerts:[],accounts:[],plans:[],reports:[],threads:{},viaApp:false});
+
+export const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const SCREENS:HerzigScreen[]=['herzig','graphiques','strategies'];
+const obj=(v:unknown)=>(v&&typeof v==='object'?v:{}) as Record<string,unknown>;
+const str=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):'';
+const num=(v:unknown,min:number,max:number,fallback:number)=>{const n=Number(v);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):fallback};
+const oneOf=<T extends string>(v:unknown,list:readonly T[],fallback:T)=>(list as readonly string[]).includes(v as string)?v as T:fallback;
+export const id=(v:unknown,what='Identifiant')=>typeof v==='string'&&UUID.test(v)?v.toLowerCase():fail(`${what} invalide.`);
+/** Tickers connus et négociables (actions, ETF, cryptos), sans doublon. */
+export const tickers=(v:unknown,max:number)=>[...new Set((Array.isArray(v)?v:[]).map(t=>String(t).toUpperCase().trim()).map(t=>TRADABLE.find(x=>x===t||x===`${t}.PA`)??''))].filter(Boolean).slice(0,max);
+
+/* ───────── Validation ───────── */
+
+export function cleanProfile(input:unknown,prev:QxProfile|null,now:number):QxProfile{
+  const o=obj(input);
+  const firstName=str(o.firstName,60)||fail('Indique ton prénom.');
+  const sectors=[...new Set((Array.isArray(o.sectors)?o.sectors:[]).filter(s=>(SECTORS as readonly string[]).includes(s as string)) as string[])];
+  if(!sectors.length)fail('Choisis au moins un secteur.');
+  if(o.ack!==true&&!prev?.ackAt)fail('Coche la case « version test » pour continuer.');
+  return {firstName,lastName:str(o.lastName,60),sectors,risk:oneOf(o.risk,RISK_PROFILES.map(r=>r.id),'equilibre'),
+    startBand:oneOf(o.startBand,START_BANDS,START_BANDS[1]),monthly:Math.round(num(o.monthly,0,100_000,0)),
+    horizon:oneOf(o.horizon,HORIZONS,'5 ans'),experience:oneOf(o.experience,EXPERIENCES,'Un peu'),
+    watchlist:prev?.watchlist??['NVDA','AAPL','BTC','ETH','AIR.PA'],ackAt:prev?.ackAt||now,created:prev?.created||now,updated:now};
+}
+
+export function cleanIndicator(input:unknown,pathId:string,now:number):QxIndicator{
+  const o=obj(input);
+  const kind=oneOf<IndicatorKind>(o.kind,['ema','sma','high','low'],'ema');
+  const period=Math.round(num(o.period,2,200,21));
+  const names:Record<IndicatorKind,string>={ema:'EMA',sma:'MM',high:'Plus haut',low:'Plus bas'};
+  return {id:id(pathId),name:str(o.name,40)||`${names[kind]} ${period}`,kind,period,color:oneOf(o.color,INDICATOR_COLORS,INDICATOR_COLORS[0]),created:num(o.created,1,now,now)};
+}
+
+export function cleanAlert(input:unknown,pathId:string,now:number):QxAlert{
+  const o=obj(input);
+  const ticker=tickers([o.ticker],1)[0]??fail('Actif inconnu.');
+  const kind=oneOf<AlertKind>(o.kind,['rsi_below','rsi_above','price_below','price_above'],'rsi_below');
+  const value=kind.startsWith('rsi')?num(o.value,1,99,30):num(o.value,0.0001,1e7,NaN);
+  if(!Number.isFinite(value))fail('Seuil de prix invalide.');
+  return {id:id(pathId),ticker,kind,value,timeframe:oneOf(o.timeframe,['1m','5m','15m','1H','4H','1J','1S'],'1J'),created:num(o.created,1,now,now),
+    ...(typeof o.triggeredAt==='number'&&o.triggeredAt>0?{triggeredAt:Math.min(o.triggeredAt,now)}:{})};
+}
+
+/** Stratégie reçue : règles revalidées, test sur 6 mois recalculé ici (le chiffre affiché ne vient jamais du navigateur). */
+export function cleanStrategy(input:unknown,pathId:string,prev:Strategy|undefined,now:number):Strategy{
+  const o=obj(input);
+  const rules=sanitizeRules(o.rules??o)??fail('Stratégie incomplète : il faut au moins un actif et une condition d’entrée.');
+  const status=oneOf<StrategyStatus>(o.status,['brouillon','active','pause'],prev?.status??'brouillon');
+  const same=prev&&JSON.stringify(prevRules(prev))===JSON.stringify(rules);
+  const {curve:_c,...test}=same&&prev.test?{...prev.test,curve:[]}:backtest(rules,now);
+  return {...rules,id:id(pathId),source:'ia',prompt:str(o.prompt,600)||prev?.prompt,created:prev?.created??now,status,active:status==='active',test,
+    activatedAt:status==='active'?(prev?.status==='active'?prev.activatedAt??now:now):prev?.activatedAt};
+}
+const prevRules=(s:Strategy)=>sanitizeRules(s);
+
+export function cleanThread(input:unknown):QxMessage[]{
+  const list=Array.isArray(obj(input).messages)?obj(input).messages as unknown[]:[];
+  return list.slice(-120).map(raw=>{const m=obj(raw);return {id:str(m.id,64)||crypto.randomUUID(),role:m.role==='assistant'?'assistant':'user',text:str(m.text,20_000),...(typeof m.at==='number'&&m.at>0?{at:m.at}:{})} as QxMessage}).filter(m=>m.text);
+}
+
+/**
+ * Plan d’Herzig : la répartition est ramenée à 100 %, les achats limités aux actifs connus et aux liquidités démo disponibles.
+ * Utilisé deux fois : quand l’IA propose (outil), et quand l’utilisateur clique sur « Valider et lancer ».
+ */
+export function cleanPlan(input:unknown,cash:number):PlanProposal{
+  const o=obj(input);
+  const slices=(Array.isArray(o.slices)?o.slices:[]).slice(0,6).map(raw=>{const s=obj(raw);return {label:str(s.label,40),pct:num(s.pct,0,100,0),tickers:tickers(s.tickers,6),why:str(s.why,160)}}).filter(s=>s.label&&s.pct>0);
+  if(!slices.length)fail('Le plan n’a pas de répartition.');
+  const total=slices.reduce((n,s)=>n+s.pct,0);
+  let rounded=slices.map(s=>({...s,pct:Math.round(s.pct/total*100)}));
+  rounded[0]={...rounded[0],pct:rounded[0].pct+100-rounded.reduce((n,s)=>n+s.pct,0)};
+  rounded=rounded.filter(s=>s.pct>0);
+  const initialEur=Math.round(num(o.initialEur,0,10_000_000,0));
+  let budget=Math.min(cash,initialEur||cash);
+  const buys=(Array.isArray(o.buys)?o.buys:[]).slice(0,12).flatMap(raw=>{
+    const b=obj(raw),ticker=tickers([b.ticker],1)[0];
+    const amountEur=Math.floor(Math.min(num(b.amountEur,0,1e7,0),budget)*100)/100;
+    if(!ticker||amountEur<1)return [];
+    budget-=amountEur;
+    return [{ticker,amountEur,reason:str(b.reason,160)||'Prévu par le plan.'}];
+  });
+  return {title:str(o.title,80)||'Plan d’Herzig',risk:oneOf<RiskProfile>(o.risk,RISK_PROFILES.map(r=>r.id),'equilibre'),initialEur,
+    monthlyEur:Math.round(num(o.monthlyEur,0,100_000,0)),day:Math.round(num(o.day,1,28,5)),horizonYears:Math.round(num(o.horizonYears,1,40,5)),
+    guardrailPct:Math.round(num(o.guardrailPct,5,50,15)),slices:rounded,buys};
+}
+
+/* ───────── Dates (heure de Paris) ───────── */
+
+const parisDay=(t:number)=>local('paris',t).day;
+const weekdayOf=(day:number)=>(day+4)%7;
+const isoDay=(day:number)=>new Date(day*DAY).toISOString().slice(0,10);
+/** Prochain jour `dom` du mois à 9 h (Paris), strictement après `after`. */
+export function nextMonthly(dom:number,after:number){
+  const d=new Date(parisDay(after)*DAY);
+  for(let m=0;m<3;m++){
+    const day=Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+m,dom)/DAY,at=utcOf('paris',day,540);
+    if(at>after)return at;
+  }
+  return after+31*DAY;
+}
+
+/* ───────── Ordres démo ───────── */
+
+/** Ordre manuel démo : quantité validée, prix et frais calculés par le serveur. */
+export function manualOrder(pf:PortfolioState,input:unknown,now:number):PortfolioState{
+  const o=obj(input);
+  const ticker=tickers([o.ticker],1)[0]??fail('Actif inconnu.');
+  const side=oneOf<Side>(o.side,['achat','vente'],'achat');
+  const r=apply(pf,{ticker,side,qty:num(o.qty,0,1e9,0),at:now,source:'manuel'});
+  if('error' in r)fail(r.error);
+  return r.state;
+}
+
+/** Exécute en démo les achats d’un plan validé ; renvoie le portefeuille et les achats réellement passés. */
+export function executePlan(pf:PortfolioState,plan:PlanProposal,now:number){
+  let state=pf;
+  const done:{ticker:string,qty:number,valueEur:number}[]=[],skipped:string[]=[];
+  for(const b of plan.buys){
+    const inst=instrument(b.ticker),unit=toEur(priceAt(b.ticker,now),inst.currency,now)*1.001;
+    const qty=roundQty(b.ticker,Math.min(b.amountEur,state.cash)/unit);
+    const r=qty>0?apply(state,{ticker:b.ticker,side:'achat',qty,at:now,source:'herzig',reason:b.reason}):{state,error:'trop faible'};
+    if('error' in r){skipped.push(b.ticker);continue}
+    state=r.state;done.push({ticker:b.ticker,qty:r.trade.qty,valueEur:r.trade.valueEur});
+  }
+  return {portfolio:state,done,skipped};
+}
+
+/* ───────── Synchronisation : versements, agent, comptes rendus ───────── */
+
+/** Agent actif dès qu’une stratégie est active ; démarre (ou s’arrête) avec elles. */
+export function syncAgent(agent:AgentState,pf:PortfolioState,strategies:Strategy[],now:number):AgentState{
+  const on=strategies.some(s=>s.status==='active');
+  if(on&&agent.status!=='actif')return {...agent,status:'actif',startedAt:agent.startedAt||now,startValue:agent.startValue||valueAt(pf,now),lastBar:now};
+  if(!on&&agent.status==='actif')return {...agent,status:'pause'};
+  return agent;
+}
+
+/** Compte rendu de la semaine écoulée (lundi 8 h, heure de Paris), rédigé par le code à partir des chiffres : aucun appel à l’IA. */
+export function weeklyReport(pf:PortfolioState,now:number):QxReport|null{
+  const today=parisDay(now),monday=today-(weekdayOf(today)+6)%7,at=utcOf('paris',monday,480);
+  if(now<at)return null;
+  const from=at-7*DAY;
+  if(pf.startedAt>from||!pf.trades.length)return null;
+  const v0=valueAt(pf,from),v1=valueAt(pf,at)-(capitalAt(pf,at)-capitalAt(pf,from));
+  const perfPct=(v1/v0-1)*100;
+  const moves=[...new Set(pf.positions.map(p=>p.ticker))].map(t=>({t,chg:(priceAt(t,at)/priceAt(t,from)-1)*100})).sort((a,b)=>b.chg-a.chg);
+  const orders=pf.trades.filter(t=>t.at>from&&t.at<=at).length;
+  const parts=[`Semaine ${perfPct>=0?'en hausse':'en baisse'} de ${fmtPct(perfPct,1)} (${fmtEur(v1-v0)}).`];
+  if(moves.length){
+    const best=moves[0],worst=moves.at(-1)!;
+    parts.push(`${perfPct>=0?'Portée par':'Le meilleur soutien :'} ${instrument(best.t).name} (${fmtPct(best.chg,1)}).`);
+    if(worst.t!==best.t&&worst.chg<0)parts.push(`Point faible : ${instrument(worst.t).name} (${fmtPct(worst.chg,1)}).`);
+  }
+  parts.push(orders?`${orders} ordre${orders>1?'s':''} passé${orders>1?'s':''}, en démo.`:'Aucun ordre cette semaine.');
+  parts.push(Math.abs(perfPct)>=5?'Mouvement marqué : regarde si la répartition te convient encore.':'Rien à changer : le plan suit son cours.');
+  return {week:isoDay(monday),perfPct,text:parts.join(' '),created:now};
+}
+
+/**
+ * À chaque lecture de l’état : versements programmés échus (12 au plus), agent rejoué jusqu’à maintenant, compte rendu du lundi.
+ * Renvoie l’état à jour et `changed` s’il faut l’enregistrer.
+ */
+export function sync(stored:QxStored,now:number):{stored:QxStored,changed:boolean}{
+  let pf=stored.portfolio??fresh(now),changed=!stored.portfolio;
+  const plans=stored.plans.map(plan=>{
+    if(plan.status!=='actif'||!plan.monthlyEur||!plan.nextContribution)return plan;
+    let next=plan.nextContribution;
+    for(let i=0;i<12&&next<=now;i++){
+      pf={...pf,cash:pf.cash+plan.monthlyEur,deposits:[...(pf.deposits??[]),{at:next,amount:plan.monthlyEur,label:`Versement programmé · ${plan.title}`}]};
+      next=nextMonthly(plan.day,next);changed=true;
+    }
+    if(next<=now)next=nextMonthly(plan.day,now);
+    return next===plan.nextContribution?plan:{...plan,nextContribution:next};
+  });
+  let agent=syncAgent(stored.agent,pf,stored.strategies,now);
+  if(agent!==stored.agent)changed=true;
+  const ran=runAgent(agent,pf,stored.strategies,now);
+  if(ran.agent!==agent){agent=ran.agent;pf=ran.pf;changed=true}
+  let reports=stored.reports;
+  const report=weeklyReport(pf,now);
+  if(report&&!reports.some(r=>r.week===report.week)){reports=[report,...reports].slice(0,26);changed=true}
+  return {stored:{...stored,portfolio:pf,agent,plans,reports},changed};
+}
+
+/** État envoyé au navigateur : soldes des comptes reliés lus auprès du connecteur (simulé), fils de discussion complets. */
+export async function toState(stored:QxStored,now:number):Promise<QxState>{
+  const accounts=await Promise.all(stored.accounts.map(async a=>{
+    const meta=BROKERS.find(b=>b.id===a.provider)!,bal=await simulatedBroker.balances(a.provider);
+    return {provider:a.provider,name:meta.name,kind:meta.kind,balanceEur:bal.totalEur,connectedAt:a.connectedAt,simulated:true as const};
+  }));
+  return {profile:stored.profile,portfolio:stored.portfolio??fresh(now),agent:stored.agent,strategies:stored.strategies,indicators:stored.indicators,alerts:stored.alerts,
+    accounts,plans:stored.plans,reports:stored.reports,threads:{herzig:stored.threads.herzig??[],graphiques:stored.threads.graphiques??[],strategies:stored.threads.strategies??[]},viaApp:stored.viaApp};
+}

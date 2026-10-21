@@ -1,5 +1,5 @@
 import {instrument, local, priceAt, toEur, utcOf} from './mock/sim.ts';
-import type {PortfolioState, Position, Side, Trade} from './types.ts';
+import type {OrderSource, PortfolioState, Position, Side, Trade} from './types.ts';
 
 /**
  * Comptabilité du portefeuille démo, en fonctions pures (testables sans navigateur).
@@ -11,7 +11,7 @@ export const CAPITAL=10_000;
 
 export const fresh=(now:number,initial=CAPITAL):PortfolioState=>({v:1,startedAt:now,initial,cash:initial,positions:[],trades:[]});
 
-export type Order={ticker:string,side:Side,qty:number,at:number,source:'agent'|'manuel',reason?:string,/** Prix d’exécution imposé (stop, objectif) ; sinon le cours de l’instant. */price?:number,strategy?:string};
+export type Order={ticker:string,side:Side,qty:number,at:number,source:OrderSource,reason?:string,/** Prix d’exécution imposé (stop, objectif) ; sinon le cours de l’instant. */price?:number,strategy?:string};
 export type Applied={state:PortfolioState,trade:Trade}|{state:PortfolioState,error:string};
 
 /** Quantité arrondie selon l’actif : actions à l’unité, cryptos à 4 décimales. */
@@ -29,7 +29,7 @@ export function apply(state:PortfolioState,o:Order):Applied{
   if(o.side==='achat'){
     if(valueEur+feeEur>state.cash+1e-6)return {state,error:'Liquidités insuffisantes pour cet ordre.'};
     const next:Position=pos?{...pos,qty:pos.qty+qty,avg:(pos.avg*pos.qty+price*qty)/(pos.qty+qty),costEur:pos.costEur+valueEur+feeEur}
-      :{ticker:o.ticker,qty,avg:price,costEur:valueEur+feeEur,openedAt:o.at,source:o.source,...(o.strategy?{strategy:o.strategy}:{})};
+      :{ticker:o.ticker,qty,avg:price,costEur:valueEur+feeEur,openedAt:o.at,source:o.source,...(o.strategy?{strategy:o.strategy}:{}),...(o.reason&&o.source==='herzig'?{reason:o.reason}:{})};
     const trade:Trade={id,at:o.at,ticker:o.ticker,side:'achat',qty,price,currency:inst.currency,valueEur,feeEur,source:o.source,reason:o.reason,...(o.strategy?{strategy:o.strategy}:{})};
     return {state:{...state,cash:state.cash-valueEur-feeEur,positions:pos?state.positions.map(p=>p===pos?next:p):[...state.positions,next],trades:insert(state.trades,trade)},trade};
   }
@@ -42,10 +42,13 @@ export function apply(state:PortfolioState,o:Order):Applied{
     trades:insert(state.trades,trade)},trade};
 }
 
+/** Capital apporté jusqu’à l’instant `t` : départ plus versements programmés (fictifs). */
+export const capitalAt=(state:PortfolioState,t=Infinity)=>state.initial+(state.deposits??[]).reduce((n,d)=>d.at<=t?n+d.amount:n,0);
+
 /** Valeur du portefeuille à un instant passé, en rejouant les ordres jusqu’à cet instant. */
 export function valueAt(state:PortfolioState,t:number){
   if(t<state.startedAt)return state.initial;
-  let cash=state.initial;
+  let cash=capitalAt(state,t);
   const held=new Map<string,number>();
   for(const tr of state.trades){
     if(tr.at>t)break;
@@ -70,9 +73,10 @@ export function valuation(state:PortfolioState,now:number,prices?:Record<string,
   rows.forEach(r=>{r.weight=value?r.valueEur/value*100:0});
   // Gain du jour : depuis minuit (heure de Paris), ou depuis l’ouverture du portefeuille s’il est plus récent.
   const dayStart=Math.max(state.startedAt,utcOf('paris',local('paris',now).day,0));
-  const startOfDay=valueAt(state,dayStart);
-  return {value,cash:state.cash,invested,rows:rows.sort((a,b)=>b.valueEur-a.valueEur) as Valued[],
-    pnl:value-state.initial,pnlPct:(value/state.initial-1)*100,dayPnl:value-startOfDay,dayPct:(value/startOfDay-1)*100};
+  // Versements du jour : retirés du gain du jour (ce n’est pas une performance).
+  const startOfDay=valueAt(state,dayStart)+capitalAt(state,now)-capitalAt(state,dayStart),capital=capitalAt(state,now);
+  return {value,cash:state.cash,invested,capital,rows:rows.sort((a,b)=>b.valueEur-a.valueEur) as Valued[],
+    pnl:value-capital,pnlPct:(value/capital-1)*100,dayPnl:value-startOfDay,dayPct:(value/startOfDay-1)*100};
 }
 
 /** Courbe de valeur comparée au CAC 40 (ramené au même point de départ). */

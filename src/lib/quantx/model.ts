@@ -1,0 +1,87 @@
+import type {AgentState, PortfolioState, Strategy, StrategyRules} from './types.ts';
+
+/**
+ * Données QuantX enregistrées par le serveur, par utilisateur (Supabase ou fichier JSON) : formes partagées
+ * entre le navigateur et le serveur. Le portefeuille est toujours une démo : aucun ordre réel n’existe dans ce modèle.
+ */
+export type RiskProfile='prudent'|'equilibre'|'dynamique'|'audacieux';
+export const RISK_PROFILES:{id:RiskProfile,label:string,desc:string,level:number}[]=[
+  {id:'prudent',label:'Prudent',desc:'Je veux surtout ne pas perdre. Peu de risque, gains modérés.',level:1},
+  {id:'equilibre',label:'Équilibré',desc:'Un peu de risque pour un peu plus de rendement.',level:2},
+  {id:'dynamique',label:'Dynamique',desc:'J’accepte des baisses passagères pour viser plus haut.',level:3},
+  {id:'audacieux',label:'Audacieux',desc:'Je cherche le maximum, même si ça secoue fort.',level:4},
+];
+export const SECTORS=['Tech','Crypto','Luxe','Énergie','Santé','Industrie','Banques','Immobilier','ETF Monde'] as const;
+export const START_BANDS=['Moins de 1 000 €','1 000 – 5 000 €','5 000 – 20 000 €','Plus de 20 000 €'] as const;
+export const HORIZONS=['1 an','3 ans','5 ans','10 ans +'] as const;
+export const EXPERIENCES=['Jamais','Un peu','Souvent'] as const;
+
+export type QxProfile={firstName:string,lastName:string,sectors:string[],risk:RiskProfile,startBand:string,monthly:number,horizon:string,experience:string,
+  watchlist:string[],/** Case « version test » cochée. */ackAt:number,created:number,updated:number};
+
+/** Indicateur créé par l’utilisateur, dessiné sur le graphique. */
+export type IndicatorKind='ema'|'sma'|'high'|'low';
+export type QxIndicator={id:string,name:string,kind:IndicatorKind,period:number,color:string,created:number};
+export const INDICATOR_COLORS=['#F472B6','#F7B955','#5EC2F2','#B39DDB','#F4F4F5'] as const;
+
+export type AlertKind='rsi_below'|'rsi_above'|'price_below'|'price_above';
+export type QxAlert={id:string,ticker:string,kind:AlertKind,value:number,timeframe:string,created:number,triggeredAt?:number};
+
+/** Applis qu’on peut relier (connexion simulée pour l’instant). */
+export type BrokerId='traderepublic'|'n26'|'revolut'|'ibkr'|'coinbase'|'binance';
+export const BROKERS:{id:BrokerId,name:string,kind:string}[]=[
+  {id:'traderepublic',name:'Trade Republic',kind:'Actions et ETF'},
+  {id:'n26',name:'N26',kind:'Compte courant'},
+  {id:'revolut',name:'Revolut',kind:'Compte et actions'},
+  {id:'ibkr',name:'Interactive Brokers',kind:'Actions US'},
+  {id:'coinbase',name:'Coinbase',kind:'Crypto'},
+  {id:'binance',name:'Binance',kind:'Crypto'},
+];
+/** `balanceEur` : solde de démonstration fourni par le connecteur simulé. */
+export type QxAccount={provider:BrokerId,name:string,kind:string,balanceEur:number,connectedAt:number,simulated:true};
+
+export type PlanSlice={label:string,pct:number,tickers:string[],why:string};
+export type PlanBuy={ticker:string,amountEur:number,reason:string};
+/** Plan proposé par Herzig (outil proposer_plan), validé par le serveur avant tout affichage ou exécution démo. */
+export type PlanProposal={title:string,risk:RiskProfile,initialEur:number,monthlyEur:number,day:number,horizonYears:number,guardrailPct:number,
+  slices:PlanSlice[],buys:PlanBuy[]};
+export type QxPlan=PlanProposal&{id:string,status:'actif'|'pause',source:string,created:number,/** Prochain versement (ms), 0 sans versement. */nextContribution:number};
+
+export type QxReport={week:string,perfPct:number,text:string,created:number};
+
+export type HerzigScreen='herzig'|'graphiques'|'strategies';
+export type QxMessage={id:string,role:'user'|'assistant',text:string,/** Instant d’envoi (ms). */at?:number};
+
+/** Action d’Herzig, validée par le serveur, transmise dans sa réponse sous forme d’un bloc ```herzig {json}```. */
+export type StandardIndicator='ma50'|'ma200'|'bb'|'rsi'|'macd'|'vol';
+export type HerzigAction=
+  |{type:'choices',data:{choix:string[]}}
+  |{type:'plan',data:PlanProposal}
+  |{type:'indicator_toggle',data:{key:StandardIndicator,visible:boolean}}
+  |{type:'indicator_create',data:{name:string,kind:IndicatorKind,period:number,color:string}}
+  |{type:'alert',data:{ticker:string,kind:AlertKind,value:number}}
+  |{type:'strategy',data:StrategyRules};
+
+export type QxState={
+  profile:QxProfile|null,
+  portfolio:PortfolioState,
+  agent:AgentState,
+  strategies:Strategy[],
+  indicators:QxIndicator[],
+  alerts:QxAlert[],
+  accounts:QxAccount[],
+  plans:QxPlan[],
+  reports:QxReport[],
+  threads:Record<HerzigScreen,QxMessage[]>,
+  /** « QuantX » choisi chez Herzig (compte démo de 10 000 €) plutôt que des comptes reliés. */
+  viaApp:boolean,
+};
+
+/** Scénarios affichés sous un plan : hypothèses de rendement annuel fixées par le code, jamais une promesse. */
+export const SCENARIO_RATES:Record<RiskProfile,[number,number,number]>={prudent:[-.01,.02,.04],equilibre:[-.02,.03,.06],dynamique:[-.04,.045,.08],audacieux:[-.07,.055,.11]};
+export function scenarios(p:Pick<PlanProposal,'initialEur'|'monthlyEur'|'horizonYears'|'risk'>){
+  const months=Math.max(1,Math.round(p.horizonYears*12));
+  const grow=(rate:number)=>{let v=p.initialEur;const m=Math.pow(1+rate,1/12)-1;for(let i=0;i<months;i++)v=v*(1+m)+p.monthlyEur;return v};
+  const [low,mid,high]=SCENARIO_RATES[p.risk];
+  return {paid:p.initialEur+p.monthlyEur*months,low:grow(low),mid:grow(mid),high:grow(high),rates:[low,mid,high] as const};
+}

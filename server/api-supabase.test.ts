@@ -26,7 +26,9 @@ type Profile={id:string,email:string,name:string,role:'student'|'admin',status:'
 function fakeSupabase(){
   const users=new Map<string,Profile&{password:string}>();
   const used=new Map<string,number>();
-  const requests=new Map<number,{user:string,status:string,refund?:boolean,cost?:number,model?:string}>();
+  const omUsed=new Map<string,number>();
+  const workspace=new Map<string,Map<string,{user:string,row:Record<string,unknown>}>>(['openmind_projects','openmind_threads','code_reviews'].map(t=>[t,new Map()]));
+  const requests=new Map<number,{user:string,status:string,refund?:boolean,cost?:number,model?:string,bucket?:'daily'|'openmind'}>();
   const conversations=new Map<string,{user:string,body:Record<string,unknown>}>();
   const refresh=new Map<string,string>();
   const calls:string[]=[];
@@ -34,7 +36,7 @@ function fakeSupabase(){
   const banned=new Set<string>();
   let nextId=1;
   const limit=(p:Profile)=>p.role==='admin'?null:4;
-  const quota=(id:string)=>{const p=users.get(id)!,l=limit(p),u=used.get(id)??0;return {limit:l,used:u,remaining:l===null?null:Math.max(0,l-u),resetAt:'2026-10-14T22:00:00Z'}};
+  const quota=(id:string)=>{const p=users.get(id)!,l=limit(p),u=used.get(id)??0,o=omUsed.get(id)??0;return {limit:l,used:u,remaining:l===null?null:Math.max(0,l-u),resetAt:'2026-10-14T22:00:00Z',openmind:l===null?null:{limit:4,used:o,remaining:Math.max(0,4-o)}}};
   const context=(id:string)=>{const p=users.get(id);return p?{user:{id:p.id,email:p.email,name:p.name,role:p.role,status:p.status},quota:quota(id)}:null};
   const session=(p:Profile)=>{const rt=randomUUID();refresh.set(rt,p.id);return {access_token:accessToken(p.id,p.email),refresh_token:rt,expires_in:3600,user:{id:p.id,email:p.email}}};
   const tokenUser=(h:Record<string,string>)=>{
@@ -82,16 +84,18 @@ function fakeSupabase(){
         case 'ai_begin':{
           const p=users.get(body.p_user)!;
           if([...requests.values()].some(r=>r.user===p.id&&r.status==='pending'))return json({ok:false,code:'busy',quota:quota(p.id)});
-          const q=quota(p.id);
-          if(q.remaining!==null&&q.remaining<=0)return json({ok:false,code:'quota',quota:q});
-          used.set(p.id,(used.get(p.id)??0)+1);
-          const id=nextId++;requests.set(id,{user:p.id,status:'pending'});
+          const q=quota(p.id),bucket=['alma','review'].includes(body.p_kind)&&q.openmind?'openmind':'daily';
+          if(bucket==='openmind'&&q.openmind!.remaining<=0)return json({ok:false,code:'openmind_quota',quota:q});
+          if(bucket==='daily'&&q.remaining!==null&&q.remaining<=0)return json({ok:false,code:'quota',quota:q});
+          const counter=bucket==='openmind'?omUsed:used;
+          counter.set(p.id,(counter.get(p.id)??0)+1);
+          const id=nextId++;requests.set(id,{user:p.id,status:'pending',bucket});
           return json({ok:true,requestId:id,quota:quota(p.id)});
         }
         case 'ai_finish':{
           const r=requests.get(body.p_request)!;
           Object.assign(r,{status:body.p_status,refund:body.p_refund,cost:body.p_cost_usd,model:body.p_model});
-          if(body.p_refund)used.set(r.user,(used.get(r.user)??1)-1);
+          if(body.p_refund){const counter=r.bucket==='openmind'?omUsed:used;counter.set(r.user,(counter.get(r.user)??1)-1)}
           return json(quota(r.user));
         }
         case 'save_conversation':{
@@ -103,6 +107,19 @@ function fakeSupabase(){
         case 'delete_my_conversations':{const uid=tokenUser(h);let n=0;for(const [k,c] of conversations)if(c.user===uid){conversations.delete(k);n++}return json(n)}
         case 'export_my_data':{const uid=tokenUser(h);return json({profile:{email:users.get(uid)?.email},conversations:[...conversations.values()].filter(c=>c.user===uid).map(c=>c.body)})}
       }
+    }
+    const table=workspace.get(path.slice('/rest/v1/'.length));
+    if(table){
+      // RLS simulée : chacun ne voit et ne modifie que ses lignes.
+      const uid=tokenUser(h);
+      if(!uid)return json({code:'42501',message:'permission denied'},403);
+      if(init?.method==='POST'){
+        const existing=table.get(body.id);
+        if(existing&&existing.user!==uid)return json({code:'42501',message:'new row violates row-level security policy'},403);
+        table.set(body.id,{user:uid,row:body});return json(undefined,201);
+      }
+      if(init?.method==='DELETE'){const id=url.searchParams.get('id')!.replace('eq.','');const r=table.get(id);if(r?.user===uid){table.delete(id);return json([{id}])}return json([])}
+      return json([...table.values()].filter(r=>r.user===uid).map(r=>r.row));
     }
     if(path==='/rest/v1/profiles'&&service){
       const email=url.searchParams.get('email')?.replace('eq.','');
@@ -116,7 +133,7 @@ function fakeSupabase(){
     }
     return json({message:'route inconnue '+path},404);
   }) as typeof fetch;
-  return {f,users,requests,conversations,used,calls,logs,banned};
+  return {f,users,requests,conversations,used,omUsed,workspace,calls,logs,banned};
 }
 
 function fakeLlm(opts:{fail?:boolean}={}):LlmClient{
@@ -325,5 +342,42 @@ test('Supabase : compte banni, session coupée, requêtes et connexion refusées
   // Débanni : tout revient.
   p.status='active';t.sb.banned.delete(p.id);
   assert.equal((await t.call('/api/auth/login',{body:{email:'lea@ecole.fr',password:'motdepasse123'}})).status,200);
+  await t.close();
+});
+
+test('Supabase : ALMA et revues comptées à part (4/jour), refus clair, remboursement', async()=>{
+  const t=await setup();
+  const {cookies}=await t.call('/api/auth/signup',{body:{email:'alma@ecole.fr',password:'motdepasse123'},headers:{'x-forwarded-for':'10.0.0.1'}});
+  const alma=(mode:string)=>t.call('/api/chat',{cookie:cookies,body:{conversationId:randomUUID(),effort:'moyen',mode,messages:[{role:'user',content:'Mon site de foot'}]}});
+  for(const mode of ['alma','review','alma','alma'])assert.equal((await alma(mode)).status,200);
+  const blocked=await alma('alma');
+  assert.equal(blocked.status,429);assert.equal(blocked.json().code,'openmind_quota');
+  assert.match(blocked.json().error,/BASIC/);
+  assert.equal(t.sb.used.get([...t.sb.users.keys()][0])??0,0,'quota du chat intact');
+  assert.equal((await t.ask(cookies,'Une question de chat')).status,200);
+  assert.deepEqual((await t.call('/api/openmind/access',{cookie:cookies})).json().alma,{limit:4,used:4,remaining:0});
+  await t.close();
+});
+
+test('Supabase : espace OpenMind privé (projets, conversations, revues), validé par le serveur', async()=>{
+  const t=await setup();
+  const a=(await t.call('/api/auth/signup',{body:{email:'projets@ecole.fr',password:'motdepasse123'},headers:{'x-forwarded-for':'10.0.0.2'}})).cookies;
+  const b=(await t.call('/api/auth/signup',{body:{email:'tom@ecole.fr',password:'motdepasse123'},headers:{'x-forwarded-for':'10.0.0.3'}})).cookies;
+  const pid=randomUUID(),tid=randomUUID(),rid=randomUUID();
+  assert.equal((await t.call(`/api/openmind/projects/${pid}`,{method:'PUT',cookie:a,body:{name:'Mon site',created:1,updated:1}})).status,200);
+  assert.equal((await t.call(`/api/openmind/projects/${randomUUID()}`,{method:'PUT',cookie:a,body:{name:'  '}})).status,400,'nom vide refusé');
+  assert.equal((await t.call(`/api/openmind/threads/${tid}`,{method:'PUT',cookie:a,body:{projectId:pid,title:'Accueil',mode:'alma',messages:[{id:'m1',role:'user',text:'Salut',images:['images/a.jpg']}]}})).status,200);
+  assert.equal((await t.call(`/api/openmind/reviews/${rid}`,{method:'PUT',cookie:a,body:{projectId:pid,original:'<p>x',corrected:'<p>x</p>',corrections:[{lines:'1',problem:'p',fix:'f',why:'w'}]}})).status,200);
+  assert.equal((await t.call(`/api/openmind/reviews/${randomUUID()}`,{method:'PUT',cookie:a,body:{projectId:pid,original:''}})).status,400,'revue sans code refusée');
+  const ws=(await t.call('/api/openmind/workspace',{cookie:a})).json();
+  assert.equal(ws.projects[0].name,'Mon site');
+  assert.equal(ws.threads[0].messages[0].images[0],'images/a.jpg');
+  assert.equal(ws.reviews[0].corrections[0].why,'w');
+  const other=(await t.call('/api/openmind/workspace',{cookie:b})).json();
+  assert.deepEqual([other.projects.length,other.threads.length,other.reviews.length],[0,0,0],'un autre compte ne voit rien');
+  assert.equal((await t.call(`/api/openmind/projects/${pid}`,{method:'PUT',cookie:b,body:{name:'Volé'}})).status,403,'pas d’écriture chez un autre');
+  assert.equal((await t.call(`/api/openmind/projects/${pid}`,{method:'DELETE',cookie:b})).json().deleted,0);
+  assert.equal((await t.call(`/api/openmind/projects/${pid}`,{method:'DELETE',cookie:a})).json().deleted,1);
+  assert.equal((await t.call('/api/openmind/workspace')).status,401);
   await t.close();
 });

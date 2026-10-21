@@ -1,5 +1,7 @@
 # Alexandrie
 
+> **Pour les IA et les nouveaux contributeurs :** commence par `CLAUDE.md`, puis `docs/ARCHITECTURE.md` et `docs/PRODUIT.md`. Ce README date du prototype (avant le serveur, Supabase et l'API Claude) : certaines parties sont dépassées.
+
 Prototype React + TypeScript, interface française, clair/sombre. Les fichiers de marque fournis sont conservés dans `public/assets`, sans redessin ; recadrage et adaptation au thème en CSS.
 
 ## Développement
