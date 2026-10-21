@@ -178,7 +178,8 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
           </div>
           <div className="qx-chart-area">
             <TradingChart key={`${ticker}-${tf}-${fit}`} candles={candles} ticker={ticker} tf={tf} shown={shown} customs={customs} type={type}
-              tool={tool} onToolDone={()=>setTool('cross')} drawings={drawings} onDrawings={saveDrawings} signals={strategySignals}/>
+              tool={tool} onToolDone={()=>setTool('cross')} drawings={drawings} onDrawings={saveDrawings} signals={strategySignals}
+              levels={held?{entry:held.avg,sl:bracket?.sl,tp:bracket?.tp}:{}}/>
             <div className="qx-attrib">
               <span>{strategy?<span className="qx-signals-note">Signaux de « {strategy.name} » sur son test de 6 mois : flèche verte = achat, rouge = vente.</span>:`${inst.name} · cours simulés de démonstration`}</span>
               <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">Charting by TradingView</a>

@@ -30,9 +30,12 @@ const F={year:paris({year:'numeric'}),month:paris({month:'short'}),day:paris({da
 const sec=(ms:number)=>Math.floor(ms/1000) as UTCTimestamp;
 const line=(c:Candle[],v:(number|null)[])=>c.flatMap((x,i)=>v[i]===null||v[i]===undefined?[]:[{time:sec(x.t),value:v[i]!}]);
 
-export function TradingChart({candles,ticker,tf,shown,customs,type,tool,onToolDone,drawings,onDrawings,signals}:{
+/** Niveaux de la position manuelle : prix d’achat moyen, stop loss, take profit (devise de l’actif). */
+export type Levels={entry?:number,sl?:number,tp?:number};
+
+export function TradingChart({candles,ticker,tf,shown,customs,type,tool,onToolDone,drawings,onDrawings,signals,levels={}}:{
   candles:Candle[],ticker:string,tf:Timeframe,shown:Set<StandardIndicator>,customs:QxIndicator[],type:'candles'|'line',
-  tool:Tool,onToolDone:()=>void,drawings:Drawing[],onDrawings:(d:Drawing[])=>void,signals:Signal[]}){
+  tool:Tool,onToolDone:()=>void,drawings:Drawing[],onDrawings:(d:Drawing[])=>void,signals:Signal[],levels?:Levels}){
   const host=useRef<HTMLDivElement>(null);
   const api=useRef<{chart:IChartApi,main:ISeriesApi<SeriesType>,volume:ISeriesApi<'Histogram'>|null}|null>(null);
   const [hover,setHover]=useState<number|null>(null);
@@ -110,6 +113,14 @@ export function TradingChart({candles,ticker,tf,shown,customs,type,tool,onToolDo
     return()=>{cancelAnimationFrame(raf);api.current=null;chart.remove()};
   // Dépend seulement de la structure : les nouvelles bougies passent par l’effet suivant, sans tout redessiner.
   },[structure]);
+
+  // Lignes de la position : recréées quand un niveau change ou quand le graphique est reconstruit.
+  useEffect(()=>{
+    const main=api.current?.main;if(!main)return;
+    const lines=([['entry','Achat','rgba(244,244,245,0.55)',LineStyle.Dotted],['sl','Stop loss',C.down,LineStyle.Dashed],['tp','Take profit',C.up,LineStyle.Dashed]] as const)
+      .flatMap(([k,title,color,lineStyle])=>levels[k]!==undefined?[main.createPriceLine({price:levels[k]!,color,lineStyle,lineWidth:k==='entry'?1:2,axisLabelVisible:true,title})]:[]);
+    return()=>{for(const l of lines)try{main.removePriceLine(l)}catch{}};
+  },[structure,levels.entry,levels.sl,levels.tp]);
 
   // Cotation en direct : la dernière bougie suit le prix sans redessiner tout le graphique.
   useEffect(()=>{
