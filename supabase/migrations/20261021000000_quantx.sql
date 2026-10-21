@@ -61,7 +61,7 @@ create table public.quantx_orders (
   fee_eur     numeric not null,
   pnl_eur     numeric,
   source      text not null check (source in ('agent','manuel','herzig')),
-  reason      text check (char_length(reason) <= 600),
+  reason      text check (char_length(reason) <= 2000),
   strategy_id text check (char_length(strategy_id) <= 64),
   demo        boolean not null default true check (demo),
   primary key (user_id, id)
