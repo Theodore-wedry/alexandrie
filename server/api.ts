@@ -12,12 +12,12 @@ import {REVIEW_PROMPT} from './review-prompt.ts';
 import {OPENMIND_FREE_DAILY, type OpenMindQuota} from './openmind-workspace.ts';
 import {createNormalCheckout, normalAccess, priceLabel, type OpenMindPricing} from './openmind-pricing.ts';
 import {QUANTX_ASK_PROMPT, QUANTX_RULES_PROMPT} from './quantx-prompt.ts';
-import {quantxAllowed} from './quantx-access.ts';
+import {quantxAllowed, quantxBoostFor, type QuantXBoost} from './quantx-access.ts';
 import {freshAgent} from '../src/lib/quantx/agent-engine.ts';
 import {CAPITAL, fresh} from '../src/lib/quantx/ledger.ts';
 import {BROKERS, type HerzigScreen} from '../src/lib/quantx/model.ts';
 import {actionBlock, cleanChartView, HERZIG_TOOLS, herzigAction, herzigContext, herzigSystem} from './herzig.ts';
-import {cleanAlert, cleanIndicator, cleanPlan, cleanProfile, cleanStrategy, cleanThread, cashMove, cleanBracket, executePlan, putBracket, id as qxId, manualOrder, nextMonthly, QuantXError, SCREENS, sync, syncAgent, tickers, toState, type QxStored} from './quantx-model.ts';
+import {cleanAlert, cleanIndicator, cleanPlan, cleanProfile, cleanStrategy, cleanThread, cashMove, cleanBracket, executePlan, putBracket, id as qxId, manualOrder, nextMonthly, QuantXError, SCREENS, sync, syncAgent, tickers, toState, withBoost, type QxStored} from './quantx-model.ts';
 import {fileQuantX} from './quantx-store.ts';
 import {createLogoService} from './quantx-logos.ts';
 
@@ -56,6 +56,8 @@ export type TwoFactorGate={
 export type ApiDeps={store:Store,auth:AuthEnv,apiKey:()=>string,client:(key:string)=>LlmClient,now?:()=>Date,db?:DataStore|null,twoFactor?:TwoFactorGate|null,
   /** Comptes ayant accès à QuantX en plus de l’administrateur ; absent : l’administrateur seul. */
   quantx?:()=>string[],
+  /** Données fictives des positions d’Herzig (QUANTX_BOOST), null : coupé. */
+  quantxBoost?:()=>QuantXBoost|null,
   /** Clé du fournisseur de logos (LOGO_DEV_KEY) et requêtes vers lui (remplaçables dans les tests). */
   logoKey?:()=>string,logoFetch?:typeof fetch,
   /** Tarifs d’OpenMind ; absent : aucun compte concerné. */
@@ -264,30 +266,37 @@ export function createApi(deps:ApiDeps){
   const logo=createLogoService({key:()=>deps.logoKey?.()??'',cache:quantxStore.logo,fetchImpl:deps.logoFetch});
   const FORBIDDEN_QX='QuantX n’est pas ouvert à ce compte.';
   /** Compte connecté ayant accès à QuantX (identifiant de son profil : interne pour l’administrateur en mode Supabase). */
-  async function quantxUser(req:IncomingMessage,res:ServerResponse):Promise<{id:string,email:string}>{
-    if(!db){const u=requireUser(req);if(!quantxFor(u.email,u.role==='admin'))throw new HttpError(403,'forbidden',FORBIDDEN_QX);return {id:u.id,email:u.email}}
+  type QxUser={id:string,email:string,paying:boolean};
+  /** Offre payante, lue côté serveur : `plan` (fichier) ou compteur ALMA absent hors admin (Supabase : seul le plan Gratuit en a un). */
+  const payingDb=(ctx:UserContext)=>ctx.user.role!=='admin'&&!ctx.quota.openmind;
+  const boostOf=(u:QxUser)=>quantxBoostFor(u.email,u.paying,deps.quantxBoost?.()??null);
+  async function quantxUser(req:IncomingMessage,res:ServerResponse):Promise<QxUser>{
+    if(!db){const u=requireUser(req);if(!quantxFor(u.email,u.role==='admin'))throw new HttpError(403,'forbidden',FORBIDDEN_QX);return {id:u.id,email:u.email,paying:(u.plan??'gratuit')!=='gratuit'}}
     const who=await whoDb(req,res);
     if(!who)throw new HttpError(401,'auth','Connecte-toi pour continuer.');
     const ctx=await contextDb(who);
     if(who.kind!=='admin'&&!quantxFor(ctx.user.email,false))throw new HttpError(403,'forbidden',FORBIDDEN_QX);
-    return {id:ctx.user.id,email:ctx.user.email};
+    return {id:ctx.user.id,email:ctx.user.email,paying:payingDb(ctx)};
   }
   /**
    * Lecture, mise à jour (versements, agent, compte rendu), modification puis écriture. En cas de conflit
    * (le portefeuille a changé entre-temps, autre onglet), on relit et on rejoue une fois.
    */
-  async function quantxMutate(userId:string,change:(s:QxStored,t:number)=>QxStored|Promise<QxStored>=s=>s){
+  async function quantxMutate(user:QxUser,change:(s:QxStored,t:number)=>QxStored|Promise<QxStored>=s=>s){
+    const boost=boostOf(user);
     for(let attempt=0;attempt<2;attempt++){
-      const t=now().getTime(),loaded=await quantxStore.load(userId);
-      const next=await change(sync(loaded,t).stored,t);
-      if(await quantxStore.save(userId,next,loaded))return toState(next,t);
+      const t=now().getTime(),loaded=await quantxStore.load(user.id);
+      const next=await change(sync(loaded,t,boost).stored,t);
+      if(await quantxStore.save(user.id,next,loaded))return toState(next,t,boost);
     }
     throw new HttpError(409,'conflict','Ton portefeuille vient d’être modifié ailleurs. Recharge la page.');
   }
   /** Herzig : consignes et contexte construits ici à partir des données du serveur, outils de l’écran demandé. */
-  async function herzigFor(userId:string,body:ChatBody){
+  async function herzigFor(user:QxUser,body:ChatBody){
     const q=body.quantx??{},screen=(SCREENS as unknown[]).includes(q.screen)?q.screen as HerzigScreen:'herzig';
-    const t=now().getTime(),stored=sync(await quantxStore.load(userId),t).stored,cash=stored.portfolio?.cash??CAPITAL;
+    const t=now().getTime(),boost=boostOf(user),synced=sync(await quantxStore.load(user.id),t,boost).stored;
+    // Herzig lit les mêmes chiffres que le Portefeuille.
+    const stored={...synced,portfolio:synced.portfolio&&withBoost(synced.portfolio,boost)},cash=stored.portfolio?.cash??CAPITAL;
     return {system:herzigSystem(screen,await herzigContext(stored,screen,cleanChartView(q.chart),t)),
       tools:{defs:HERZIG_TOOLS[screen],block:(name:string,raw:string)=>{const a=herzigAction(screen,name,raw,cash);return a?actionBlock(a):null}}};
   }
@@ -311,7 +320,7 @@ export function createApi(deps:ApiDeps){
       res.end(l.body);return true;
     }
     const user=await quantxUser(req,res);
-    const done=async(change?:(s:QxStored,t:number)=>QxStored|Promise<QxStored>,extra:Record<string,unknown>={})=>(send(res,200,{state:await quantxMutate(user.id,change),...extra}),true);
+    const done=async(change?:(s:QxStored,t:number)=>QxStored|Promise<QxStored>,extra:Record<string,unknown>={})=>(send(res,200,{state:await quantxMutate(user,change),...extra}),true);
     const body=async()=>method==='GET'||method==='DELETE'?{}:await readBody(req) as Record<string,unknown>;
     const item=/^\/api\/quantx\/(strategies|indicators|alerts|plans|accounts|threads)\/([A-Za-z0-9-]{1,64})$/.exec(url);
 
@@ -342,7 +351,7 @@ export function createApi(deps:ApiDeps){
     if(url==='/api/quantx/plans'&&method==='POST'){
       const b=await body();
       let result:ReturnType<typeof executePlan>|null=null;
-      const state=await quantxMutate(user.id,(s,t)=>{
+      const state=await quantxMutate(user,(s,t)=>{
         const pf=s.portfolio??fresh(t),plan=cleanPlan(b.plan,pf.cash);
         result=executePlan(pf,plan,t);
         const source=s.viaApp||!s.accounts.length?'ton compte QuantX':`ton compte ${BROKERS.find(x=>x.id===s.accounts[0].provider)!.name}`;
@@ -494,7 +503,7 @@ export function createApi(deps:ApiDeps){
     // OpenMind écrit des fichiers entiers, QuantX des règles structurées : jamais sur le plus petit modèle.
     if(mode&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('OpenMind')}
     if(quantx&&quantx!=='ask'&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('QuantX')}
-    const herzig=quantx==='herzig'?await herzigFor(userId,body):null;
+    const herzig=quantx==='herzig'?await herzigFor({id:userId,email:account.user.email,paying:payingDb(account)},body):null;
     const system=herzig?.system??systemPrompt(body,who.kind==='admin',quantx);
     const chars=system.length+lastText.length+previous.reduce((n,m)=>n+m.content.length,0);
     const inputTokens=estimateInputTokens(chars,files.route);
@@ -806,7 +815,7 @@ export function createApi(deps:ApiDeps){
       requireNormalAccess(mode,user.email);
       if(mode&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('OpenMind')}
       if(quantx&&quantx!=='ask'&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('QuantX')}
-      const herzig=quantx==='herzig'?await herzigFor(user.id,body):null;
+      const herzig=quantx==='herzig'?await herzigFor({id:user.id,email:user.email,paying:(user.plan??'gratuit')!=='gratuit'},body):null;
       const system=herzig?.system??systemPrompt(body,user.role==='admin',quantx);
       const chars=system.length+lastText.length+previous.reduce((n,m)=>n+m.content.length,0);
       const inputTokens=estimateInputTokens(chars,files.route);

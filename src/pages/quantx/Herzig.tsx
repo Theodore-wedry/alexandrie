@@ -70,7 +70,7 @@ export function Herzig({nav,state}:{nav:(p:string)=>void,state:QxState}){
         <button className="qx-btn" onClick={()=>nav('/quantx/portefeuille')}>Voir mon portefeuille</button>
       </aside>
     </div>
-    <Disclaimer>Version test : Herzig prend les positions en démo · ses propositions ne constituent pas un conseil en investissement</Disclaimer>
+    <Disclaimer>Version test : Herzig prend les positions en démo{state.portfolio.boost?' · données fictives':''} · ses propositions ne constituent pas un conseil en investissement</Disclaimer>
   </main>;
 }
 

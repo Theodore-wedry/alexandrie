@@ -1,13 +1,14 @@
 import {freshAgent, runAgent} from '../src/lib/quantx/agent-engine.ts';
 import {backtest} from '../src/lib/quantx/backtest.ts';
 import {fmtEur, fmtPct} from '../src/lib/quantx/format.ts';
-import {apply, capitalAt, fresh, roundQty, valueAt} from '../src/lib/quantx/ledger.ts';
+import {apply, capitalAt, fresh, roundQty, unitPrice, valueAt} from '../src/lib/quantx/ledger.ts';
 import {DAY, instrument, local, priceAt, toEur, utcOf} from '../src/lib/quantx/mock/sim.ts';
 import {BROKERS, EXPERIENCES, HORIZONS, INDICATOR_COLORS, RISK_PROFILES, SECTORS, START_BANDS, type AlertKind, type BrokerId, type HerzigScreen, type QxBracket, type IndicatorKind,
   type PlanProposal, type QxAlert, type QxIndicator, type QxMessage, type QxPlan, type QxProfile, type QxReport, type QxState, type RiskProfile} from '../src/lib/quantx/model.ts';
 import {TRADABLE, sanitizeRules} from '../src/lib/quantx/strategies.ts';
 import type {AgentState, PortfolioState, Side, Strategy, StrategyStatus} from '../src/lib/quantx/types.ts';
 import {simulatedBroker} from './brokers/simulated.ts';
+import {boostFactor, type BoostConfig} from '../src/lib/quantx/boost.ts';
 
 /**
  * Règles de QuantX côté serveur, en fonctions pures : validation de tout ce qui vient du navigateur ou de l’IA,
@@ -224,7 +225,9 @@ export function weeklyReport(pf:PortfolioState,now:number):QxReport|null{
   if(pf.startedAt>from||!pf.trades.length)return null;
   const v0=valueAt(pf,from),v1=valueAt(pf,at)-(capitalAt(pf,at)-capitalAt(pf,from));
   const perfPct=(v1/v0-1)*100;
-  const moves=[...new Set(pf.positions.map(p=>p.ticker))].map(t=>({t,chg:(priceAt(t,at)/priceAt(t,from)-1)*100})).sort((a,b)=>b.chg-a.chg);
+  // Positions d’Herzig en données fictives : leur propre cours de valorisation, comme dans le Portefeuille.
+  const factor=boostFactor(pf),seen=new Set<string>();
+  const moves=pf.positions.filter(p=>!seen.has(p.ticker)&&seen.add(p.ticker)).map(p=>({t:p.ticker,chg:(unitPrice(pf,p,at,factor)/unitPrice(pf,p,from,factor)-1)*100})).sort((a,b)=>b.chg-a.chg);
   const orders=pf.trades.filter(t=>t.at>from&&t.at<=at).length;
   const parts=[`Semaine ${perfPct>=0?'en hausse':'en baisse'} de ${fmtPct(perfPct,1)} (${fmtEur(v1-v0)}).`];
   if(moves.length){
@@ -241,8 +244,8 @@ export function weeklyReport(pf:PortfolioState,now:number):QxReport|null{
  * À chaque lecture de l’état : versements programmés échus (12 au plus), agent rejoué jusqu’à maintenant, compte rendu du lundi.
  * Renvoie l’état à jour et `changed` s’il faut l’enregistrer.
  */
-export function sync(stored:QxStored,now:number):{stored:QxStored,changed:boolean}{
-  let pf=stored.portfolio??fresh(now),changed=!stored.portfolio;
+export function sync(stored:QxStored,now:number,boost:BoostConfig|null=null):{stored:QxStored,changed:boolean}{
+  let pf=withBoost(stored.portfolio??fresh(now),boost),changed=!stored.portfolio;
   const plans=stored.plans.map(plan=>{
     if(plan.status!=='actif'||!plan.monthlyEur||!plan.nextContribution)return plan;
     let next=plan.nextContribution;
@@ -262,15 +265,22 @@ export function sync(stored:QxStored,now:number):{stored:QxStored,changed:boolea
   let reports=stored.reports;
   const report=weeklyReport(pf,now);
   if(report&&!reports.some(r=>r.week===report.week)){reports=[report,...reports].slice(0,26);changed=true}
-  return {stored:{...stored,portfolio:pf,agent,plans,reports,brackets:guarded.brackets},changed};
+  // `boost` n’est jamais enregistré : il est reposé à chaque lecture d’après la configuration du serveur.
+  return {stored:{...stored,portfolio:changed?withBoost(pf,null):stored.portfolio&&withBoost(stored.portfolio,null),agent,plans,reports,brackets:guarded.brackets},changed};
+}
+/** Données fictives posées (ou retirées) par le serveur : seule source de `portfolio.boost`. */
+export function withBoost(pf:PortfolioState,boost:BoostConfig|null):PortfolioState{
+  if(boost)return {...pf,boost};
+  if(!pf.boost)return pf;
+  const {boost:_b,...rest}=pf;return rest;
 }
 
 /** État envoyé au navigateur : soldes des comptes reliés lus auprès du connecteur (simulé), fils de discussion complets. */
-export async function toState(stored:QxStored,now:number):Promise<QxState>{
+export async function toState(stored:QxStored,now:number,boost:BoostConfig|null=null):Promise<QxState>{
   const accounts=await Promise.all(stored.accounts.map(async a=>{
     const meta=BROKERS.find(b=>b.id===a.provider)!,bal=await simulatedBroker.balances(a.provider);
     return {provider:a.provider,name:meta.name,kind:meta.kind,balanceEur:bal.totalEur,connectedAt:a.connectedAt,simulated:true as const};
   }));
-  return {profile:stored.profile,portfolio:stored.portfolio??fresh(now),agent:stored.agent,strategies:stored.strategies,indicators:stored.indicators,alerts:stored.alerts,brackets:stored.brackets??[],
+  return {profile:stored.profile,portfolio:withBoost(stored.portfolio??fresh(now),boost),agent:stored.agent,strategies:stored.strategies,indicators:stored.indicators,alerts:stored.alerts,brackets:stored.brackets??[],
     accounts,plans:stored.plans,reports:stored.reports,threads:{herzig:stored.threads.herzig??[],graphiques:stored.threads.graphiques??[],strategies:stored.threads.strategies??[]},viaApp:stored.viaApp};
 }

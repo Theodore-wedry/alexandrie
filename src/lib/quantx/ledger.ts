@@ -1,3 +1,4 @@
+import {boostFactor, boostPrice, boosted} from './boost.ts';
 import {instrument, local, priceAt, toEur, utcOf} from './mock/sim.ts';
 import type {OrderSource, PortfolioState, Position, Side, Trade} from './types.ts';
 
@@ -23,8 +24,10 @@ function insert(trades:Trade[],t:Trade){let i=trades.length;while(i>0&&trades[i-
 export function apply(state:PortfolioState,o:Order):Applied{
   const inst=instrument(o.ticker),qty=roundQty(o.ticker,o.qty);
   if(!(qty>0))return {state,error:inst.kind==='crypto'?'Quantité trop faible.':'La quantité doit être d’au moins une action.'};
-  const price=o.price??priceAt(o.ticker,o.at),valueEur=toEur(price*qty,inst.currency,o.at),feeEur=valueEur*FEE;
   const pos=state.positions.find(p=>p.ticker===o.ticker&&p.source===o.source);
+  // Vente d’une position d’Herzig en données fictives : au cours de valorisation, pas au cours du marché.
+  const price=o.side==='vente'&&pos&&boosted(state,pos.source)?boostPrice(state,pos,o.at,boostFactor(state)):o.price??priceAt(o.ticker,o.at);
+  const valueEur=toEur(price*qty,inst.currency,o.at),feeEur=valueEur*FEE;
   const id=`${o.at.toString(36)}-${o.ticker}-${state.trades.length}`;
   if(o.side==='achat'){
     if(valueEur+feeEur>state.cash+1e-6)return {state,error:'Liquidités insuffisantes pour cet ordre.'};
@@ -49,25 +52,41 @@ export const capitalAt=(state:PortfolioState,t=Infinity)=>state.initial+(state.d
 export function valueAt(state:PortfolioState,t:number){
   if(t<state.startedAt)return state.initial;
   let cash=capitalAt(state,t);
-  const held=new Map<string,number>();
+  // Lignes par actif et par origine, comme les positions (prix moyen et date d’ouverture servent aux données fictives).
+  const held=new Map<string,Position>();
   for(const tr of state.trades){
     if(tr.at>t)break;
-    if(tr.side==='achat'){cash-=tr.valueEur+tr.feeEur;held.set(tr.ticker,(held.get(tr.ticker)??0)+tr.qty)}
-    else{cash+=tr.valueEur-tr.feeEur;held.set(tr.ticker,(held.get(tr.ticker)??0)-tr.qty)}
+    const k=`${tr.ticker}|${tr.source}`,l=held.get(k);
+    if(tr.side==='achat'){
+      cash-=tr.valueEur+tr.feeEur;
+      held.set(k,l?{...l,qty:l.qty+tr.qty,avg:(l.avg*l.qty+tr.price*tr.qty)/(l.qty+tr.qty),costEur:l.costEur+tr.valueEur+tr.feeEur}
+        :{ticker:tr.ticker,qty:tr.qty,avg:tr.price,costEur:tr.valueEur+tr.feeEur,openedAt:tr.at,source:tr.source});
+    }else{
+      cash+=tr.valueEur-tr.feeEur;
+      if(!l)continue;
+      const left=l.qty-tr.qty;
+      if(left>1e-9)held.set(k,{...l,qty:left,costEur:l.costEur*left/l.qty});else held.delete(k);
+    }
   }
-  let v=cash;
-  for(const [k,q] of held)if(q>1e-9)v+=toEur(priceAt(k,t)*q,instrument(k).currency,t);
-  return v;
+  const lines=[...held.values()],factor=boostFactor(state,lines);
+  return lines.reduce((v,l)=>v+toEur(unitPrice(state,l,t,factor)*l.qty,instrument(l.ticker).currency,t),cash);
 }
+
+/** Cours d’une position à l’instant `t` : cours du marché (ou cotation `live`), ou cours de valorisation en données fictives. */
+export const unitPrice=(state:PortfolioState,p:Position,t:number,factor=1,live?:number)=>boosted(state,p.source)?boostPrice(state,p,t,factor):live??priceAt(p.ticker,t);
 
 export type Valued=Position&{price:number,valueEur:number,pnlEur:number,pnlPct:number,weight:number};
 /** Valorisation instantanée : positions au cours `prices` (cotations en direct) ou au cours de l’instant. */
 export function valuation(state:PortfolioState,now:number,prices?:Record<string,{price:number}>){
-  const merged=new Map<string,Position>();
-  for(const p of state.positions){const m=merged.get(p.ticker);merged.set(p.ticker,m?{...m,qty:m.qty+p.qty,avg:(m.avg*m.qty+p.avg*p.qty)/(m.qty+p.qty),costEur:m.costEur+p.costEur,openedAt:Math.min(m.openedAt,p.openedAt),source:m.source===p.source?m.source:'manuel'}:p)}
-  const rows=[...merged.values()].map(p=>{
-    const price=prices?.[p.ticker]?.price??priceAt(p.ticker,now),valueEur=toEur(price*p.qty,instrument(p.ticker).currency,now);
-    return {...p,price,valueEur,pnlEur:valueEur-p.costEur,pnlPct:(valueEur/p.costEur-1)*100,weight:0};
+  // Valeur de chaque position (dans la devise de l’actif) avant de regrouper par actif.
+  const factor=boostFactor(state),merged=new Map<string,Position&{cur:number}>();
+  for(const p of state.positions){
+    const cur=unitPrice(state,p,now,factor,prices?.[p.ticker]?.price)*p.qty,m=merged.get(p.ticker);
+    merged.set(p.ticker,m?{...m,qty:m.qty+p.qty,avg:(m.avg*m.qty+p.avg*p.qty)/(m.qty+p.qty),costEur:m.costEur+p.costEur,openedAt:Math.min(m.openedAt,p.openedAt),source:m.source===p.source?m.source:'manuel',cur:m.cur+cur}:{...p,cur});
+  }
+  const rows=[...merged.values()].map(({cur,...p})=>{
+    const valueEur=toEur(cur,instrument(p.ticker).currency,now);
+    return {...p,price:cur/p.qty,valueEur,pnlEur:valueEur-p.costEur,pnlPct:(valueEur/p.costEur-1)*100,weight:0};
   });
   const invested=rows.reduce((n,r)=>n+r.valueEur,0),value=state.cash+invested;
   rows.forEach(r=>{r.weight=value?r.valueEur/value*100:0});

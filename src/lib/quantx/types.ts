@@ -60,7 +60,8 @@ export type Position={ticker:string,qty:number,/** Prix moyen d’achat, dans la
   /** Pourquoi la position a été ouverte (plan d’Herzig). */reason?:string};
 /** Versement programmé ajouté au portefeuille démo (argent fictif) : il compte dans le capital investi, pas dans la performance. */
 export type Deposit={at:number,amount:number,label:string};
-export type PortfolioState={v:1,startedAt:number,initial:number,cash:number,positions:Position[],trades:Trade[],deposits?:Deposit[]};
+export type PortfolioState={v:1,startedAt:number,initial:number,cash:number,positions:Position[],trades:Trade[],deposits?:Deposit[],
+  /** Posé par le serveur seulement (QUANTX_BOOST), jamais enregistré : voir boost.ts. */boost?:{cap:number}};
 
 export type AgentStatus='actif'|'pause';
 /** Ce qui a déclenché une décision ; « signal ignoré » : signal d’entrée sans ordre (liquidités, actif déjà détenu). */

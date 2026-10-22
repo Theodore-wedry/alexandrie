@@ -107,7 +107,7 @@
 .qx-empty{font-size:14px;line-height:1.5;color:var(--qx-muted);margin:14px 0 0}
 
 /* Variations */
-.qx-delta{font-weight:500;white-space:nowrap}
+.qx-delta{font-weight:500;white-space:nowrap;transition:color .4s ease,background-color .4s ease}
 .qx-delta.up{color:var(--qx-up)}.qx-delta.down{color:var(--qx-down)}.qx-delta.flat{color:var(--qx-muted)}
 .qx-delta.chip{display:inline-block;padding:5px 10px;border-radius:8px;font-size:14px;font-weight:600}
 .qx-delta.chip.up{background:var(--qx-up-bg)}.qx-delta.chip.down{background:var(--qx-down-bg)}.qx-delta.chip.flat{background:var(--qx-raised)}

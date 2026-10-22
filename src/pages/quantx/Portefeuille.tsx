@@ -1,6 +1,7 @@
 import {useMemo, useRef, useState, type PointerEvent} from 'react';
 import {ArrowDownLeft, ArrowUpRight, Clock3, LineChart, PiggyBank} from 'lucide-react';
 import {agentStats} from '../../lib/quantx/agent-engine';
+import {freshBoost} from '../../lib/quantx/boost';
 import {fmtDayTime, fmtEur, fmtNum, fmtPct, fmtQty, fmtSignedEur, fmtTime} from '../../lib/quantx/format';
 import {capitalAt, valuation, valueAt} from '../../lib/quantx/ledger';
 import {classOf, useQuotes} from '../../lib/quantx/marketData';
@@ -14,10 +15,11 @@ import {AssetLogo, Delta, Disclaimer, Pills, Sheet, useNow} from './ui';
 
 type Period='1J'|'1S'|'1M'|'3M'|'1A'|'Tout';
 const SPAN:Record<Exclude<Period,'Tout'>,number>={'1J':DAY,'1S':7*DAY,'1M':30*DAY,'3M':91*DAY,'1A':365*DAY};
-const SOURCE:Record<Trade['source'],string>={agent:'par l’agent',manuel:'manuel',herzig:'par Herzig'};
+const SOURCE:Record<Trade['source'],string>={agent:'par Herzig',manuel:'manuel',herzig:'par Herzig'};
 
 export function Portefeuille({nav,state}:{nav:(p:string)=>void,state:QxState}){
-  const quotes=useQuotes(),now=useNow(20_000);
+  // Rafraîchi chaque seconde juste après un achat d’Herzig en données fictives (passage du rouge au vert à 10 s).
+  const quotes=useQuotes(),now=useNow(freshBoost(state.portfolio,Date.now())?1_000:20_000);
   const [period,setPeriod]=useState<Period>('Tout');
   const [cashSheet,setCashSheet]=useState<'ajout'|'retrait'|null>(null);
   const [allHistory,setAllHistory]=useState(false);
@@ -46,7 +48,7 @@ export function Portefeuille({nav,state}:{nav:(p:string)=>void,state:QxState}){
     <section aria-label="Valeur du portefeuille" className="qx-card qx-pf-top">
       <div className="qx-pf-head">
         <div className="qx-hero">
-          <span>Portefeuille démo · EUR</span>
+          <span>Portefeuille démo · EUR{pf.boost?' · données fictives':''}</span>
           <strong>{whole}<small>,{cents}</small></strong>
           <p className={v.pnl>=0?'qx-delta up':'qx-delta down'}>{fmtSignedEur(v.pnl)} ({fmtPct(v.pnlPct)}) <em>depuis le début</em></p>
         </div>
@@ -112,7 +114,7 @@ export function Portefeuille({nav,state}:{nav:(p:string)=>void,state:QxState}){
     </section>
 
     <div className="qx-reset"><button className="qx-link" onClick={()=>setConfirmReset(true)}>Repartir de 10 000 € (portefeuille démo)</button></div>
-    <Disclaimer/>
+    <Disclaimer>{pf.boost?'Version test · données fictives · pas un conseil en investissement':undefined}</Disclaimer>
 
     {cashSheet&&<CashSheet direction={cashSheet} onClose={()=>setCashSheet(null)} onDone={setNotice}/>}
     {confirmReset&&<Sheet title="Repartir de zéro ?" onClose={()=>setConfirmReset(false)}>

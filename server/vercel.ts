@@ -6,7 +6,7 @@ import {listEnv} from './auth.ts';
 import {createStore} from './store.ts';
 import {sdkClient} from './llm.ts';
 import {pricingFrom} from './openmind-pricing.ts';
-import {quantxAccountsFrom} from './quantx-access.ts';
+import {quantxAccountsFrom, quantxBoostFrom} from './quantx-access.ts';
 import {createSupabase, supabaseConfigFrom} from './supabase.ts';
 import {createDataStore} from './supabase-store.ts';
 import {createSupabaseAdmin} from './admin-supabase.ts';
@@ -45,6 +45,8 @@ const api=createApi({
   openmind:()=>pricingFrom(env),
   // QuantX : comptes autorisés en plus de l’admin (QUANTX_ACCOUNTS, défaut wedrytheo).
   quantx:()=>quantxAccountsFrom(env),
+  // Données fictives des positions d’Herzig (QUANTX_BOOST, coupé par défaut).
+  quantxBoost:()=>quantxBoostFrom(env),
   // Logos des actifs sans fichier fourni : clé du fournisseur (LOGO_DEV_KEY), lue par le serveur seulement.
   logoKey:()=>env('LOGO_DEV_KEY'),
 });

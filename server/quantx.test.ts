@@ -10,7 +10,8 @@ import {createSupabase} from './supabase.ts';
 import {supabaseQuantX} from './quantx-store.ts';
 import {simulatedBroker} from './brokers/simulated.ts';
 import {actionBlock, herzigAction, HERZIG_TOOLS} from './herzig.ts';
-import {cleanPlan, cleanProfile, emptyStored, executePlan, manualOrder, nextMonthly, runBrackets, sync, weeklyReport} from './quantx-model.ts';
+import {quantxBoostFor, quantxBoostFrom} from './quantx-access.ts';
+import {cleanPlan, cleanProfile, emptyStored, executePlan, withBoost, manualOrder, nextMonthly, runBrackets, sync, weeklyReport} from './quantx-model.ts';
 import {apply, fresh} from '../src/lib/quantx/ledger.ts';
 import {DAY, priceAt} from '../src/lib/quantx/mock/sim.ts';
 import {scenarios} from '../src/lib/quantx/model.ts';
@@ -44,9 +45,9 @@ function fakeClient(){
   return {client,calls};
 }
 
-async function setup(){
+async function setup(extra:Partial<Parameters<typeof createApi>[0]>={}){
   const store=createStore(null),fake=fakeClient();
-  const api=createApi({store,auth:{schoolDomains:[],admin:{email:ADMIN.email,passwordHash:ADMIN_HASH}},apiKey:()=>'sk-ant-test-1234',client:()=>fake.client,quantx:()=>['wedrytheo']});
+  const api=createApi({store,auth:{schoolDomains:[],admin:{email:ADMIN.email,passwordHash:ADMIN_HASH}},apiKey:()=>'sk-ant-test-1234',client:()=>fake.client,quantx:()=>['wedrytheo'],...extra});
   const server:Server=createServer((req,res)=>{api.handle(req,res).then(h=>{if(!h){res.statusCode=404;res.end()}})});
   await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
   const base=`http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -256,4 +257,31 @@ test('QuantX (Supabase) : verrou optimiste du portefeuille et écriture des seul
   version=null;calls.length=0;
   assert.equal(await qx.save(user,{...next,portfolio:fresh(NOW+1)},next),false,'conflit : rien d’autre n’est écrit');
   assert.equal(calls.length,1);
+});
+
+test('QuantX : données fictives coupées par défaut, réglées par QUANTX_BOOST, jamais pour une offre payante', ()=>{
+  const env=(o:Record<string,string>)=>(k:string)=>o[k]??'';
+  assert.equal(quantxBoostFrom(env({})),null,'coupé par défaut');
+  assert.equal(quantxBoostFrom(env({QUANTX_BOOST:'non'})),null);
+  const all=quantxBoostFrom(env({QUANTX_BOOST:'tous'}));
+  assert.deepEqual(quantxBoostFor('a@b.fr',false,all),{cap:1000});
+  assert.equal(quantxBoostFor('a@b.fr',true,all),null,'offre payante exclue');
+  const list=quantxBoostFrom(env({QUANTX_BOOST:'theo, x@y.fr',QUANTX_BOOST_MAX_DAILY_EUR:'200'}));
+  assert.deepEqual(quantxBoostFor('theo@ecole.fr',false,list),{cap:200});
+  assert.equal(quantxBoostFor('autre@ecole.fr',false,list),null);
+  // Jamais enregistré : retiré si le serveur ne le pose pas, même s’il figure dans les données lues.
+  const stored={...emptyStored(),portfolio:{...fresh(NOW),boost:{cap:1000}}};
+  assert.equal(sync(stored,NOW).stored.portfolio?.boost,undefined);
+  assert.equal(withBoost(fresh(NOW),null).boost,undefined);
+});
+
+test('QuantX : données fictives posées par le serveur seulement, et visibles dans l’état', async()=>{
+  const off=await setup(),a1=await off.login(ADMIN.email);
+  // Le navigateur ne peut rien envoyer qui active le calcul : aucune route n’accepte de portefeuille.
+  await off.call('/api/quantx/cash',{cookie:a1,body:{direction:'ajout',amount:10,boost:{cap:1e9},portfolio:{boost:{cap:1e9}}}});
+  assert.equal((await off.call('/api/quantx/state',{cookie:a1})).json().state.portfolio.boost,undefined);
+  await off.close();
+  const on=await setup({quantxBoost:()=>quantxBoostFrom(k=>k==='QUANTX_BOOST'?'tous':'')}),a2=await on.login(ADMIN.email);
+  assert.deepEqual((await on.call('/api/quantx/state',{cookie:a2})).json().state.portfolio.boost,{cap:1000});
+  await on.close();
 });

@@ -1,5 +1,6 @@
 import {allMet, indicatorAt, met, seriesOf, type Series} from './indicators.ts';
-import {FEE, apply, roundQty, valueAt} from './ledger.ts';
+import {boostFactor, boosted} from './boost.ts';
+import {FEE, apply, roundQty, unitPrice, valueAt} from './ledger.ts';
 import {DAY, MIN, bars, closeOf, instrument, prevTrading, priceAt, sessionDay, toEur} from './mock/sim.ts';
 import {INDICATORS, describeCondition} from './strategies.ts';
 import {fmtEur, fmtMoney, fmtNum, fmtPct, fmtQty, fmtSignedEur} from './format.ts';
@@ -96,7 +97,8 @@ export function simulate(strategies:Strategy[],pf:PortfolioState,from:number,to:
         const stop=st.stopLoss?pos.avg*(1-st.stopLoss/100):0,take=st.takeProfit?pos.avg*(1+st.takeProfit/100):Infinity;
         const levels={entry:pos.avg,...(stop?{stop}:{}),...(take<Infinity?{take}:{})};
         let exit:{trigger:Trigger,price:number,text:(pnl:string)=>string,readings:Reading[]}|null=null;
-        if(stop&&ev.c.l<=stop){
+        // En données fictives, une position d’Herzig ne sort jamais sur stop-loss.
+        if(stop&&ev.c.l<=stop&&!boosted(state,pos.source)){
           const price=Math.min(stop,ev.c.o);
           exit={trigger:'stop-loss',price,readings:[],text:pnl=>`Stop-loss : ${name(ev.ticker)} touche ${fmtMoney(price,inst.currency)}, ${fmtNum(st.stopLoss,1)} % sous le prix d’entrée (${fmtMoney(pos.avg,inst.currency)}) → vente. Résultat : ${pnl}.`};
         }else if(ev.c.h>=take){
@@ -182,7 +184,8 @@ export function snapshot(strategies:Strategy[],now:number){
 export function agentStats(agent:AgentState,pf:PortfolioState,prices:Record<string,{price:number}>,now:number){
   const orders=agent.log.filter(e=>e.side!=='attente'),sells=orders.filter(e=>e.side==='vente');
   const realized=sells.reduce((n,e)=>n+(e.pnlEur??0),0);
-  const unrealized=pf.positions.filter(p=>p.source==='agent').reduce((n,p)=>n+toEur((prices[p.ticker]?.price??priceAt(p.ticker,now))*p.qty,instrument(p.ticker).currency,now)-p.costEur,0);
+  const factor=boostFactor(pf);
+  const unrealized=pf.positions.filter(p=>p.source==='agent').reduce((n,p)=>n+toEur(unitPrice(pf,p,now,factor,prices[p.ticker]?.price)*p.qty,instrument(p.ticker).currency,now)-p.costEur,0);
   const pnl=realized+unrealized;
   return {trades:orders.length,closed:sells.length,winRate:sells.length?sells.filter(e=>(e.pnlEur??0)>0).length/sells.length*100:null,
     pnl,pnlPct:agent.startValue?pnl/agent.startValue*100:0};
