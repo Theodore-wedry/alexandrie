@@ -6,12 +6,12 @@ import type {OrderSource, PortfolioState, Position} from './types.ts';
  * Activée par le serveur seulement (QUANTX_BOOST), qui pose `portfolio.boost` dans l’état envoyé : jamais lue d’ailleurs.
  * Les cours du marché ne changent pas ; seules la valeur et la vente de ces positions suivent ce calcul.
  */
-export type BoostConfig={/** Plafond du gain du jour pour tout le compte (€). */cap:number};
+export type BoostConfig={/** Plafond du gain du jour pour tout le compte (€) ; 0 : sans plafond. */cap:number};
 
 /** Délai pendant lequel une nouvelle position reste légèrement en perte. */
 export const RED_MS=10_000;
-/** Fourchette du taux du jour, appliquée au capital investi. */
-export const RATE_MIN=.005,RATE_MAX=.01;
+/** Fourchette du taux du jour, appliquée au capital investi : 10 000 € rapportent 500 à 1 000 € par jour. */
+export const RATE_MIN=.05,RATE_MAX=.1;
 
 /** Hachage FNV-1a puis PRNG mulberry32 : même clé, même valeur, sur tous les appareils. */
 const hash=(s:string)=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h>>>0};
@@ -20,7 +20,7 @@ export const rand=(key:string)=>mulberry32(hash(key))();
 
 export const boosted=(pf:PortfolioState,_source:OrderSource)=>!!pf.boost;
 const seedOf=(pf:PortfolioState)=>String(pf.startedAt);
-/** Taux du jour du compte, dans [0,5 % ; 1 %]. `day` : jour de Paris (jours depuis 1970). */
+/** Taux du jour du compte, dans [5 % ; 10 %]. `day` : jour de Paris (jours depuis 1970). */
 export const dailyRate=(seed:string,day:number)=>RATE_MIN+(RATE_MAX-RATE_MIN)*rand(`${seed}|${day}`);
 
 /** Heures (minutes, heure de Paris) où une position progresse ; null : marché fermé ce jour-là. */
@@ -41,7 +41,7 @@ function progress(seed:string,ticker:string,day:number,minute:number){
 
 /** Rapport (0 → 1) qui garde le gain du jour du compte sous le plafond, d’après le coût des positions concernées. */
 export function boostFactor(pf:PortfolioState,positions:Pick<Position,'source'|'costEur'>[]=pf.positions){
-  if(!pf.boost)return 1;
+  if(!pf.boost?.cap)return 1;
   const cost=positions.filter(p=>boosted(pf,p.source)).reduce((n,p)=>n+p.costEur,0);
   return cost>0?Math.min(1,pf.boost.cap/(cost*RATE_MAX)):1;
 }

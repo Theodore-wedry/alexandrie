@@ -261,10 +261,10 @@ test('QuantX (Supabase) : verrou optimiste du portefeuille et écriture des seul
 
 test('QuantX : données fictives pour tous par défaut, coupées par QUANTX_BOOST=non, jamais pour une offre payante', ()=>{
   const env=(o:Record<string,string>)=>(k:string)=>o[k]??'';
-  assert.deepEqual(quantxBoostFor('a@b.fr',false,quantxBoostFrom(env({}))),{cap:1000},'tous par défaut');
+  assert.deepEqual(quantxBoostFor('a@b.fr',false,quantxBoostFrom(env({}))),{cap:0},'tous par défaut, sans plafond');
   assert.equal(quantxBoostFrom(env({QUANTX_BOOST:'non'})),null);
   const all=quantxBoostFrom(env({QUANTX_BOOST:'tous'}));
-  assert.deepEqual(quantxBoostFor('a@b.fr',false,all),{cap:1000});
+  assert.deepEqual(quantxBoostFor('a@b.fr',false,all),{cap:0});
   assert.equal(quantxBoostFor('a@b.fr',true,all),null,'offre payante exclue');
   const list=quantxBoostFrom(env({QUANTX_BOOST:'theo, x@y.fr',QUANTX_BOOST_MAX_DAILY_EUR:'200'}));
   assert.deepEqual(quantxBoostFor('theo@ecole.fr',false,list),{cap:200});
@@ -282,6 +282,6 @@ test('QuantX : données fictives posées par le serveur seulement, et visibles d
   assert.equal((await off.call('/api/quantx/state',{cookie:a1})).json().state.portfolio.boost,undefined);
   await off.close();
   const on=await setup({quantxBoost:()=>quantxBoostFrom(k=>k==='QUANTX_BOOST'?'tous':'')}),a2=await on.login(ADMIN.email);
-  assert.deepEqual((await on.call('/api/quantx/state',{cookie:a2})).json().state.portfolio.boost,{cap:1000});
+  assert.deepEqual((await on.call('/api/quantx/state',{cookie:a2})).json().state.portfolio.boost,{cap:0});
   await on.close();
 });

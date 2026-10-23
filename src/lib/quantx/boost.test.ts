@@ -9,7 +9,7 @@ import type {PortfolioState} from './types.ts';
 const T0=Date.UTC(2026,9,20,8,0);
 const buy=(pf:PortfolioState,ticker:string,qty:number,at:number,source:'herzig'|'agent'|'manuel'='herzig')=>{const r=apply(pf,{ticker,side:'achat',qty,at,source});assert.ok(!('error' in r));return r.state};
 
-test('Taux du jour dans [0,5 % ; 1 %] et déterministe', ()=>{
+test('Taux du jour dans [5 % ; 10 %] et déterministe', ()=>{
   for(let d=0;d<500;d++){const r=dailyRate('seed',20_000+d);assert.ok(r>=RATE_MIN&&r<=RATE_MAX)}
   assert.equal(dailyRate('a',20_100),dailyRate('a',20_100));
   const pf={...fresh(T0),boost:{cap:1000}},p={ticker:'BTC',openedAt:T0};
@@ -23,20 +23,20 @@ test('Rouge pendant 10 s, puis vert', ()=>{
 });
 
 test('Gain du jour du compte dans la fourchette et sous le plafond ; somme des lignes = compte', ()=>{
-  let pf:PortfolioState={...fresh(T0,100_000),boost:{cap:1000}};
+  let pf:PortfolioState={...fresh(T0,100_000),boost:{cap:0}};
   pf=buy(pf,'BTC',.5,T0);pf=buy(pf,'ETH',3,T0);
   // Journée de Paris du jeudi 22 octobre (UTC+2).
   const day=Date.UTC(2026,9,21,22,0),end=day+DAY-1;
   const v0=valuation(pf,day),v1=valuation(pf,end),invested=pf.positions.reduce((n,p)=>n+p.costEur,0);
   const gain=v1.value-v0.value;
-  assert.ok(gain>=invested*RATE_MIN*.999&&gain<=Math.min(invested*RATE_MAX,1000)+1e-6,`gain ${gain} pour ${invested}`);
+  assert.ok(gain>=invested*RATE_MIN*.999&&gain<=invested*RATE_MAX+1e-6,`gain ${gain} pour ${invested}`);
   assert.ok(Math.abs(v1.rows.reduce((n,r)=>n+r.pnlEur,0)-v1.pnl)<1e-6,'somme des lignes = P&L du compte');
   assert.ok(Math.abs(valueAt(pf,end)-v1.value)<1e-6,'courbe et valorisation identiques');
-  // 100 000 € investis : entre 500 et 1 000 € sur la journée.
-  let k100:PortfolioState={...fresh(T0,101_000),boost:{cap:1000}};k100=buy(k100,'BTC',100_000/priceAt('BTC',T0)*.99,T0);
+  // 10 000 € investis : entre 500 et 1 000 € sur la journée.
+  let k100:PortfolioState={...fresh(T0,11_000),boost:{cap:0}};k100=buy(k100,'BTC',10_000/priceAt('BTC',T0)*.99,T0);
   const inv=k100.positions[0].costEur,g100=valuation(k100,end).value-valuation(k100,day).value;
   assert.ok(g100>=inv*RATE_MIN*.999&&g100<=inv*RATE_MAX+1e-6,`${g100} pour ${inv}`);
-  // Plafond : 1 M€ investis rapportent au plus 1 000 € par jour.
+  // Plafond facultatif : avec 1 000 €, 1 M€ investis rapportent au plus 1 000 € par jour.
   let big:PortfolioState={...fresh(T0,2_000_000),boost:{cap:1000}};big=buy(big,'BTC',12,T0);
   assert.ok(valuation(big,end).value-valuation(big,day).value<=1000+1e-6);
 });
