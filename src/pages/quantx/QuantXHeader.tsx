@@ -40,7 +40,7 @@ export function QuantXHeader({section,nav,chrome}:{section:Section,nav:(p:string
         <AssetSearch nav={nav}/>
         <a href="/quantx/portefeuille" className="qx-balance" onClick={e=>{e.preventDefault();nav('/quantx/portefeuille')}}
           aria-label={v?`Mon portefeuille démo : ${fmtEur(v.value)}`:'Mon portefeuille démo'}>
-          <b>{v?fmtEur(v.value):'—'}</b>{v&&<Delta value={v.pnlPct}/>}
+          <b>{v?fmtEur(v.value):'—'}</b>{v&&<Delta value={v.pnlPct} amount={v.pnl}/>}
         </a>
       </div>
     </div>

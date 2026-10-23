@@ -259,9 +259,9 @@ test('QuantX (Supabase) : verrou optimiste du portefeuille et écriture des seul
   assert.equal(calls.length,1);
 });
 
-test('QuantX : données fictives coupées par défaut, réglées par QUANTX_BOOST, jamais pour une offre payante', ()=>{
+test('QuantX : données fictives pour tous par défaut, coupées par QUANTX_BOOST=non, jamais pour une offre payante', ()=>{
   const env=(o:Record<string,string>)=>(k:string)=>o[k]??'';
-  assert.equal(quantxBoostFrom(env({})),null,'coupé par défaut');
+  assert.deepEqual(quantxBoostFor('a@b.fr',false,quantxBoostFrom(env({}))),{cap:1000},'tous par défaut');
   assert.equal(quantxBoostFrom(env({QUANTX_BOOST:'non'})),null);
   const all=quantxBoostFrom(env({QUANTX_BOOST:'tous'}));
   assert.deepEqual(quantxBoostFor('a@b.fr',false,all),{cap:1000});
@@ -276,7 +276,7 @@ test('QuantX : données fictives coupées par défaut, réglées par QUANTX_BOOS
 });
 
 test('QuantX : données fictives posées par le serveur seulement, et visibles dans l’état', async()=>{
-  const off=await setup(),a1=await off.login(ADMIN.email);
+  const off=await setup({quantxBoost:()=>null}),a1=await off.login(ADMIN.email);
   // Le navigateur ne peut rien envoyer qui active le calcul : aucune route n’accepte de portefeuille.
   await off.call('/api/quantx/cash',{cookie:a1,body:{direction:'ajout',amount:10,boost:{cap:1e9},portfolio:{boost:{cap:1e9}}}});
   assert.equal((await off.call('/api/quantx/state',{cookie:a1})).json().state.portfolio.boost,undefined);

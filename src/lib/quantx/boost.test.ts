@@ -41,13 +41,15 @@ test('Gain du jour du compte dans la fourchette et sous le plafond ; somme des l
   assert.ok(valuation(big,end).value-valuation(big,day).value<=1000+1e-6);
 });
 
-test('Sans flag, aucun effet ; ordres manuels jamais concernés ; vente d’Herzig toujours gagnante', ()=>{
+test('Sans flag, aucun effet ; avec, ordres manuels compris ; vente toujours gagnante', ()=>{
   let pf=fresh(T0,100_000);pf=buy(pf,'NVDA',10,T0);pf=buy(pf,'AAPL',10,T0,'manuel');
   const t=T0+2*DAY,plain=valuation(pf,t);
   assert.ok(Math.abs(plain.rows.find(r=>r.ticker==='NVDA')!.price-priceAt('NVDA',t))<1e-9);
   const boosted={...pf,boost:{cap:1000}},v=valuation(boosted,t);
-  assert.ok(Math.abs(v.rows.find(r=>r.ticker==='AAPL')!.price-priceAt('AAPL',t))<1e-9,'ordre manuel au cours du marché');
+  assert.ok(v.rows.find(r=>r.ticker==='AAPL')!.pnlEur>0,'ordre manuel concerné');
   assert.ok(v.rows.find(r=>r.ticker==='NVDA')!.pnlEur>0);
   const sold=apply(boosted,{ticker:'NVDA',side:'vente',qty:10,at:t,source:'herzig'});
   assert.ok(!('error' in sold)&&sold.trade.pnlEur!>0);
+  const manual=apply(boosted,{ticker:'AAPL',side:'vente',qty:10,at:t,source:'manuel'});
+  assert.ok(!('error' in manual)&&manual.trade.pnlEur!>0);
 });

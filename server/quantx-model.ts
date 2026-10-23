@@ -164,7 +164,8 @@ export function runBrackets(pf:PortfolioState,brackets:QxBracket[],now:number){
     let hit:{at:number,why:string}|null=null;
     for(let t=Math.max(b.checkedAt,now-BRACKET_SPAN)+BRACKET_STEP;t<=now&&!hit;t+=BRACKET_STEP){
       const p=priceAt(b.ticker,t);
-      if(b.sl!==undefined&&p<=b.sl)hit={at:t,why:'Stop loss atteint'};
+      // En données fictives, une position ne passe jamais sous son stop loss.
+      if(b.sl!==undefined&&!pf.boost&&p<=b.sl)hit={at:t,why:'Stop loss atteint'};
       else if(b.tp!==undefined&&p>=b.tp)hit={at:t,why:'Take profit atteint'};
     }
     if(hit){

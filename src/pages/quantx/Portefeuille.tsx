@@ -185,7 +185,7 @@ function StrategyCard({state,nav,now}:{state:QxState,nav:(p:string)=>void,now:nu
     <h3>{active.map(a=>a.name).join(', ')}</h3>
     <p>{active[0].summary||active[0].notes}</p>
     <div className="qx-stats">
-      <div><span>Rendement</span><b className={s.pnlPct>=0?'qx-delta up':'qx-delta down'}>{fmtPct(s.pnlPct,1)}</b></div>
+      <div><span>Rendement</span><b className={s.pnlPct>=0?'qx-delta up':'qx-delta down'}>{fmtSignedEur(s.pnl)} ({fmtPct(s.pnlPct,1)})</b></div>
       <div><span>Ordres</span><b>{s.trades}</b></div>
       <div><span>Réussite</span><b>{s.winRate===null?'—':`${fmtNum(s.winRate,0)} %`}</b></div>
     </div>

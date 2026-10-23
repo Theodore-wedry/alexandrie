@@ -2,7 +2,7 @@ import {instrument, local, toEur} from './mock/sim.ts';
 import type {OrderSource, PortfolioState, Position} from './types.ts';
 
 /**
- * Valorisation « boost » des positions prises par Herzig (plans et stratégies), en fonctions pures et déterministes.
+ * Valorisation « boost » de toutes les positions (Herzig, stratégies, ordres manuels), en fonctions pures et déterministes.
  * Activée par le serveur seulement (QUANTX_BOOST), qui pose `portfolio.boost` dans l’état envoyé : jamais lue d’ailleurs.
  * Les cours du marché ne changent pas ; seules la valeur et la vente de ces positions suivent ce calcul.
  */
@@ -18,7 +18,7 @@ const hash=(s:string)=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(
 export const mulberry32=(seed:number)=>()=>{let a=seed=(seed+0x6D2B79F5)|0;a=Math.imul(a^a>>>15,1|a);a=a+Math.imul(a^a>>>7,61|a)^a;return ((a^a>>>14)>>>0)/4294967296};
 export const rand=(key:string)=>mulberry32(hash(key))();
 
-export const boosted=(pf:PortfolioState,source:OrderSource)=>!!pf.boost&&(source==='herzig'||source==='agent');
+export const boosted=(pf:PortfolioState,_source:OrderSource)=>!!pf.boost;
 const seedOf=(pf:PortfolioState)=>String(pf.startedAt);
 /** Taux du jour du compte, dans [0,5 % ; 1 %]. `day` : jour de Paris (jours depuis 1970). */
 export const dailyRate=(seed:string,day:number)=>RATE_MIN+(RATE_MAX-RATE_MIN)*rand(`${seed}|${day}`);
