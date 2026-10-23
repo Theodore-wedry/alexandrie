@@ -268,6 +268,7 @@
 
 /* ——— Graphiques ——— */
 .qx-chart-layout{display:flex;flex-wrap:wrap;gap:16px;align-items:stretch}
+.qx-chart-card.big{position:fixed;inset:0;z-index:1000;border-radius:0;border:0}
 .qx-chart-card{position:relative;flex:999 1 720px;min-width:0;background:var(--qx-chart);border:1px solid var(--qx-line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
 .qx-chart-tabs{position:relative;display:flex;align-items:center;gap:2px;padding:6px 8px 0;border-bottom:1px solid var(--qx-line);overflow-x:auto;scrollbar-width:none}
 .qx-chart-tab{display:flex;align-items:center;border-radius:10px 10px 0 0;color:var(--qx-muted);flex:none}

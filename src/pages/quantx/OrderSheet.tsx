@@ -106,6 +106,8 @@ const METHODS=[
   {id:'applepay',name:'Apple Pay',detail:'iPhone',card:false},
   {id:'googlepay',name:'Google Pay',detail:'Android',card:false},
 ] as const;
+/** Saisie d’un montant : milliers séparés par une espace insécable (« 10 000 »), virgule décimale gardée telle quelle. */
+const groupDigits=(raw:string)=>{const [int,dec]=raw.split(/[.,]/);const g=int.replace(/\B(?=(\d{3})+(?!\d))/g,'\u00A0');return dec===undefined?g:`${g},${dec}`};
 export const payLogo=(id:string)=>`/logos/pay/${id}.svg`;
 
 /** Ajouter ou retirer de l’argent fictif : aucun paiement, aucun vrai numéro. */
@@ -130,8 +132,8 @@ export function CashSheet({direction:initial,onClose,onDone}:{direction:'ajout'|
     <form className="qx-sheet-grid" onSubmit={submit}>
       <Pills label="Sens" options={[{id:'ajout',label:'Ajouter'},{id:'retrait',label:'Retirer'}]} value={direction} onChange={v=>{setDirection(v);setError('')}}/>
       <label className="qx-amount">
-        <input inputMode="decimal" value={amount} placeholder="0" autoFocus aria-label="Montant en euros"
-          onChange={e=>setAmount(e.target.value.replace(/[^0-9.,]/g,'').slice(0,8))}/><span>€</span>
+        <input inputMode="decimal" value={groupDigits(amount)} placeholder="0" autoFocus aria-label="Montant en euros" style={{width:`${Math.max(1,groupDigits(amount).length)+.3}ch`}}
+          onChange={e=>setAmount(e.target.value.replace(/[^0-9.,]/g,'').replace(/^([^.,]*[.,]\d{0,2}).*$/,'$1').slice(0,9))}/><span>€</span>
       </label>
       <p className="qx-amount-sub">{out?`Disponible : ${fmtEur(cash)}`:`Solde : ${fmtEur(cash)}`}</p>
       <div className="qx-chips">{(out?[50,100,500]:[50,100,500,1000]).map(v=><button key={v} type="button" className={n===v?'on':''} onClick={()=>setAmount(String(v))}>{fmtEur(v,0)}</button>)}

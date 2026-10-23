@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useRef, useState, type FormEvent} from 'react';
-import {Bell, Check, CandlestickChart, Crosshair, Eraser, LineChart, Maximize2, Minus as HLine, MoveUpRight, PenLine, Plus, Ruler, Search, Star, Trash2, Type, X} from 'lucide-react';
+import {Bell, Check, CandlestickChart, Crosshair, Eraser, LineChart, LocateFixed, Maximize2, Minimize2, Minus as HLine, MoveUpRight, PenLine, Plus, Ruler, Search, Star, Trash2, Type, X} from 'lucide-react';
 import {simulate} from '../../lib/quantx/agent-engine';
 import {SPAN} from '../../lib/quantx/backtest';
 import {fresh} from '../../lib/quantx/ledger';
@@ -37,8 +37,10 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
   const ticker=known??local('ticker','NVDA');
   const [tf,setTf]=useState<Timeframe>(()=>local('tf','1J'));
   const [type,setType]=useState<'candles'|'line'>('candles');
-  const [shown,setShown]=useState<Set<StandardIndicator>>(()=>new Set(local<StandardIndicator[]>('shown',['ma50','ma200','rsi','vol'])));
-  const [hidden,setHidden]=useState<Set<string>>(()=>new Set(local<string[]>('hidden',[])));
+  // À l’arrivée, graphique propre : aucun indicateur affiché (on les ajoute au besoin, rien n’est gardé d’une visite à l’autre).
+  const [shown,setShown]=useState<Set<StandardIndicator>>(()=>new Set());
+  const [hidden,setHidden]=useState<Set<string>>(()=>new Set(state.indicators.map(i=>i.id)));
+  const [big,setBig]=useState(false);
   const [tool,setTool]=useState<Tool>('cross');
   const [pop,setPop]=useState<'menu'|'alert'|'asset'|'tab'|null>(null);
   const [create,setCreate]=useState(()=>location.hash==='#creer');
@@ -64,8 +66,8 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
   const quotes=useQuotes();
   useEffect(()=>{keep('ticker',ticker)},[ticker]);
   useEffect(()=>{keep('tf',tf)},[tf]);
-  useEffect(()=>{keep('shown',[...shown])},[shown]);
-  useEffect(()=>{keep('hidden',[...hidden])},[hidden]);
+  // « Voir en grand » : Échap revient à la taille normale.
+  useEffect(()=>{if(!big)return;const key=(e:KeyboardEvent)=>{if(e.key==='Escape')setBig(false)};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[big]);
   useEffect(()=>{setDrawings(local(`draw-${ticker}-${tf}`,[]))},[ticker,tf]);
   const saveDrawings=(d:Drawing[])=>{setDrawings(d);keep(`draw-${ticker}-${tf}`,d)};
   // Nouvelles bougies : toutes les 20 s en unités de minutes, toutes les 2 min sinon.
@@ -114,7 +116,7 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
 
   return <main className="qx-main wide fit">
     <div className="qx-chart-layout">
-      <section aria-label={`Graphique ${inst.name}`} className="qx-chart-card">
+      <section aria-label={`Graphique ${inst.name}`} className={`qx-chart-card ${big?'big':''}`}>
         <div ref={tabsRef}>
         <div role="tablist" aria-label="Graphiques ouverts" className="qx-chart-tabs">
           {shownTabs.map(t=><div key={t} role="presentation" className={`qx-chart-tab ${t===ticker?'on':''}`}>
@@ -140,7 +142,8 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
             onClick={()=>setType(type==='candles'?'line':'candles')}>{type==='candles'?<CandlestickChart size={18}/>:<LineChart size={18}/>}</button>
           <button className="qx-tb-btn" aria-expanded={pop==='menu'} onClick={()=>setPop(pop==='menu'?null:'menu')}><span className="qx-tb-fx">fx</span>Indicateurs</button>
           <button className="qx-tb-btn" aria-label="Alertes" aria-expanded={pop==='alert'} onClick={()=>setPop(pop==='alert'?null:'alert')}><Bell size={17}/></button>
-          <button className="qx-tb-btn" aria-label="Recentrer le graphique" title="Recentrer" onClick={()=>setFit(x=>x+1)}><Maximize2 size={16}/></button>
+          <button className="qx-tb-btn" aria-label="Recentrer le graphique" title="Recentrer" onClick={()=>setFit(x=>x+1)}><LocateFixed size={16}/></button>
+          <button className="qx-tb-btn" aria-label={big?'Réduire le graphique':'Voir en grand'} aria-pressed={big} title={big?'Réduire (Échap)':'Voir en grand'} onClick={()=>setBig(b=>!b)}>{big?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>
           <span className="qx-tb-trade">
             <button className="qx-tb-buy" onClick={()=>setOrder('achat')}>Acheter</button>
             <button className="qx-tb-sell" onClick={()=>setOrder('vente')}>Vendre</button>
