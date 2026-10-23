@@ -7,7 +7,7 @@ import type {StrategyRules} from '../../lib/quantx/types';
 import {candlesFor, TIMEFRAMES, type Timeframe} from '../../lib/quantx/chart-math';
 import {fmtNum, fmtQty} from '../../lib/quantx/format';
 import {useQuotes} from '../../lib/quantx/marketData';
-import {instrument} from '../../lib/quantx/mock/sim';
+import {instrument, priceAt, toEur} from '../../lib/quantx/mock/sim';
 import {INSTRUMENTS} from '../../lib/quantx/mock/instruments';
 import {INDICATOR_COLORS, type AlertKind, type HerzigAction, type IndicatorKind, type QxState, type StandardIndicator} from '../../lib/quantx/model';
 import {qx} from '../../lib/quantx/qx-client';
@@ -16,7 +16,7 @@ import {alertLabel} from './QuantX';
 import {AssetSearch} from './QuantXHeader';
 import {HerzigChat, useHerzig} from './HerzigChat';
 import {STANDARD, TradingChart, type Drawing, type Signal, type Tool} from './TradingChart';
-import {AssetLogo, Disclaimer, HerzigMark, HerzigName} from './ui';
+import {AssetLogo, Delta, Disclaimer, HerzigMark, HerzigName} from './ui';
 import {BracketSheet, OrderSheet} from './OrderSheet';
 
 const TOOLS:{id:Tool|'trash',label:string,icon:typeof Crosshair}[]=[
@@ -74,6 +74,8 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
   const customs=state.indicators.filter(i=>!hidden.has(i.id));
   const held=state.portfolio.positions.find(p=>p.ticker===ticker&&p.source==='manuel');
   const bracket=state.brackets.find(b=>b.ticker===ticker);
+  // Gain ou perte de la position au cours affiché, frais inclus.
+  const heldPnl=held?(()=>{const v=toEur((quotes[ticker]?.price??priceAt(ticker,Date.now()))*held.qty,instrument(ticker).currency,Date.now());return {eur:v-held.costEur,pct:(v/held.costEur-1)*100}})():null;
 
   // Signaux d’une stratégie (lien « Voir les signaux sur le graphique ») : ordres de son test sur 6 mois, pour cet actif.
   const strategyId=/#strategie-([0-9a-f-]{36})/i.exec(location.hash)?.[1]??null;
@@ -165,6 +167,7 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
 
         {held&&<div className="qx-position-bar">
           <span>Ta position : <b>{fmtQty(held.qty)} {inst.label}</b></span>
+          {heldPnl&&<span>Résultat <Delta value={heldPnl.pct} amount={heldPnl.eur}/></span>}
           <span>Stop loss <b>{bracket?.sl!==undefined?priceOf(ticker,bracket.sl):'—'}</b></span>
           <span>Take profit <b>{bracket?.tp!==undefined?priceOf(ticker,bracket.tp):'—'}</b></span>
           <button className="qx-link" onClick={()=>setProtect(true)}>{bracket?'Modifier':'Ajouter un SL / TP'}</button>

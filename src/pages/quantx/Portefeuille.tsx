@@ -70,7 +70,7 @@ export function Portefeuille({nav,state}:{nav:(p:string)=>void,state:QxState}){
         {v.rows.map(r=><button key={r.ticker} className="qx-pos" onClick={()=>open(r.ticker)}>
           <AssetLogo symbol={r.ticker} size={44}/>
           <div><b>{instrument(r.ticker).name}</b><small>{holdingLine(r.ticker,r.qty)}</small>{r.reason&&<small className="reason">Herzig : {r.reason}</small>}</div>
-          <div><b>{fmtEur(r.valueEur)}</b><Delta value={r.pnlPct}/></div>
+          <div><b>{fmtEur(r.valueEur)}</b><Delta value={r.pnlPct} amount={r.pnlEur}/></div>
         </button>)}
         {!v.rows.length&&<p className="qx-empty">Aucune position pour l’instant. Achète un actif depuis son graphique, lance une stratégie ou laisse Herzig te proposer un plan.</p>}
       </section>

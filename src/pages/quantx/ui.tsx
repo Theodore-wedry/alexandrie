@@ -1,6 +1,6 @@
 import {useEffect, useId, useRef, useState, type ReactNode} from 'react';
 import {initialOf, localLogo, remoteLogo} from '../../lib/quantx/logos';
-import {fmtPct} from '../../lib/quantx/format';
+import {fmtPct, fmtSignedEur} from '../../lib/quantx/format';
 
 /** Composants communs de QuantX. Couleurs : variables --qx-* de quantx.css. */
 
@@ -25,9 +25,10 @@ export const HerzigMark=({size=34}:{size?:number})=><span className="qx-hmark" s
 export const HerzigName=()=><>Herzig<span className="qx-dot">.</span></>;
 
 /** Variation colorée ; `chip` : sur fond teinté (tableaux). */
-export function Delta({value,chip=false,decimals=2,className=''}:{value:number,chip?:boolean,decimals?:number,className?:string}){
+/** Variation en % ; avec `amount`, le gain ou la perte en euros devant : « +12,40 € (+0,34 %) ». */
+export function Delta({value,amount,chip=false,decimals=2,className=''}:{value:number,amount?:number,chip?:boolean,decimals?:number,className?:string}){
   const dir=value>0?'up':value<0?'down':'flat';
-  return <span className={`qx-delta ${dir} ${chip?'chip':''} ${className}`}>{fmtPct(value,decimals)}</span>;
+  return <span className={`qx-delta ${dir} ${chip?'chip':''} ${className}`}>{amount===undefined?fmtPct(value,decimals):`${fmtSignedEur(amount)} (${fmtPct(value,decimals)})`}</span>;
 }
 
 /** Onglets en pilule. `tone` : fond des onglets inactifs (raised : #1E1E21, card : #161618, none : transparent). */

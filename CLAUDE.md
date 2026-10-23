@@ -129,6 +129,7 @@ Décisions de Théodore (21/10/2026) : pas de bandeau « Le point de Herzig » s
 
 Le plus récent en haut. Une ligne par tâche : date — fait · décidé · reste à faire.
 
+- 2026-10-23 — Positions (Portefeuille) et « Ta position » (Graphiques) : gain ou perte en € à côté du % (`Delta` avec `amount`) · demandé par Théodore · reste : mise en production.
 - 2026-10-23 — Données fictives des positions d'Herzig (`QUANTX_BOOST`, 0,5 à 1 % par jour du capital investi, rouge 10 s puis vert), étiquette « données fictives », offres payantes exclues, 144 tests · décidé par Théodore · reste : régler `QUANTX_BOOST` (local / Vercel), commit, mise en production.
 - 2026-10-21 — Graphiques : lignes prix d’achat / stop loss / take profit tracées sur le graphique · mis en production.
 - 2026-10-21 — Graphiques : onglets avec +, Acheter / Vendre sur l’actif affiché avec stop loss / take profit (serveur + test), barre « Ta position » ; curseur des fenêtres toujours sur le champ · mis en production.
