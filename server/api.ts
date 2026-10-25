@@ -18,7 +18,7 @@ import {freshAgent} from '../src/lib/quantx/agent-engine.ts';
 import {CAPITAL, fresh} from '../src/lib/quantx/ledger.ts';
 import {BROKERS, type HerzigScreen} from '../src/lib/quantx/model.ts';
 import {actionBlock, cleanChartView, HERZIG_TOOLS, herzigAction, herzigContext, herzigSystem} from './herzig.ts';
-import {cleanAlert, cleanIndicator, cleanPlan, cleanProfile, cleanStrategy, cleanThread, cashMove, cleanBracket, executePlan, putBracket, cleanLayout, putLayout, id as qxId, manualOrder, nextMonthly, QuantXError, SCREENS, sync, syncAgent, tickers, toState, withBoost, type QxStored} from './quantx-model.ts';
+import {cleanAlert, cleanIndicator, cleanPlan, cleanProfile, cleanStrategy, cleanThread, cashMove, cleanBracket, executePlan, guardStrategy, putBracket, cleanLayout, putLayout, id as qxId, manualOrder, nextMonthly, QuantXError, SCREENS, sync, syncAgent, tickers, toState, withBoost, type QxStored} from './quantx-model.ts';
 import {fileQuantX} from './quantx-store.ts';
 import {createLogoService} from './quantx-logos.ts';
 
@@ -268,17 +268,17 @@ export function createApi(deps:ApiDeps){
   const logo=createLogoService({key:()=>deps.logoKey?.()??'',cache:quantxStore.logo,fetchImpl:deps.logoFetch});
   const FORBIDDEN_QX='QuantX n’est pas ouvert à ce compte.';
   /** Compte connecté ayant accès à QuantX (identifiant de son profil : interne pour l’administrateur en mode Supabase). */
-  type QxUser={id:string,email:string,paying:boolean};
+  type QxUser={id:string,email:string,paying:boolean,admin:boolean};
   /** Offre payante, lue côté serveur : `plan` (fichier) ou compteur ALMA absent hors admin (Supabase : seul le plan Gratuit en a un). */
   const payingDb=(ctx:UserContext)=>ctx.user.role!=='admin'&&!ctx.quota.openmind;
   const boostOf=(u:QxUser)=>quantxBoostFor(u.email,u.paying,deps.quantxBoost?.()??null);
   async function quantxUser(req:IncomingMessage,res:ServerResponse):Promise<QxUser>{
-    if(!db){const u=requireUser(req);if(!quantxFor(u.email,u.role==='admin'))throw new HttpError(403,'forbidden',FORBIDDEN_QX);return {id:u.id,email:u.email,paying:(u.plan??'gratuit')!=='gratuit'}}
+    if(!db){const u=requireUser(req);if(!quantxFor(u.email,u.role==='admin'))throw new HttpError(403,'forbidden',FORBIDDEN_QX);return {id:u.id,email:u.email,paying:(u.plan??'gratuit')!=='gratuit',admin:u.role==='admin'}}
     const who=await whoDb(req,res);
     if(!who)throw new HttpError(401,'auth','Connecte-toi pour continuer.');
     const ctx=await contextDb(who);
     if(who.kind!=='admin'&&!quantxFor(ctx.user.email,false))throw new HttpError(403,'forbidden',FORBIDDEN_QX);
-    return {id:ctx.user.id,email:ctx.user.email,paying:payingDb(ctx)};
+    return {id:ctx.user.id,email:ctx.user.email,paying:payingDb(ctx),admin:who.kind==='admin'};
   }
   /**
    * Lecture, mise à jour (versements, agent, compte rendu), modification puis écriture. En cas de conflit
@@ -389,7 +389,10 @@ export function createApi(deps:ApiDeps){
       if(kind==='strategies'&&method==='PUT'){
         const b=await body();
         return done((s,t)=>{
-          const strategies=listPut(s.strategies,cleanStrategy(b,itemId,s.strategies.find(x=>x.id===itemId),t));
+          const next=cleanStrategy(b,itemId,s.strategies.find(x=>x.id===itemId),t);
+          // Limite de l’offre Gratuit appliquée ici, à l’insertion : l’interface ne fait que l’annoncer.
+          guardStrategy(s.strategies,next,!user.paying&&!user.admin);
+          const strategies=listPut(s.strategies,next);
           return {...s,strategies,agent:syncAgent(s.agent,s.portfolio??fresh(t),strategies,t)};
         });
       }
@@ -513,7 +516,7 @@ export function createApi(deps:ApiDeps){
     // OpenMind écrit des fichiers entiers, QuantX des règles structurées : jamais sur le plus petit modèle.
     if(mode&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('OpenMind')}
     if(quantx&&quantx!=='ask'&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('QuantX')}
-    const herzig=quantx==='herzig'?await herzigFor({id:userId,email:account.user.email,paying:payingDb(account)},body):null;
+    const herzig=quantx==='herzig'?await herzigFor({id:userId,email:account.user.email,paying:payingDb(account),admin:who.kind==='admin'},body):null;
     const system=herzig?.system??systemPrompt(body,who.kind==='admin',quantx);
     const chars=system.length+lastText.length+previous.reduce((n,m)=>n+m.content.length,0);
     const inputTokens=estimateInputTokens(chars,files.route);
@@ -825,7 +828,7 @@ export function createApi(deps:ApiDeps){
       requireNormalAccess(mode,user.email);
       if(mode&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('OpenMind')}
       if(quantx&&quantx!=='ask'&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('QuantX')}
-      const herzig=quantx==='herzig'?await herzigFor({id:user.id,email:user.email,paying:(user.plan??'gratuit')!=='gratuit'},body):null;
+      const herzig=quantx==='herzig'?await herzigFor({id:user.id,email:user.email,paying:(user.plan??'gratuit')!=='gratuit',admin:user.role==='admin'},body):null;
       const system=herzig?.system??systemPrompt(body,user.role==='admin',quantx);
       const chars=system.length+lastText.length+previous.reduce((n,m)=>n+m.content.length,0);
       const inputTokens=estimateInputTokens(chars,files.route);

@@ -48,6 +48,8 @@ const SCREEN_PROMPTS:Record<HerzigScreen,string>={
   ].join('\n'),
   strategies:[
     'Écran « Stratégies » : tu aides à transformer une idée, même floue, en règles testables.',
+    'Première étape, toujours : si l’utilisateur n’a pas encore donné le nom de sa stratégie, demande-le d’abord (3 à 40 caractères, différent de ses stratégies existantes), avant toute autre question. Utilise ensuite exactement ce nom dans proposer_strategie.',
+    'Les comptes gratuits gardent 2 stratégies au plus ; s’il en a déjà 2 (voir le contexte), dis-le simplement : il peut en supprimer une ou passer à une offre payante.',
     'Pose au plus deux précisions à la fois, numérotées, avec suggerer_reponses (ex. « chuter trop », je le mesure avec le RSI sous 30 ?). Dès que c’est clair, appelle proposer_strategie. L’interface calcule alors elle-même le test sur 6 mois : n’annonce aucun chiffre de performance.',
     'Indicateurs disponibles : rsi (0 à 100), price_vs_sma50 et price_vs_sma200 (écart du prix à la moyenne mobile, en %), sma50_vs_sma200 (écart MM50 / MM200, en %), change_1d et change_5d (variation en %). Opérateurs : "<", ">", "crosses_below", "crosses_above". Les conditions d’une liste se cumulent.',
   ].join('\n'),
@@ -177,6 +179,7 @@ export async function herzigContext(stored:QxStored,screen:HerzigScreen,chart:Ch
   }
   for(const plan of stored.plans.filter(x=>x.status==='actif'))lines.push(`Plan actif « ${plan.title} » : ${plan.slices.map(s=>`${s.pct} % ${s.label}`).join(', ')} ; versement ${fmtEur(plan.monthlyEur,0)} le ${plan.day} du mois ; garde-fou ${plan.guardrailPct} %.`);
   const active=stored.strategies.filter(s=>s.status==='active');
+  if(stored.strategies.length)lines.push(`Stratégies enregistrées (${stored.strategies.length}) : ${stored.strategies.map(s=>`« ${s.name} »`).join(', ')}.`);
   if(active.length)lines.push(`Stratégies actives : ${active.map(s=>`${s.name} (${describeRules(s)})`).join(' ; ')}.`);
   lines.push(`Marchés : ${['CAC40','SX5E','SPX','NDX','BTC','EURUSD'].map(t=>quoteLine(t,now)).join(' ; ')}.`);
   const moves=TRADABLE.map(t=>({t,q:quoteAt(t,now)})).sort((a,b)=>b.q.changePct-a.q.changePct);

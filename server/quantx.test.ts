@@ -11,7 +11,7 @@ import {supabaseQuantX} from './quantx-store.ts';
 import {simulatedBroker} from './brokers/simulated.ts';
 import {actionBlock, herzigAction, HERZIG_TOOLS} from './herzig.ts';
 import {quantxBoostFor, quantxBoostFrom} from './quantx-access.ts';
-import {cleanLayout, cleanPlan, cleanProfile, emptyStored, putLayout, executePlan, withBoost, manualOrder, nextMonthly, runBrackets, sync, weeklyReport} from './quantx-model.ts';
+import {cleanLayout, cleanPlan, cleanProfile, cleanStrategy, emptyStored, guardStrategy, putLayout, executePlan, withBoost, manualOrder, nextMonthly, runBrackets, sync, weeklyReport} from './quantx-model.ts';
 import {apply, fresh} from '../src/lib/quantx/ledger.ts';
 import {DAY, priceAt} from '../src/lib/quantx/mock/sim.ts';
 import {scenarios} from '../src/lib/quantx/model.ts';
@@ -306,4 +306,18 @@ test('Graphiques enregistrés : tracés et indicateurs validés, bornés, retir�
   assert.ok(all.BTC);
   assert.deepEqual(putLayout(all,'BTC',cleanLayout({},now)),{},'graphique vide : rien gardé');
   assert.throws(()=>putLayout({},'ZZZ',l),/Actif inconnu/);
+});
+
+test('Stratégies : nom de 3 à 40 caractères, unique ; 2 au plus en Gratuit (refus à l’insertion), aucune limite en payant', ()=>{
+  const now=Date.UTC(2026,9,20,12);
+  const make=(id:string,name:string)=>cleanStrategy({rules:{name,assets:['NVDA'],entry:[{indicator:'rsi',op:'<',value:30}],stopLoss:4,positionSize:10}},id,undefined,now);
+  const a=make('00000000-0000-4000-8000-000000000001','Rebond tech'),b=make('00000000-0000-4000-8000-000000000002','Crypto 5 jours');
+  const c=make('00000000-0000-4000-8000-000000000003','Troisième');
+  assert.throws(()=>guardStrategy([],make('00000000-0000-4000-8000-000000000004','ab'),true),/entre 3 et 40/);
+  assert.throws(()=>guardStrategy([a],make('00000000-0000-4000-8000-000000000005','rebond TECH'),true),/déjà une stratégie/);
+  guardStrategy([a],b,true);
+  assert.throws(()=>guardStrategy([a,b],c,true),(e:Error&{status?:number,code?:string})=>e.status===402&&e.code==='strategy_limit');
+  guardStrategy([a,b],c,false);
+  guardStrategy([a,b],{...a,status:'active'},true);
+  guardStrategy([a],c,true);
 });

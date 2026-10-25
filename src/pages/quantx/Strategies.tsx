@@ -1,5 +1,6 @@
-import {useEffect, useState} from 'react';
-import {Trash2} from 'lucide-react';
+import {useEffect, useState, type FormEvent} from 'react';
+import {Plus, Trash2} from 'lucide-react';
+import {usePlan} from '../../lib/plans';
 import {backtest} from '../../lib/quantx/backtest';
 import {fmtDay, fmtNum, fmtPct} from '../../lib/quantx/format';
 import {instrument} from '../../lib/quantx/mock/sim';
@@ -15,6 +16,11 @@ const STATUS:Record<StrategyStatus,string>={brouillon:'Brouillon',active:'En mar
 export function Strategies({nav,state}:{nav:(p:string)=>void,state:QxState}){
   const chat=useHerzig('strategies');
   const [error,setError]=useState('');
+  // Création : le nom d’abord (3 à 40 caractères, unique) ; offre Gratuit : 2 stratégies au plus (vérifié aussi par le serveur).
+  const free=usePlan().id==='gratuit';
+  const [naming,setNaming]=useState(false),[limit,setLimit]=useState(false);
+  const [draftName,setDraftName]=useState<string|null>(null);
+  const startCreate=()=>{if(free&&state.strategies.length>=2)setLimit(true);else setNaming(true)};
   const [removing,setRemoving]=useState<Strategy|null>(null);
   const list=[...state.strategies].sort((a,b)=>b.created-a.created);
   const setStatus=(s:Strategy,status:StrategyStatus)=>{setError('');void qx.saveStrategy(s.id,s,status,s.prompt).catch(e=>setError(e.message))};
@@ -24,7 +30,8 @@ export function Strategies({nav,state}:{nav:(p:string)=>void,state:QxState}){
     <h1 className="qx-h1">Stratégies</h1>
     <div className="qx-cols" style={{marginTop:32}}>
       <section aria-label="Mes stratégies" className="qx-strat-list">
-        <div className="qx-card-head"><h2 className="md">Mes stratégies</h2><span>{list.length} stratégie{list.length>1?'s':''}</span></div>
+        <div className="qx-card-head"><h2 className="md">Mes stratégies</h2><span>{list.length}{free?' / 2':''} stratégie{list.length>1?'s':''}</span></div>
+        <button className="qx-btn green qx-strat-new" onClick={startCreate}><Plus size={16} strokeWidth={2.6}/>Créer une stratégie</button>
         {error&&<p className="qx-error" role="alert">{error}</p>}
         {list.map(s=><article key={s.id} className="qx-strat">
           <div className="qx-strat-top">
@@ -47,16 +54,24 @@ export function Strategies({nav,state}:{nav:(p:string)=>void,state:QxState}){
       </section>
 
       <section aria-label="Créer une stratégie" className="qx-card tight qx-builder">
-        <h2 style={{fontSize:20,letterSpacing:'-.01em'}}>Créer une stratégie</h2>
-        <p>Explique ton idée, même floue. On la précise ensemble, puis on la teste.</p>
+        <h2 style={{fontSize:20,letterSpacing:'-.01em'}}>{draftName?`« ${draftName} »`:'Créer une stratégie'}</h2>
+        <p>{draftName?'Explique ton idée, même floue. On la précise ensemble, puis on la teste.':'Commence par lui donner un nom avec « Créer une stratégie », ou dis-le directement à Herzig.'}</p>
         <HerzigChat chat={chat} variant="medium" placeholder="Décris ton idée…" sendTone="light"
           intro={[{id:'intro-strat',role:'assistant',text:'Quelle idée veux-tu tester ? Dis-le simplement : quels actifs, quand acheter, quand sortir.'}]}
           suggestions={chat.messages.some(m=>m.role==='assistant'&&m.text.includes('"type":"strategy"'))?['Teste aussi sur Amazon','Stop à −6 % plutôt','Compare au buy & hold']:['Acheter la tech quand elle chute trop','Suivre la tendance sur la crypto','Les industrielles du CAC 40']}
-          after={(m,actions)=>actions.filter(a=>a.type==='strategy').map((a,k)=><RulesCard key={k} rules={a.data} message={m} state={state} prompt={promptBefore(chat.messages,m)} onSignals={signals}/>)}/>
+          after={(m,actions,last)=>actions.filter(a=>a.type==='strategy').map((a,k)=><RulesCard key={k} rules={draftName&&last?{...a.data,name:draftName}:a.data} message={m} state={state} prompt={promptBefore(chat.messages,m)} onSignals={signals} onLimit={()=>setLimit(true)}/>)}/>
       </section>
     </div>
     <Disclaimer>Les performances passées ne préjugent pas des performances futures · version test</Disclaimer>
 
+    {naming&&<NameSheet existing={state.strategies.map(x=>x.name)} onClose={()=>setNaming(false)} onDone={name=>{setNaming(false);setDraftName(name);void chat.send(`Je crée une stratégie qui s’appelle « ${name} ». Aide-moi à la définir.`)}}/>}
+    {limit&&<Sheet title="Deux stratégies au maximum" onClose={()=>setLimit(false)}>
+      <p className="qx-note" style={{fontSize:14,color:'var(--qx-soft)'}}>Avec l’offre Gratuit, tu peux garder 2 stratégies. Supprimes-en une pour libérer une place, ou passe à une offre payante pour en créer autant que tu veux.</p>
+      <div className="qx-sheet-actions" style={{marginTop:18}}>
+        <button className="qx-btn ghost" onClick={()=>setLimit(false)}>Plus tard</button>
+        <button className="qx-btn green" onClick={()=>nav('/abonnement#rat')}>Voir les offres</button>
+      </div>
+    </Sheet>}
     {removing&&<Sheet title="Supprimer cette stratégie ?" onClose={()=>setRemoving(null)}>
       <p className="qx-note" style={{fontSize:14,color:'var(--qx-soft)'}}>« {removing.name} » sera supprimée. Les ordres déjà passés restent dans l’historique.</p>
       <div className="qx-sheet-actions" style={{marginTop:18}}>
@@ -72,7 +87,7 @@ const ruleLine=(r:StrategyRules)=>`${r.entry.map(describeCondition).join(' et ')
 function promptBefore(list:QxMessage[],m:QxMessage){const i=list.indexOf(m);for(let k=i-1;k>=0;k--)if(list[k].role==='user')return list[k].text;return ''}
 
 /** Stratégie traduite par Herzig : règles lisibles, test sur 6 mois calculé ici (même moteur que l’agent), puis enregistrement. */
-function RulesCard({rules,message,state,prompt,onSignals}:{rules:StrategyRules,message:QxMessage,state:QxState,prompt:string,onSignals:(s:Pick<Strategy,'id'|'assets'>)=>void}){
+function RulesCard({rules,message,state,prompt,onSignals,onLimit}:{rules:StrategyRules,message:QxMessage,state:QxState,prompt:string,onSignals:(s:Pick<Strategy,'id'|'assets'>)=>void,onLimit:()=>void}){
   const [test,setTest]=useState<BacktestSummary|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const saved=state.strategies.find(s=>s.name===rules.name&&s.created>=(message.at??0)-1000);
@@ -86,7 +101,7 @@ function RulesCard({rules,message,state,prompt,onSignals}:{rules:StrategyRules,m
     setBusy(true);setError('');
     const id=crypto.randomUUID();
     try{await qx.saveStrategy(id,rules,'brouillon',prompt);return {id,assets:rules.assets}}
-    catch(e){setError(e instanceof Error?e.message:String(e));return null}
+    catch(e){const msg=e instanceof Error?e.message:String(e);if(/offre Gratuit/.test(msg))onLimit();setError(msg);return null}
     finally{setBusy(false)}
   };
   const assets=rules.assets.map(t=>instrument(t).name).join(', ');
@@ -111,4 +126,20 @@ function RulesCard({rules,message,state,prompt,onSignals}:{rules:StrategyRules,m
       <button className="qx-btn" onClick={()=>void save().then(s=>{if(s)onSignals(s)})}>Voir les signaux sur le graphique</button>
     </div>
   </div>;
+}
+
+/** Première étape de « Créer une stratégie » : son nom, obligatoire, 3 à 40 caractères, différent des autres. */
+function NameSheet({existing,onClose,onDone}:{existing:string[],onClose:()=>void,onDone:(name:string)=>void}){
+  const [name,setName]=useState('');
+  const clean=name.trim(),taken=existing.some(x=>x.trim().toLocaleLowerCase('fr')===clean.toLocaleLowerCase('fr'));
+  const error=clean.length>0&&clean.length<3?'Au moins 3 caractères.':taken?'Tu as déjà une stratégie avec ce nom.':'';
+  const submit=(e:FormEvent)=>{e.preventDefault();if(clean.length>=3&&!taken)onDone(clean)};
+  return <Sheet title="Nouvelle stratégie" onClose={onClose}>
+    <form className="qx-sheet-grid" onSubmit={submit}>
+      <label className="qx-field">Nom de la stratégie
+        <input className="qx-input" value={name} onChange={e=>setName(e.target.value.slice(0,40))} maxLength={40} autoFocus placeholder="Ex. Rebond tech" aria-invalid={error!==''}/></label>
+      <p className={error?'qx-error':'qx-note'}>{error||`${clean.length} / 40 caractères. Ensuite, décris ton idée à Herzig.`}</p>
+      <div className="qx-sheet-actions"><button type="button" className="qx-btn ghost" onClick={onClose}>Annuler</button><button type="submit" className="qx-btn light" disabled={clean.length<3||taken}>Continuer</button></div>
+    </form>
+  </Sheet>;
 }

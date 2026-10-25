@@ -118,6 +118,19 @@ export function cleanStrategy(input:unknown,pathId:string,prev:Strategy|undefine
 }
 const prevRules=(s:Strategy)=>sanitizeRules(s);
 
+/** Comptes gratuits : 2 stratégies au plus (supprimer en libère une). Les offres payantes et l’administrateur n’ont pas de limite. */
+export const FREE_STRATEGIES=2;
+/** Nom obligatoire (3 à 40 caractères, unique pour ce compte) et limite de l’offre Gratuit, vérifiés à l’enregistrement. */
+export function guardStrategy(list:Strategy[],next:Strategy,limited:boolean){
+  const prev=list.find(s=>s.id===next.id),name=next.name.trim();
+  if(!prev||prev.name!==next.name){
+    if(name.length<3||name.length>40)fail('Donne un nom à ta stratégie : entre 3 et 40 caractères.');
+    if(list.some(s=>s.id!==next.id&&s.name.trim().toLocaleLowerCase('fr')===name.toLocaleLowerCase('fr')))fail(`Tu as déjà une stratégie nommée « ${name} ». Choisis un autre nom.`);
+  }
+  if(limited&&!prev&&list.length>=FREE_STRATEGIES)
+    throw new QuantXError(`Avec l’offre Gratuit, tu peux garder ${FREE_STRATEGIES} stratégies. Supprimes-en une, ou passe à une offre payante pour en créer autant que tu veux.`,402,'strategy_limit');
+}
+
 export function cleanThread(input:unknown):QxMessage[]{
   const list=Array.isArray(obj(input).messages)?obj(input).messages as unknown[]:[];
   return list.slice(-120).map(raw=>{const m=obj(raw);return {id:str(m.id,64)||crypto.randomUUID(),role:m.role==='assistant'?'assistant':'user',text:str(m.text,20_000),...(typeof m.at==='number'&&m.at>0?{at:m.at}:{})} as QxMessage}).filter(m=>m.text);
