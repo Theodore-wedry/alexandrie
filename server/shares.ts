@@ -49,7 +49,7 @@ export function cleanQty(value:unknown){
 const ALPHABET='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const newCode=()=>[...randomBytes(10)].map(b=>ALPHABET[b%ALPHABET.length]).join('');
 export const cleanCode=(value:unknown)=>{const s=String(value??'').trim().toUpperCase();return /^[A-Z0-9]{6,20}$/.test(s)?s:null};
-const cleanEmail=(value:unknown)=>{const s=String(value??'').trim().toLowerCase();return s?/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)&&s.length<=200?s:undefined:null};
+const cleanEmail=(value:unknown)=>{const s=String(value??'').trim().toLowerCase();return s?/^[^\s@",()]+@[^\s@",()]+\.[^\s@",()]+$/.test(s)&&s.length<=200?s:undefined:null};
 /** Prénom affiché aux autres invités : premier mot du nom, sinon « Un invité » (jamais l’adresse). */
 export const firstNameOf=(name:string)=>(name.trim().split(/\s+/)[0]??'').slice(0,30)||'Un invité';
 
@@ -75,7 +75,8 @@ export function publicState(active:ShareIntent[],history:PricePoint[],mine:Share
   };
 }
 
-const csvCell=(v:unknown)=>{const s=String(v??'');return /[";\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s};
+/** Une cellule qui commence par = + - @ serait lue comme une formule par Excel (un prénom piégé) : on la neutralise. */
+const csvCell=(v:unknown)=>{let s=String(v??'');if(typeof v==='string'&&/^[=+\-@\t\r]/.test(s))s="'"+s;return /[";\n\r]/.test(s)?`"${s.replace(/"/g,'""')}"`:s};
 /** Export pour la future souscription (point-virgule : s’ouvre directement dans Excel en français). */
 export function intentsCsv(rows:ShareIntent[]){
   const head=['Prénom','Email','Actions','Montant (€)','Statut','Palier','Date'];
@@ -168,8 +169,12 @@ export function supabaseShares(sb:Supabase):SharesStore{
         return done.length>0;
       },
       async allowed(userId,email){
-        const r=await sel<{code:string}>('share_invites',`select=code&or=(used_by.eq.${enc(userId)},and(email.eq."${enc(email)}",used_by.is.null))&limit=1`);
-        return r.length>0;
+        // Deux filtres simples plutôt qu’un « or » : l’adresse n’entre jamais dans une expression à analyser.
+        const [used,byEmail]=await Promise.all([
+          sel<{code:string}>('share_invites',`select=code&used_by=eq.${enc(userId)}&limit=1`),
+          sel<{code:string}>('share_invites',`select=code&email=eq.${enc(email)}&used_by=is.null&limit=1`),
+        ]);
+        return used.length+byEmail.length>0;
       },
     },
   };

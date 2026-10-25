@@ -55,6 +55,7 @@ test('Actions : invitations limitées à 150, réservées à une adresse si dema
   const [one]=makeInvites({email:'Lea@Ecole.fr',count:5},0,0);
   assert.equal(one.email,'lea@ecole.fr');
   assert.throws(()=>makeInvites({email:'pas-une-adresse'},0,0));
+  assert.throws(()=>makeInvites({email:'a"b@ecole.fr'},0,0),'guillemet refusé');
 });
 
 test('Actions : page fermée sans invitation, ouverte avec un code valable', async()=>{
@@ -104,5 +105,6 @@ test('Actions : intention au prix du serveur, une seule par compte, plafond jama
   const csv=(await t.call('/api/shares/admin/export',{cookie:admin})).text;
   assert.match(csv,/lucas@ecole\.fr;10;10,00;Annulée;10;/);
   assert.equal(intentsCsv([]).split('\r\n').length,1);
+  assert.match(intentsCsv([{id:'x',userId:'u',email:'a@b.fr',firstName:'=HYPERLINK("x")',qty:1,amountCents:100,status:'active',createdAt:0}]),/\n"'=HYPERLINK\(""x""\)";/,'formule neutralisée');
   await t.close();
 });
