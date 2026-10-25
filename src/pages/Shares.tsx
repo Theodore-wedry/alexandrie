@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent} from 'react';
-import {ArrowDown, ArrowRight, Check, Cpu, Gauge, Loader2, Lock, Rocket, X} from 'lucide-react';
+import {ArrowDown, ArrowRight, Check, Cpu, Gauge, Lock, Rocket, X} from 'lucide-react';
 import {Logo} from '../components/Logo';
 import {InfinityLoader} from '../components/InfinityLoader';
 import {ConfirmModal} from '../components/Modal';
@@ -49,9 +49,10 @@ function useNoIndex(){
   },[]);
 }
 
+/** En-tête : le symbole officiel qui tourne (le loader signature de l’app), le mot-symbole et la signature. */
 function Brand(){
   return <header className="sh-brand">
-    <InfinityLoader size={64} spinKey={1} label="Symbole Alexandrie"/>
+    <InfinityLoader size={88} rest={3.4} label="Symbole Alexandrie"/>
     <Logo/>
     <small>{CREATOR}</small>
   </header>;
@@ -94,7 +95,7 @@ export function SharesPage({nav}:{nav:(path:string)=>void}){
     return()=>{clearInterval(id);document.removeEventListener('visibilitychange',tick)};
   },[ready]);
 
-  if(screen.kind==='loading'||!account.ready)return <main className="sh-page sh-center-page"><Brand/><Loader2 className="spinning sh-muted" size={20}/></main>;
+  if(screen.kind==='loading'||!account.ready)return <main className="sh-page sh-center-page"><Brand/><span className="sh-small sh-muted">Chargement…</span></main>;
   if(screen.kind==='error')return <main className="sh-page sh-center-page"><Brand/><p className="sh-lead">{screen.message}</p><button className="secondary sh-pill" onClick={()=>location.reload()}>Réessayer</button></main>;
   if(screen.kind==='private')return <Private reason={screen.reason} nav={nav} invite={invite}/>;
   return <Ready state={screen.state} setState={state=>setScreen({kind:'ready',state})}/>;
@@ -191,7 +192,7 @@ function Ready({state,setState}:{state:State,setState:(s:State)=>void}){
       <p>Vente privée réservée aux personnes invitées. La société Alexandrie est en cours de création : les réservations n’engagent à rien et aucun paiement n’est demandé pour l’instant. Le prix affiché est un prix par palier fixé à l’avance, pas un cours de bourse. Investir dans une jeune entreprise comporte un risque de perte totale du capital.</p>
     </section>
 
-    <footer className="sh-footer"><Logo/><small>{CREATOR}</small></footer>
+    <footer className="sh-footer"><Logo symbol/><Logo/><small>{CREATOR}</small></footer>
   </main>;
 }
 
@@ -257,7 +258,7 @@ function Reserve({state,setState}:{state:State,setState:(s:State)=>void}){
         <div><dt>Prix moyen</dt><dd>{euros(Math.round(estimate/n))} l’action</dd></div>
         <div><dt>Palier</dt><dd>{tier?tier.title:'—'}</dd></div>
       </dl>
-      <button className="primary sh-pill sh-submit" onClick={submit} disabled={busy}>{busy?<Loader2 className="spinning" size={16}/>:null}Réserver {plural(n,'action')}</button>
+      <button className="primary sh-pill sh-submit" onClick={submit} disabled={busy}>{busy?<InfinityLoader size={20} label="Réservation en cours"/>:null}Réserver {plural(n,'action')}</button>
       <small className="sh-muted">Sans engagement, aucun paiement. Le montant exact est calculé par le serveur au moment de l’envoi.</small>
       {error&&<p className="sh-error">{error}</p>}
     </div>

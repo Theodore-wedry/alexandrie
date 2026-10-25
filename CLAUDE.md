@@ -135,6 +135,8 @@ Décisions de Théodore (21/10/2026) : pas de bandeau « Le point de Herzig » s
 
 Le plus récent en haut. Une ligne par tâche : date — fait · décidé · reste à faire.
 
+- 2026-10-25 — `/actionnaires` : symbole d’Alexandrie qui tourne en continu en haut (loader signature), aussi au chargement et sur « Réserver », logo officiel + mot-symbole en pied de page (rectangle noir corrigé : `footer .brand-word` transformé) · demandé par Théodore · reste : mise en production.
+
 - 2026-10-25 — Migration `share_*` appliquée sur Supabase, tests de sécurité lancés (actions 6/6, principal 47/47 après correction de T01b, OpenMind et QuantX OK) · mis en production le jour même (page fermée sans invitation vérifiée en ligne) · reste : 3 blocs de tests écrits pour une base vide (détail dans `TODO.md`), questions juridiques avant toute vraie souscription.
 - 2026-10-25 — Page privée `/actionnaires` (intentions d'actions sans engagement, sur invitation, prix par palier en direct, graphique, fil, paliers d'avantages, admin Actionnaires + CSV, email de confirmation via Resend), 158 tests · décidé par Théodore : version « intentions + graphique », pas de « bourse » ni de paiement · reste : questions juridiques dans `TODO.md`, mise en production.
 - 2026-10-25 — QuantX V2 (8 sections) et renommage YCAP / Alex 2 vérifiés tous commités ; `QUANTX_TODO.md` ajouté (licence Advanced Charts, écarts du boost avec le prompt) · reste : `PROMPT_ONBOARDING_NOM.md` et `PROMPT_LANDING_QUANTX.md` introuvables sur le disque, page `/bourse` plus tard.
