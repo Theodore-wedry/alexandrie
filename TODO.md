@@ -26,6 +26,11 @@ Page privée construite en version « intentions sans engagement » (choix de Th
 - **Souscription réelle** : décision des associés, bulletin de souscription signé, versement sur le compte bloqué de la société, registre des titres. L'export CSV de l'admin (prénom, email, actions, montant figé) sert de liste de départ. **Aucun paiement par Stripe pour des actions** : non prévu, et contraire aux conditions de Stripe.
 - **Prix qui monte avec les réservations** : légal pour une augmentation de capital ? Le prix d'émission est normalement fixé par une décision des associés.
 - **Avantages** (BASIC / PRO à vie, badges, Lux en avant-première) : à décrire dans les documents de souscription, et à brancher sur l'offre quand Stripe écrira `profiles.plan`.
-- **Migration à appliquer** : `supabase/migrations/20261025120000_shares.sql` n'est pas encore appliquée sur Supabase, donc la page ne marche en ligne qu'après l'avoir appliquée (puis lancer `supabase/tests/security_test.sql`).
+- **Migration appliquée** sur Supabase le 25/10/2026 ; tests de sécurité des actions 6/6.
 - **Email de confirmation** : envoyé seulement si `RESEND_API_KEY` est réglée.
 - **Prénom affiché** : premier mot du nom du compte ; un compte sans nom apparaît comme « Un invité ».
+
+## Tests de sécurité de la base (`supabase/tests/security_test.sql`, lancés le 25/10/2026 sur la production)
+- OK : accès principal 47/47 (T01b corrigé : le contrôle de l'adresse admin est différé à la validation depuis `admin_account_deferred_check`), conversations 5/5, OpenMind 7/7, QuantX 7/7, actions 6/6.
+- **Écrits pour une base vide**, donc faux sur la production : « Journal admin et audience » (T34 compte les visites réelles du jour), « Espace Analyse » (S1 : un refus « limite Opus » laisse maintenant une ligne dans `ai_requests`, S6 compte tous les comptes), « Alertes budget » (dépend des dépenses réelles, non lancé). À réécrire pour filtrer sur les données du test, ou à lancer sur une branche Supabase vide.
+- Avertissements Supabase déjà présents : fonctions `admin_*` appelables par un compte connecté (elles vérifient le rôle admin elles-mêmes, testé en T08) ; protection contre les mots de passe divulgués désactivée (réglage Auth à activer dans le tableau de bord).

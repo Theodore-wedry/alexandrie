@@ -23,11 +23,14 @@ begin
     (a, 'a@ecole.test', '{"display_name":"Alice"}', 'authenticated', 'authenticated'),
     (b, 'b@ecole.test', '{}', 'authenticated', 'authenticated');
   -- T01b : personne ne peut réserver l'adresse de l'admin par une inscription publique.
+  -- Le contrôle est différé à la validation (migration admin_account_deferred_check) : on le force ici, ce bloc ne valide jamais.
   begin
     insert into auth.users (id, email, aud, role) values (gen_random_uuid(), 'admin@test.invalid', 'authenticated', 'authenticated');
+    set constraints all immediate;
     failures := array_append(failures, 'T01b inscription publique avec l''adresse admin');
   exception when raise_exception then passed := passed + 1;
   end;
+  set constraints all deferred;
   -- Compte interne de l'admin : créé par le serveur avec app_metadata.alexandrie_admin (champ réservé à la clé serveur).
   insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_data, aud, role) values
     (adm, 'admin@test.invalid', '{}', '{"alexandrie_admin":true}', 'authenticated', 'authenticated');
@@ -588,7 +591,7 @@ end $$;
 do $$
 declare
   a uuid := gen_random_uuid(); b uuid := gen_random_uuid();
-  passed int := 0; failures text[] := '{}'; j jsonb;
+  passed int := 0; failures text[] := '{}'; j jsonb; ok boolean;
 begin
   update public.app_settings set signup_domains = '{ecole.test}' where id;
   insert into auth.users (id, email, aud, role) values (a, 'sa@ecole.test', 'authenticated', 'authenticated'), (b, 'sb@ecole.test', 'authenticated', 'authenticated');
@@ -603,7 +606,9 @@ begin
   j := public.shares_reserve(b, 'sb@ecole.test', 'Sb', 926, 935, 100, 0.015);
   if j->>'error' = 'sold_out' and (j->>'left')::int = 925 then passed := passed + 1; else failures := array_append(failures, 'S3 plafond ' || j::text); end if;
   -- S4 : annulation, les actions repartent.
-  if public.shares_cancel(a, 935, 100, 0.015) and not exists (select 1 from public.share_intents where status = 'active') then passed := passed + 1; else failures := array_append(failures, 'S4 annulation'); end if;
+  -- (deux instructions : dans une seule, la lecture verrait l'état d'avant l'annulation)
+  ok := public.shares_cancel(a, 935, 100, 0.015);
+  if ok and not exists (select 1 from public.share_intents where status = 'active') then passed := passed + 1; else failures := array_append(failures, 'S4 annulation'); end if;
   execute 'reset role';
   -- S5 : un utilisateur ne lit ni n'écrit rien directement, ni n'appelle les fonctions.
   perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
