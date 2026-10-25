@@ -131,6 +131,8 @@ Décisions de Théodore (21/10/2026) : pas de bandeau « Le point de Herzig » s
 
 Le plus récent en haut. Une ligne par tâche : date — fait · décidé · reste à faire.
 
+- 2026-10-25 — QuantX V2 (8 sections) et renommage YCAP / Alex 2 vérifiés tous commités ; `QUANTX_TODO.md` ajouté (licence Advanced Charts, écarts du boost avec le prompt) · reste : `PROMPT_ONBOARDING_NOM.md` et `PROMPT_LANDING_QUANTX.md` introuvables sur le disque, page `/bourse` plus tard.
+
 - 2026-10-25 — Noms centralisés dans `src/lib/brand/models.ts` : Alex 1 → YCAP 1 (Flash / Max), ALMA → Alex 2 (landing avec « se dit why-cap » et les deux modes, offres, chat, OpenMind, prompts) ; mode Normal dès BASIC vérifié par le serveur pour tous, fenêtre BASIC, mode mémorisé par projet, Alex 2 une étape à la fois · demandé par Théodore · reste : questions dans `TODO.md` (Stripe pour débloquer le mode Normal, promesse « combine les IA »), vidéo ALMA, mise en production.
 - 2026-10-24 — Modèles renommés Alex 1 Flash / Alex 1 / Alex 1 Max (landing, offres, sélecteur, prompt du chat « Alex », créateur), classes CSS `aikida-*` → `alex-*`, ids `aikida-1-*` gardés · décidé par Théodore (droits par offre inchangés) · reste : commit, mise en production.
 - 2026-10-23 — Données fictives passées à 5 à 10 % par jour du capital investi, sans plafond par défaut, pour tous les comptes · décidé par Théodore · mis en production.
