@@ -5,6 +5,7 @@ import {LuxHighlights, LuxResponsibilities, LuxSortingSchema} from './ModulePage
 import {siClaude, siGmail, siGooglecalendar, siGoogledrive, siGooglegemini, siMeta, siMistralai, siNotion, siOpenai, siPerplexity, siSlack, type SimpleIcon} from 'simple-icons';
 import {InfinityLoader} from '../components/InfinityLoader';
 import {Archive, ArrowLeft, Monitor, ArrowRight, ArrowUp, BellRing, CalendarClock, Check, FileText, FileSpreadsheet, FolderTree, Gem, Mail, Radar, Search, Sunrise, Zap, Layers, GitMerge, MessageSquareText, MousePointerClick, FileDown, Activity, Smartphone, Mic, Folder} from 'lucide-react';
+import {MODEL_NAMES, MODEL_PRONUNCIATION, MODEL_VARIANTS} from '../lib/brand/models';
 
 
 gsap.registerPlugin(ScrollTrigger);
@@ -202,12 +203,12 @@ export function TypedCode({built}:{built:number}){
   })}</pre>;
 }
 
-/* ——— Alex 1 : propulsé par les meilleures IA ——— */
+/* ——— Modèle d’Alexandrie : propulsé par les meilleures IA ——— */
 const PROVIDERS:[SimpleIcon,string][]=[[siClaude,'Claude'],[siOpenai,'ChatGPT'],[siGooglegemini,'Gemini'],[siMistralai,'Mistral'],[siMeta,'Llama'],[siPerplexity,'Perplexity']];
 
 function AlexOrbit(){
   const n=PROVIDERS.length;
-  return <div className="alex-orbit" aria-label="Alex 1 relié aux meilleurs modèles d’IA">
+  return <div className="alex-orbit" aria-label={`${MODEL_NAMES.main} relié aux meilleurs modèles d’IA`}>
     <svg className="alex-links" viewBox="-200 -150 400 300" aria-hidden="true">
       {PROVIDERS.map((_,i)=>{const a=-Math.PI/2+i/n*Math.PI*2,x=Math.cos(a)*165,y=Math.sin(a)*112;
         const d=`M0 0 Q${x*.35} ${y*.9} ${x} ${y}`;
@@ -230,9 +231,9 @@ const MODES=[
 
 /* ——— Nos modèles ——— */
 const MODELS=[
-  {name:'Alex 1 Max',tag:'Le plus puissant',text:'Pour tes défis les plus difficiles : raisonnement long, analyses complexes, gros documents.',Icon:Gem,plan:'Avec MAX'},
-  {name:'Alex 1',tag:'Le plus polyvalent',text:'Pour le travail complexe et les tâches quotidiennes. Le meilleur équilibre entre vitesse et profondeur.',Icon:Layers,plan:'Dès l’offre Gratuite'},
-  {name:'Alex 1 Flash',tag:'Le plus rapide',text:'Des réponses quasi instantanées pour les questions simples et les tâches courtes.',Icon:Zap,plan:'Dès l’offre Gratuite'},
+  {name:MODEL_VARIANTS.max,tag:'Le plus puissant',text:'Pour tes défis les plus difficiles : raisonnement long, analyses complexes, gros documents.',Icon:Gem,plan:'Avec MAX'},
+  {name:MODEL_NAMES.main,tag:'Le plus polyvalent',text:'Pour le travail complexe et les tâches quotidiennes. Le meilleur équilibre entre vitesse et profondeur.',Icon:Layers,plan:'Dès l’offre Gratuite'},
+  {name:MODEL_VARIANTS.flash,tag:'Le plus rapide',text:'Des réponses quasi instantanées pour les questions simples et les tâches courtes.',Icon:Zap,plan:'Dès l’offre Gratuite'},
 ];
 export function ModelsSection(){
   const stage=useRef<HTMLDivElement>(null);
@@ -240,8 +241,8 @@ export function ModelsSection(){
   return <section id="modeles" className="lp-models lp-section">
     <div className="lp-models-stage" ref={stage}>
       <div className="lp-models-hero">
-        
-        <h2>ALEX 1</h2>
+        <h2>{MODEL_NAMES.main}</h2>
+        <small className="lp-say">se dit <em>{MODEL_PRONUNCIATION}</em></small>
         <p>Pour chaque question, il choisit la meilleure IA et combine leurs forces en une seule réponse.</p>
       </div>
       <AlexOrbit/>

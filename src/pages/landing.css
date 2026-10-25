@@ -175,3 +175,10 @@
 
 .lp-code-heading,.lp-scene-inner,.memory-answer{background:var(--bg)}
 .lp-footer-join{font:inherit;color:inherit;padding:0;text-align:left;text-decoration:underline;text-decoration-color:var(--border);text-underline-offset:3px;transition:color .2s}.lp-footer-join:hover{color:var(--text);text-decoration-color:currentColor}
+/* OpenMind : les deux modes, sous le texte de la scène */
+.code-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:22px;max-width:520px}
+.code-modes>div{border:1px solid var(--border);border-radius:14px;padding:12px 14px;background:var(--surface)}
+.code-modes strong{font-size:13px;font-weight:600}
+.code-modes span{margin-left:8px;font-size:10px;color:var(--accent)}
+.code-modes p{margin:6px 0 0;font-size:11px;line-height:1.45;color:var(--muted)}
+@media(max-width:600px){.code-modes{grid-template-columns:1fr}}

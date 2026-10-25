@@ -2,6 +2,7 @@ import {useLayoutEffect, useRef, useState, type RefObject} from 'react';
 import {ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, FileText, Plus, Square, X} from 'lucide-react';
 import type {Attachment, Effort} from '../storage';
 import {EFFORTS, MODELS, effortLabel, modelName, type ModelId} from '../lib/settings';
+import {MODEL_NAMES, MODEL_VARIANTS} from '../lib/brand/models';
 
 type Props={
   variant:'welcome'|'bottom',
@@ -24,7 +25,7 @@ type Props={
   ultraAllowed:boolean,
   onModelChange:(model:ModelId)=>void,
   onLockedModel:()=>void,
-  /** Mode ALMA : undefined masque l’option (réservée au compte admin). */
+  /** Mode guidé d’OpenMind (valeur `alma`) : undefined masque l’option (réservée au compte admin). */
   alma?:boolean,
   onAlmaChange?:(alma:boolean)=>void,
   remaining:number,
@@ -75,7 +76,7 @@ export function Composer(p:Props){
         <input ref={fileRef} type="file" accept="image/*,application/pdf" multiple hidden onChange={e=>{p.onAddFiles(e.target.files);e.target.value=''}}/>
         <div className="model-picker">
           <button className="model-trigger" aria-label={`Modèle ${modelName(p.model)}, effort ${effortLabel(p.effort)}`} aria-expanded={menu} aria-haspopup="menu" disabled={p.busy} onClick={()=>{setMenu(!menu);setSub(false)}}>
-            <span>{modelName(p.model)}</span>{p.alma&&<em className="effort-tag alma-tag">ALMA</em>}<span className="mode-label">{effortLabel(p.effort)}</span><ChevronDown size={15}/>
+            <span>{modelName(p.model)}</span>{p.alma&&<em className="effort-tag alma-tag">{MODEL_NAMES.guided}</em>}<span className="mode-label">{effortLabel(p.effort)}</span><ChevronDown size={15}/>
           </button>
           {menu&&<>
             <button className="model-dismiss" aria-label="Fermer le sélecteur" onClick={()=>{setMenu(false);setSub(false)}}/>
@@ -93,11 +94,11 @@ export function Composer(p:Props){
                 <span>Effort</span><span className="mode-label">{effortLabel(p.effort)}</span><ChevronRight size={16}/>
               </button>
               {p.alma!==undefined&&<><hr/><button role="menuitemcheckbox" aria-checked={p.alma} className="model-option" onClick={()=>{setMenu(false);p.onAlmaChange?.(!p.alma)}}>
-                <div><strong>Mode ALMA<em className="effort-tag plan">Admin</em></strong><small>OpenMind guide pas à pas les débutants en HTML/CSS/PHP.</small></div>
+                <div><strong>Mode {MODEL_NAMES.guided}<em className="effort-tag plan">Admin</em></strong><small>OpenMind guide pas à pas les débutants en HTML/CSS/PHP.</small></div>
                 {p.alma&&<Check size={17}/>}
               </button></>}
               {(!p.ultraAllowed||!p.allowedEfforts.includes('fort'))&&<><hr/><p className="model-note">
-                {!p.ultraAllowed&&'Alex 1 Max est inclus avec l’offre MAX. '}
+                {!p.ultraAllowed&&`${MODEL_VARIANTS.max} est inclus avec l’offre MAX. `}
                 {!p.allowedEfforts.includes('fort')&&`L’effort Fort est inclus à partir de l’offre ${p.lockedPlanName}. `}
                 <button onClick={()=>{setMenu(false);p.onLockedModel()}}>Voir les offres</button>
               </p></>}

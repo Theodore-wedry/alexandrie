@@ -31,7 +31,7 @@ function rehypeWordFade(){
 
 const LANGUAGES:Record<string,string>={js:'JavaScript',javascript:'JavaScript',jsx:'JSX',ts:'TypeScript',typescript:'TypeScript',tsx:'TSX',py:'Python',python:'Python',sql:'SQL',bash:'Bash',sh:'Shell',shell:'Shell',zsh:'Shell',json:'JSON',html:'HTML',xml:'XML',css:'CSS',scss:'SCSS',java:'Java',c:'C',cpp:'C++',csharp:'C#',cs:'C#',go:'Go',rust:'Rust',php:'PHP',ruby:'Ruby',swift:'Swift',kotlin:'Kotlin',yaml:'YAML',yml:'YAML',markdown:'Markdown',md:'Markdown',r:'R',dart:'Dart',plaintext:'Texte'};
 
-/** `file` : nom du fichier donné après le langage (```html index.php). `plain` : mode ALMA, langage brut et pas de bouton Copier. */
+/** `file` : nom du fichier donné après le langage (```html index.php). `plain` : mode guidé d’OpenMind, langage brut et pas de bouton Copier. */
 function CodeBlock({language,file,plain,children}:{language:string|null,file?:string,plain?:boolean,children:ReactNode}){
   const ref=useRef<HTMLPreElement>(null);
   const [copied,setCopied]=useState(false);

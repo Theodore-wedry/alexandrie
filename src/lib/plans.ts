@@ -1,6 +1,7 @@
 import {read, type Effort} from '../storage';
 import {createAccountStore, useStore} from './store';
 import {accountStore} from './account';
+import {MODEL_VARIANTS, OPENMIND_MODES} from './brand/models';
 
 export type PlanId='gratuit'|'rat'|'ramses'|'max';
 
@@ -16,7 +17,7 @@ export type Entitlements={
   memory:boolean,
   /** Projets pour organiser les conversations. */
   projects:boolean,
-  /** Accès au modèle Alex 1 Max. */
+  /** Accès à la variante Max du modèle. */
   ultra:boolean,
   /** Stockage de fichiers, en Go. */
   storageGb:number,
@@ -52,12 +53,12 @@ const ALL_EFFORTS:Effort[]=['faible','moyen','fort'];
 export const PLANS:Record<PlanId,Plan>={
   gratuit:{
     id:'gratuit',name:'Gratuit',price:0,tagline:'Pour découvrir Alexandrie',badge:null,stripePriceId:null,
-    features:['Alexandrie, le chat','Niveaux d’effort Faible et Moyen','Réponses riches : tableaux, code, formules','Historique des conversations','Recherche dans tes conversations','Pièces jointes images et PDF'],
+    features:['Alexandrie, le chat',`OpenMind en mode ${OPENMIND_MODES.alma} : 4 requêtes par jour`,'Niveaux d’effort Faible et Moyen','Réponses riches : tableaux, code, formules','Historique des conversations','Recherche dans tes conversations','Pièces jointes images et PDF'],
     entitlements:{messagesPerDay:5,openmindProjectsPerMonth:0,lux:false,luxCloud:false,luxCustomization:false,efforts:['faible','moyen'],projects:false,ultra:false,storageGb:0,memory:false,exportConversations:false,extensions:false,largeFiles:false,priorityQueue:false},
   },
   rat:{
     id:'rat',name:'BASIC',price:2,tagline:'Pour un usage quotidien',badge:'BASIC',stripePriceId:null,
-    features:['Usage étendu d’Alexandrie','Accès à OpenMind','Tous les niveaux d’effort, y compris Fort','Mémoire personnalisée','Skills et Plugins','Projets pour organiser ton travail','Historique illimité','5 Go de stockage pour tes fichiers','Accès anticipé aux nouveautés'],
+    features:['Usage étendu d’Alexandrie','Accès à OpenMind',`OpenMind en mode ${OPENMIND_MODES.normal}`,'Tous les niveaux d’effort, y compris Fort','Mémoire personnalisée','Skills et Plugins','Projets pour organiser ton travail','Historique illimité','5 Go de stockage pour tes fichiers','Accès anticipé aux nouveautés'],
     entitlements:{messagesPerDay:RAT_MESSAGES_PER_DAY,openmindProjectsPerMonth:RAT_PROJECTS_PER_MONTH,lux:false,luxCloud:false,luxCustomization:false,efforts:ALL_EFFORTS,projects:true,ultra:false,storageGb:5,memory:true,exportConversations:false,extensions:true,largeFiles:false,priorityQueue:false},
   },
   ramses:{
@@ -67,7 +68,7 @@ export const PLANS:Record<PlanId,Plan>={
   },
   max:{
     id:'max',name:'MAX',price:99,tagline:'L’expérience complète',badge:'MAX',highlight:'accent',stripePriceId:null,
-    features:['Tout PRO','20× plus d’utilisation','Alex 1 Max, notre modèle le plus puissant','Accès à Lux, ton agent 24 h/24','Lux dans le cloud : il continue même ordinateur éteint','Tâches Lux planifiées, chaque jour ou chaque semaine','Personnalisation de Lux (nom et apparence)','100 Go de stockage','Avant-première sur les nouveaux modèles','Support direct en moins de 24 h'],
+    features:['Tout PRO','20× plus d’utilisation',`${MODEL_VARIANTS.max}, notre modèle le plus puissant`,'Accès à Lux, ton agent 24 h/24','Lux dans le cloud : il continue même ordinateur éteint','Tâches Lux planifiées, chaque jour ou chaque semaine','Personnalisation de Lux (nom et apparence)','100 Go de stockage','Avant-première sur les nouveaux modèles','Support direct en moins de 24 h'],
     entitlements:{messagesPerDay:RAT_MESSAGES_PER_DAY*20,openmindProjectsPerMonth:RAT_PROJECTS_PER_MONTH*20,lux:true,luxCloud:true,luxCustomization:true,efforts:ALL_EFFORTS,projects:true,ultra:true,storageGb:100,memory:true,exportConversations:true,extensions:true,largeFiles:true,priorityQueue:true},
   },
 };

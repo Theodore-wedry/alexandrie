@@ -3,9 +3,10 @@ import {ArrowLeft, BadgeCheck, CalendarClock, FileText, FolderKanban, Gem, HardD
 import {PLANS, PLAN_ORDER, formatPrice, type Plan, type PlanId} from '../lib/plans';
 import {openBillingPortal, startCheckout} from '../lib/billing';
 import {Modal} from '../components/Modal';
+import {MODEL_NAMES, MODEL_VARIANTS} from '../lib/brand/models';
 
 const FEATURE_ICONS:[RegExp,LucideIcon][]=[
-  [/^Tout /,Layers],[/Alex 1 Max/,Gem],[/planifiées/,CalendarClock],[/cloud/i,Cloud],[/stockage/,HardDrive],[/Documents/,FileText],[/^Projets/,FolderKanban],[/Personnalisation de Lux/,Palette],[/Lux/,Monitor],[/OpenMind/,Code2],
+  [/^Tout /,Layers],[new RegExp(MODEL_VARIANTS.max),Gem],[/planifiées/,CalendarClock],[/cloud/i,Cloud],[/stockage/,HardDrive],[/Documents/,FileText],[/^Projets/,FolderKanban],[/Personnalisation de Lux/,Palette],[/Lux/,Monitor],[/OpenMind/,Code2],
   [/utilisation|Usage/i,Gauge],[/effort/i,SlidersHorizontal],[/Mémoire/,BookMarked],[/Skills|Plugins/,Blocks],
   [/Historique/,History],[/File prioritaire/,Zap],[/Fichiers/,FileUp],[/Export/,Download],[/Badge/,BadgeCheck],
   [/Avant-première/,FlaskConical],[/nouveautés/,Rocket],[/Support/,LifeBuoy],[/Alexandrie/,MessageSquare],
@@ -39,7 +40,7 @@ type Cell=boolean|string;
 const COMPARE:{group:string,rows:[string,Cell,Cell,Cell,Cell][]}[]=[
   {group:'Alexandrie',rows:[
     ['Chat Alexandrie',true,true,true,true],
-    ['Modèles','Alex 1, Flash','Alex 1, Flash','Alex 1, Flash','+ Alex 1 Max'],
+    ['Modèles',...Array(3).fill(`${MODEL_NAMES.main}, Flash`),`+ ${MODEL_VARIANTS.max}`] as [string,Cell,Cell,Cell,Cell],
     ['Utilisation','Découverte','Étendue','5× BASIC','20× BASIC'],
     ['Niveaux d’effort','Faible, Moyen','Tous','Tous','Tous'],
     ['Mémoire personnalisée',false,true,true,true],
@@ -53,7 +54,8 @@ const COMPARE:{group:string,rows:[string,Cell,Cell,Cell,Cell][]}[]=[
     ['File prioritaire aux heures de pointe',false,false,true,true],
   ]},
   {group:'Outils',rows:[
-    ['OpenMind',false,true,'Plus de projets','Plus de projets'],
+    [`OpenMind · ${MODEL_NAMES.guided} (guidé)`,'4 par jour',true,true,true],
+    [`OpenMind · ${MODEL_NAMES.main} (Normal)`,false,true,'Plus de projets','Plus de projets'],
     ['Skills et Plugins',false,true,true,true],
     ['Lux',false,false,false,true],
     ['Lux dans le cloud',false,false,false,true],

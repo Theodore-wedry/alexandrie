@@ -60,6 +60,6 @@ export const fromProjectRow=(r:ProjectRow):OmProject=>({id:r.id,name:r.name,crea
 export const fromThreadRow=(r:ThreadRow):OmThread=>({id:r.id,projectId:r.project_id,title:r.title,mode:r.mode,messages:r.messages??[],created:ms(r.created_at),updated:ms(r.updated_at)});
 export const fromReviewRow=(r:ReviewRow):OmReview=>({id:r.id,projectId:r.project_id,title:r.title,language:r.language,original:r.original,corrected:r.corrected,corrections:r.corrections??[],summary:r.summary,created:ms(r.created_at)});
 
-/** Quota ALMA du plan Gratuit (mode fichier ; en base : app_settings.openmind_free_daily). */
+/** Quota du mode guidé (Alex 2) du plan Gratuit (mode fichier ; en base : app_settings.openmind_free_daily). */
 export const OPENMIND_FREE_DAILY=4;
 export type OpenMindQuota={limit:number,used:number,remaining:number}|null;

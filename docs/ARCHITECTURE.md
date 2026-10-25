@@ -28,7 +28,7 @@ blocage IP (Vercel seulement) → `ipBanAdmin` → `recruitment` → `admin` →
 2. `src/lib/api.ts` → `streamChat()` envoie un `ChatRequest` à `POST /api/chat` : historique, pièces jointes (base64 pour le dernier message seulement), personnalisation, mémoire, projet, `mode` (`openmind` / `alma` pour OpenMind).
 3. `server/api.ts` → `chat()` (mode fichier) ou `chatDb()` (mode Supabase) :
    - authentifie (`requireUser` / `whoDb`) ;
-   - construit le prompt système (`systemPrompt()` : `BASE_PROMPT` + ton + mémoire + projet, ou prompt OpenMind/ALMA) ;
+   - construit le prompt système (`systemPrompt()` : `BASE_PROMPT` + ton + mémoire + projet, ou prompt OpenMind / mode guidé Alex 2) ;
    - classe la demande (`server/router.ts` → `classify()` : regex locales, gratuites, aucun appel IA) → `haiku` / `sonnet` / `opus` ;
    - applique les garde-fous (`server/budget.ts` → `decide()` : modèle actif, part d'Opus ≤ 10 %, plafonds par modèle, budget global, pire coût) ;
    - réserve quota + coût (Supabase : RPC `ai_begin`, transactionnelle) ;
@@ -57,7 +57,7 @@ Effort : `effortFor()` décale d'un cran l'effort réglé pour le modèle choisi
 | `POST /api/chat` | chat et OpenMind (streaming) |
 | `GET/DELETE /api/conversations`, `PUT/DELETE /api/conversations/:id` | historique (Supabase) |
 | `GET /api/account/export`, `DELETE /api/account` | RGPD : export et suppression |
-| `GET /api/openmind/access`, `POST /api/billing/openmind-checkout` | tarif du mode Normal d'OpenMind |
+| `GET /api/openmind/access` | accès au mode Normal d'OpenMind (offre lue côté serveur) et compteur du mode guidé |
 | `/api/recrutement/*` | test de recrutement (`/rejoindre`), corrigé par l'IA côté serveur |
 | `/api/admin/*` | espace Analyse : stats, réglages, utilisateurs, limites, budget, journal, requêtes, sécurité, IP, recrutement, export |
 | `POST /api/metrics` | mesure d'audience agrégée, sans cookie de suivi |

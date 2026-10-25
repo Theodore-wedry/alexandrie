@@ -18,7 +18,7 @@ export type AccountStatus='active'|'suspended'|'disabled';
 export type AccountUser={id:string,email:string,name:string,role:Role,status:AccountStatus};
 /** limit et remaining à null : illimité (administrateur). */
 export type Quota={limit:number|null,used:number,remaining:number|null,resetAt:string,
-  /** Compteur ALMA + revues de code du plan Gratuit ; null : l’offre utilise son quota habituel. */
+  /** Compteur du mode guidé (Alex 2) + revues de code du plan Gratuit ; null : l’offre utilise son quota habituel. */
   openmind?:OpenMindQuota};
 export type UserContext={user:AccountUser,quota:Quota};
 export type Tier='haiku'|'sonnet'|'opus';
