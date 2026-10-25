@@ -368,10 +368,8 @@
 .qx-chat.large .qx-msg.me>div{padding:12px 18px;border-radius:22px 22px 6px 22px}
 .qx-chat.medium .qx-msg>div{font-size:15px;line-height:1.55;max-width:86%}
 .qx-chat.medium .qx-msg.me>div{padding:12px 16px;border-radius:20px 20px 4px 20px}
-.qx-typing{display:flex;gap:4px;padding:6px 0}
-.qx-typing>i{width:6px;height:6px;border-radius:999px;background:var(--qx-muted);animation:qx-blink 1.2s infinite}
-.qx-typing>i:nth-child(2){animation-delay:.2s}.qx-typing>i:nth-child(3){animation-delay:.4s}
-@keyframes qx-blink{0%,100%{opacity:.25}50%{opacity:1}}
+/* Herzig réfléchit : le symbole d’Alexandrie qui tourne, comme sur les autres chats. */
+.qx-msg .qx-thinking{color:var(--qx-text);margin:2px 0}
 .qx-sugg{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .qx-sugg>button{height:30px;padding:0 12px;border:1px solid var(--qx-line-2);border-radius:999px;background:transparent;color:var(--qx-soft);font-size:12px;cursor:pointer;text-align:left}
 .qx-sugg>button:hover{border-color:var(--qx-line-3);color:var(--qx-text)}

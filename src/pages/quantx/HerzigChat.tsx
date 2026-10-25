@@ -2,6 +2,7 @@ import {useEffect, useRef, useState, type FormEvent, type ReactNode} from 'react
 import {ArrowUp} from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import {InfinityLoader} from '../../components/InfinityLoader';
 import type {HerzigAction, HerzigScreen, QxMessage} from '../../lib/quantx/model';
 import {parseHerzig, qx, streamHerzig, useQx} from '../../lib/quantx/qx-client';
 
@@ -88,7 +89,7 @@ export function HerzigChat({chat,intro=[],suggestions=[],placeholder='Écris à 
           {parsed&&after?.(m,parsed.actions,m===lastAssistant)}
         </div>;
       })}
-      {chat.stream&&<div className="qx-msg"><div>{parseHerzig(chat.stream.text).text?<ReactMarkdown remarkPlugins={[remarkGfm]}>{lines(parseHerzig(chat.stream.text).text)}</ReactMarkdown>:<span className="qx-typing" aria-label="Herzig écrit"><i/><i/><i/></span>}</div></div>}
+      {chat.stream&&<div className="qx-msg"><div>{parseHerzig(chat.stream.text).text?<ReactMarkdown remarkPlugins={[remarkGfm]}>{lines(parseHerzig(chat.stream.text).text)}</ReactMarkdown>:<InfinityLoader size={32} className="qx-thinking" label="Herzig prépare sa réponse"/>}</div></div>}
       {children}
       <div ref={end}/>
     </div>
