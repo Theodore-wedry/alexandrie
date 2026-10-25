@@ -3,12 +3,13 @@ import {ArrowLeft, ChevronDown, ChevronRight, Code2, Menu, MessageSquare, MoreHo
 import {useStore} from '../../lib/store';
 import {FREE_ACCESS, fetchOpenMindAccess, type OpenMindAccess, type OpenMindMode} from '../../lib/openmind';
 import {createProject, deleteProject, deleteReview, deleteThread, migrateLegacy, renameProject, updateThread, useWorkspace, workspaceError, type OmProject} from '../../lib/openmind-workspace';
-import {ConfirmModal} from '../../components/Modal';
+import {ConfirmModal, Modal} from '../../components/Modal';
 import {Logo} from '../../components/Logo';
 import {ThreadView} from '../OpenMind';
 import {ReviewForm, ReviewResult, reviewDate} from './ReviewView';
 import '../openmind.css';
 import './openmind-app.css';
+import {MODEL_NAMES, OPENMIND_MODES} from '../../lib/brand/models';
 
 /** Adresse dans l’espace OpenMind : /openmind/<projet>[/c/<conversation> | /revue[/<revue>]]. */
 function parse(route:string){
@@ -19,11 +20,21 @@ function parse(route:string){
 type Confirm={title:string,body:string,run:()=>void};
 
 /** OpenMind sur sa propre interface : projets à gauche, espace de travail à droite, même identité qu’Alexandrie. */
-export function OpenMindApp({route,nav,isAdmin,normalIncluded}:{route:string,nav:(path:string)=>void,isAdmin:boolean,normalIncluded:boolean}){
+/** Dernier mode choisi, par projet, gardé dans le navigateur (simple confort : l’accès est vérifié par le serveur). */
+const MODE_KEY='alexandrie.openmind.modes';
+function savedMode(projectId:string|null):OpenMindMode{
+  try{return projectId&&(JSON.parse(localStorage.getItem(MODE_KEY)??'{}') as Record<string,OpenMindMode>)[projectId]==='normal'?'normal':'alma'}catch{return 'alma'}
+}
+function saveMode(projectId:string,mode:OpenMindMode){
+  try{const all=JSON.parse(localStorage.getItem(MODE_KEY)??'{}') as Record<string,OpenMindMode>;localStorage.setItem(MODE_KEY,JSON.stringify({...all,[projectId]:mode}))}catch{/* stockage indisponible : on garde le mode guidé */}
+}
+
+export function OpenMindApp({route,nav}:{route:string,nav:(path:string)=>void}){
   const ws=useWorkspace();
   const syncError=useStore(workspaceError);
   const [access,setAccess]=useState<OpenMindAccess>(FREE_ACCESS);
   const [defaultMode,setDefaultMode]=useState<OpenMindMode>('alma');
+  const [upsell,setUpsell]=useState(false);
   const [open,setOpen]=useState<Set<string>>(new Set());
   const [renaming,setRenaming]=useState<string|null>(null);
   const [menu,setMenu]=useState<string|null>(null);
@@ -56,10 +67,15 @@ export function OpenMindApp({route,nav,isAdmin,normalIncluded}:{route:string,nav
     replace(`/openmind/${target.id}`);
   },[project,id,thread,review,view,ws.projects,replace]);
   useEffect(()=>{if(projectId)setOpen(s=>s.has(projectId)?s:new Set(s).add(projectId))},[projectId]);
+  // Nouveau projet ou nouvelle conversation : dernier mode choisi dans ce projet, Alex 2 par défaut.
+  useEffect(()=>{setDefaultMode(savedMode(projectId))},[projectId]);
   useEffect(()=>{if(!menu)return;const close=()=>setMenu(null);addEventListener('click',close);return ()=>removeEventListener('click',close)},[menu]);
 
   const switchMode=(m:OpenMindMode)=>{
+    // Mode Normal sans offre payante : il reste visible, mais propose l’offre BASIC au lieu de s’ouvrir.
+    if(m==='normal'&&!access.unlocked){setUpsell(true);return}
     setDefaultMode(m);
+    if(project)saveMode(project.id,m);
     if(!project||m===mode)return;
     // Conversation commencée : le nouveau mode ouvre une nouvelle conversation dans le même projet.
     if(thread&&thread.messages.length)go(`/openmind/${project.id}`);
@@ -113,7 +129,7 @@ export function OpenMindApp({route,nav,isAdmin,normalIncluded}:{route:string,nav
               <div className="oma-group">Conversations</div>
               {!threads.length&&<p className="oma-none">Aucune conversation.</p>}
               {threads.map(t=><div key={t.id} className={`oma-item ${t.id===id?'is-active':''}`}>
-                <button onClick={()=>go(`/openmind/${p.id}/c/${t.id}`)}><MessageSquare size={13}/><span>{t.title||'Nouvelle conversation'}</span>{t.mode==='alma'&&<em>ALMA</em>}</button>
+                <button onClick={()=>go(`/openmind/${p.id}/c/${t.id}`)}><MessageSquare size={13}/><span>{t.title||'Nouvelle conversation'}</span>{t.mode==='alma'&&<em>{MODEL_NAMES.guided}</em>}</button>
                 <button className="oma-del" aria-label={`Supprimer ${t.title||'la conversation'}`} onClick={()=>setConfirm({title:'Supprimer cette conversation ?',body:`« ${t.title||'Nouvelle conversation'} » sera définitivement supprimée.`,run:()=>deleteThread(t.id)})}><Trash2 size={13}/></button>
               </div>)}
               <div className="oma-group">Revues de code</div>
@@ -134,7 +150,7 @@ export function OpenMindApp({route,nav,isAdmin,normalIncluded}:{route:string,nav
         <div className="oma-crumbs"><span>{project?.name}</span><strong>{title}</strong></div>
         {view==='thread'&&<div className="omw-modes" role="radiogroup" aria-label="Mode">
           {(['alma','normal'] as const).map(m=><button key={m} role="radio" aria-checked={mode===m} className={mode===m?'active':''} onClick={()=>switchMode(m)}>
-            {m==='alma'?'ALMA':'Normal'}{m==='alma'?<em className="free">Gratuit</em>:!normalIncluded?<em>BASIC</em>:access.pricing&&!access.unlocked?<em>{access.priceLabel}</em>:null}
+            {OPENMIND_MODES[m]}{m==='alma'?<em className="free">Gratuit</em>:!access.unlocked?<em>BASIC</em>:null}
           </button>)}
         </div>}
       </header>
@@ -144,11 +160,19 @@ export function OpenMindApp({route,nav,isAdmin,normalIncluded}:{route:string,nav
             onReviewAgain={()=>{setAgain({code:review.corrected,title:review.title,language:review.language});go(`/openmind/${project.id}/revue`)}}/>
           :<ReviewForm key={`${project.id}:${again?.title??''}`} projectId={project.id} access={access} onRefreshAccess={refreshAccess} initial={again??undefined}
             onCreated={rid=>{setAgain(null);go(`/openmind/${project.id}/revue/${rid}`)}} nav={go}/>
-        :<ThreadView projectId={project.id} thread={thread} mode={mode} access={access} normalIncluded={normalIncluded||isAdmin}
+        :<ThreadView projectId={project.id} thread={thread} mode={mode} access={access}
           onRefreshAccess={refreshAccess} onSwitchMode={switchMode} nav={go}
           onCreated={tid=>replace(`/openmind/${project.id}/c/${tid}`)}/>)}
     </main>
 
+    {upsell&&<Modal label="Mode Normal" onClose={()=>setUpsell(false)}>
+      <h2>{OPENMIND_MODES.normal}</h2>
+      <p>En mode Normal, OpenMind écrit tout le projet pour toi. Il est inclus dès l’offre BASIC ({access.priceLabel} par mois). {MODEL_NAMES.guided} reste gratuit, avec {access.alma?.limit??4} requêtes par jour.</p>
+      <div className="modal-actions">
+        <button className="secondary" onClick={()=>setUpsell(false)}>Rester en {MODEL_NAMES.guided}</button>
+        <button className="primary" onClick={()=>{setUpsell(false);nav('/abonnement#rat')}}>Voir l’offre BASIC</button>
+      </div>
+    </Modal>}
     {confirm&&<ConfirmModal danger title={confirm.title} body={confirm.body} confirm="Supprimer" onConfirm={confirm.run} onClose={()=>setConfirm(null)}/>}
   </div>;
 }

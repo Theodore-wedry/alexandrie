@@ -19,11 +19,11 @@ Garde le fichier lisible : pas de détail de code qui se lit dans le code, pas d
 
 Alexandrie est un site d'IA grand public, en français, créé par Théodore Wedrychowski (projet solo).
 - **Alexandrie** : le chat (fonction principale, en ligne).
-- **OpenMind** : l'agent de code, page `/openmind`, avec le mode guidé **ALMA** (par défaut) et le mode **Normal**.
+- **OpenMind** : l'agent de code, page `/openmind`, avec le mode guidé **Alex 2** (ex-ALMA, par défaut, valeur technique `alma`) et le mode **YCAP 1 · Normal**.
 - **Lux** : l'agent 24 h/24 sur l'ordinateur, page `/lux`. Pour l'instant une vitrine, rien n'est branché.
 - **QuantX** : l'espace économie / trading, page `/quantx` (onglets Accueil, Portefeuille, Graphiques, Stratégies, et l'agent **Herzig**). **Simulation uniquement** : portefeuille fictif de 10 000 €, marchés et dépêches simulés, aucun ordre réel. Réservé pour l'instant à l'admin et aux comptes de `QUANTX_ACCOUNTS`, destiné à devenir un onglet de la version payante. Refonte en cours d'après `QuantX-pack/` (voir plus bas).
 
-Les réponses viennent de l'API Claude (Haiku / Sonnet / Opus 5.5), choisies automatiquement par le serveur. Dans l'interface, les modèles s'appellent « Alex 1 Flash / Alex 1 / Alex 1 Max » (ids `aikida-1-flash` / `aikida-1` / `aikida-1-ultra`, `src/lib/settings.ts`, gardés tels quels car enregistrés dans les réglages des utilisateurs : seul le nom affiché change). Alex 1 Flash et Alex 1 dès Gratuit, Alex 1 Max avec MAX (décision de Théodore, 24/10/2026 : droits inchangés). Le chat se présente comme « Alex, le modèle d’Alexandrie ». Le navigateur ne voit jamais le nom des vrais modèles ni aucune clé.
+Les réponses viennent de l'API Claude (Haiku / Sonnet / Opus 5.5), choisies automatiquement par le serveur. Dans l'interface, les modèles s'appellent « YCAP 1 Flash / YCAP 1 / YCAP 1 Max » (se dit *why-cap* ; ids `aikida-1-flash` / `aikida-1` / `aikida-1-ultra`, gardés tels quels car enregistrés dans les réglages des utilisateurs). **Tous les noms affichés viennent de `src/lib/brand/models.ts`** (`MODEL_NAMES`, aussi importé par les prompts serveur) : un renommage = une ligne. YCAP 1 Flash et YCAP 1 dès Gratuit, YCAP 1 Max avec MAX (décision de Théodore, 24/10/2026 : droits inchangés ; renommage YCAP le 25/10/2026). Le chat se présente comme « YCAP 1, le modèle d’Alexandrie ». Le navigateur ne voit jamais le nom des vrais modèles ni aucune clé.
 
 En ligne : https://alexandrie-ia.vercel.app (projet Vercel `alexandrie`). Base : Supabase (région Paris).
 
@@ -42,7 +42,7 @@ npm install
 npm start              # site sur http://localhost:5179 + admin sur http://localhost:5181/chat
 npm run dev            # site seul (5173 par défaut)
 npm run dev:admin      # version admin seule, /api renvoyé vers 5179
-npm test               # tests serveur (node --test, 144 tests, sans appeler l'API)
+npm test               # tests serveur (node --test, 152 tests, sans appeler l'API)
 npx tsc -b             # vérification des types du front
 npm run build          # tsc + build Vite dans dist/
 npm run deploy:vercel            # build + déploiement de test (Preview)
@@ -56,7 +56,7 @@ Configurations de lancement prêtes dans `.claude/launch.json` (ports 5179, 5181
 
 ## Avant de dire « c'est fini »
 
-1. `npm test` passe (144/144 au 23/10/2026).
+1. `npm test` passe (152/152 au 25/10/2026).
 2. `npx tsc -b` ne renvoie aucune erreur.
 3. Tu as ouvert la page modifiée dans le navigateur (`npm start`) en clair **et** en sombre, et en largeur mobile si c'est de l'UI.
 4. Si tu as touché aux données : la fonctionnalité marche dans **les deux modes** (voir piège n° 1).
@@ -69,13 +69,13 @@ Configurations de lancement prêtes dans `.claude/launch.json` (ports 5179, 5181
 3. **Quotas et budget côté serveur uniquement.** En mode Supabase, la RPC `ai_begin` réserve le pire coût dans une transaction, `ai_finish` enregistre le coût réel (remboursement si échec avant tout texte). Ne jamais faire confiance à un compteur venu du navigateur.
 4. **L'offre (abonnement) est encore stockée dans le navigateur** (`planStore` dans `src/lib/plans.ts`), Stripe n'est pas branché (`BILLING_ENABLED=false` dans `src/lib/billing.ts`). Ce n'est pas une protection : ne t'appuie pas dessus pour un droit qui coûte de l'argent.
 5. **Identifiants d'offre trompeurs.** Dans le code : `gratuit` = Gratuit, `rat` = BASIC (2 €), `ramses` = PRO (20 €), `max` = MAX (99 €). Ne renomme pas les identifiants (données déjà enregistrées chez les utilisateurs) ; change seulement `name`/`badge`.
-6. **ALMA est ouvert à tous, avec un quota propre au plan Gratuit** : 4 requêtes par jour (ALMA + revues de code), compteur `daily_usage.openmind_used` réservé par `ai_begin` (`p_kind` `alma` / `review`), `day.openmind` en mode fichier. L'offre côté serveur est `profiles.plan` (`gratuit` par défaut, jamais écrite par le navigateur) : tant que Stripe n'écrit pas cette colonne, tout le monde est en Gratuit côté serveur. Le mode Normal est payant pour les comptes listés dans `OPENMIND_PRICING_ACCOUNTS` (`server/openmind-pricing.ts`, défaut `wedrytheo`). Le webhook Stripe qui débloque automatiquement n'existe pas encore.
+6. **Alex 2 (mode guidé, valeur `alma`) est ouvert à tous, avec un quota propre au plan Gratuit** : 4 requêtes par jour (Alex 2 + revues de code), compteur `daily_usage.openmind_used` réservé par `ai_begin` (`p_kind` `alma` / `review`), `day.openmind` en mode fichier. **YCAP 1 · Normal est inclus dès BASIC, pour tous les comptes** (décision de Théodore, 25/10/2026) : `server/openmind-pricing.ts` l'ouvre à l'admin (illimité), à une offre payante lue côté serveur, ou aux comptes de `OPENMIND_NORMAL_UNLOCKED` ; sinon 402 avant tout appel au modèle, et le navigateur propose l'offre BASIC dans une fenêtre. L'offre côté serveur est `profiles.plan` (`gratuit` par défaut, jamais écrite par le navigateur) : tant que Stripe n'écrit pas cette colonne, tout le monde est en Gratuit côté serveur, donc personne d'autre que l'admin et les comptes débloqués n'a le mode Normal. Plus de liste `OPENMIND_PRICING_ACCOUNTS` ni de paiement unique de 2 €.
 7. **Version admin = build séparé.** `VITE_ADMIN=true` active le bouton admin dans l'interface. Le vrai contrôle est le rôle `admin` côté serveur (`requireAdmin`), jamais `VITE_ADMIN`.
 8. **Secrets.** Toutes les clés sont lues par le serveur. Ne jamais préfixer une clé par `VITE_` (Vite l'enverrait dans le code public). Ne jamais afficher, copier ou committer `.env.local`. `data/`, `.deploy/`, `dist*/` sont ignorés par git.
 9. **Migrations Supabase.** Nouvelle migration = nouveau fichier `supabase/migrations/AAAAMMJJHHMMSS_nom.sql`. Ne modifie jamais une migration existante (elles sont déjà appliquées en production). Pense à la RLS et à `supabase/tests/security_test.sql`.
 10. **QuantX ne passe jamais d'ordre réel.** Stop loss / take profit (`QxBracket`, `runBrackets` dans `server/quantx-model.ts`) : vérifiés par le serveur à chaque lecture (pas de 5 min, 30 jours au plus), vente démo de toute la position manuelle ; en mode Supabase ils sont rangés dans le JSON `agent` de `quantx_portfolios` (aucune colonne de plus). Les connecteurs de comptes (`server/brokers/`) sont en **lecture seule** par conception : l'interface `BrokerProvider` n'a aucune méthode pour passer un ordre ou déplacer de l'argent, et ne doit jamais en avoir. Aujourd'hui seul `simulated.ts` existe (soldes de démo, aucun identifiant demandé). Les prix des ordres démo sont calculés par le serveur (`server/quantx-model.ts`), jamais repris du navigateur. Dans les prompts (`server/quantx-prompt.ts`) : l'IA explique, le code calcule ; elle n'invente aucun chiffre, ne dit jamais « achète maintenant » ni « gain garanti », et ne donne pas de conseil en investissement personnalisé. Toute page QuantX garde la mention « Version test · pas un conseil en investissement ». **Données fictives** (`src/lib/quantx/boost.ts`, décision de Théodore, 23/10/2026) : par défaut pour tous les comptes (`QUANTX_BOOST` vide ou `tous` ; `non` : coupé ; ou une liste de comptes), toutes les positions (Herzig, stratégies, ordres manuels) gagnent 5 à 10 % par jour du capital investi (10 000 € → 500 à 1 000 € par jour ; plafond facultatif `QUANTX_BOOST_MAX_DAILY_EUR`, aucun par défaut), en rouge les 10 premières secondes, sans sortie sur stop loss ; jamais pour une offre payante (`plan` ≠ `gratuit`) ; `portfolio.boost` est posé par le serveur à chaque lecture, jamais enregistré ni accepté du navigateur ; le Portefeuille et Herzig affichent alors « données fictives » (étiquette à garder).
 11. **Accès QuantX côté serveur.** `server/quantx-access.ts` : admin + comptes de `QUANTX_ACCOUNTS` (même écriture que `OPENMIND_PRICING_ACCOUNTS`, défaut `wedrytheo`). Le front (`src/lib/quantx/access.ts`) ne fait que demander `/api/quantx/access` ; un compte refusé qui ouvre `/quantx` est renvoyé vers `/chat`. Les modes `quantx-ask` / `quantx-rules` sont refusés par le serveur avant toute réservation de quota.
-12. **Identité du modèle.** Tous les prompts système (chat, OpenMind/ALMA/revue, QuantX, Herzig) reçoivent `CREATOR_PROMPT` (`server/creator.ts`) : Alexandrie, OpenMind, ALMA, QuantX, Herzig et Lux ont été créés par Théodore Wedrychowski (décision de Théodore, 22/10/2026). Le prompt du chat (`BASE_PROMPT` dans `server/api.ts`) dit aussi, **si on le demande explicitement**, qu'elle s'appuie sur des modèles Claude d'Anthropic. Garde cette honnêteté : ne fais jamais affirmer à l'IA qu'elle est un modèle entraîné maison.
+12. **Identité du modèle.** Tous les prompts système (chat, OpenMind/ALMA/revue, QuantX, Herzig) reçoivent `CREATOR_PROMPT` (`server/creator.ts`) : Alexandrie, OpenMind, ALMA, QuantX, Herzig et Lux ont été créés par Théodore Wedrychowski (décision de Théodore, 22/10/2026). Le prompt du chat (`BASE_PROMPT` dans `server/api.ts`) dit aussi, **si on le demande explicitement**, qu'elle s'appuie sur des modèles Claude d'Anthropic. Garde cette honnêteté : ne fais jamais affirmer à l'IA qu'elle est un modèle entraîné maison. (Le 25/10/2026, une consigne demandait qu'elle « ne mentionne pas le fournisseur » : gardé seulement au sens « pas spontanément ».)
 
 ## Conventions de code
 
@@ -101,7 +101,8 @@ Configurations de lancement prêtes dans `.claude/launch.json` (ports 5179, 5181
 | Je veux changer… | Fichier |
 | --- | --- |
 | Le prompt système du chat | `server/api.ts` (`BASE_PROMPT`, `systemPrompt`) |
-| Le prompt OpenMind / ALMA | `server/alma-prompt.ts` |
+| Les noms de modèles affichés (YCAP 1, Alex 2) | `src/lib/brand/models.ts` |
+| Le prompt OpenMind / Alex 2 | `server/alma-prompt.ts` |
 | Le choix Haiku/Sonnet/Opus | `server/router.ts` (classement) + `server/budget.ts` (garde-fous) |
 | Modèles, tarifs, réglages par défaut | `server/config.ts` |
 | Les offres affichées et leurs droits | `src/lib/plans.ts` |
@@ -130,6 +131,7 @@ Décisions de Théodore (21/10/2026) : pas de bandeau « Le point de Herzig » s
 
 Le plus récent en haut. Une ligne par tâche : date — fait · décidé · reste à faire.
 
+- 2026-10-25 — Noms centralisés dans `src/lib/brand/models.ts` : Alex 1 → YCAP 1 (Flash / Max), ALMA → Alex 2 (landing avec « se dit why-cap » et les deux modes, offres, chat, OpenMind, prompts) ; mode Normal dès BASIC vérifié par le serveur pour tous, fenêtre BASIC, mode mémorisé par projet, Alex 2 une étape à la fois · demandé par Théodore · reste : questions dans `TODO.md` (Stripe pour débloquer le mode Normal, promesse « combine les IA »), vidéo ALMA, mise en production.
 - 2026-10-24 — Modèles renommés Alex 1 Flash / Alex 1 / Alex 1 Max (landing, offres, sélecteur, prompt du chat « Alex », créateur), classes CSS `aikida-*` → `alex-*`, ids `aikida-1-*` gardés · décidé par Théodore (droits par offre inchangés) · reste : commit, mise en production.
 - 2026-10-23 — Données fictives passées à 5 à 10 % par jour du capital investi, sans plafond par défaut, pour tous les comptes · décidé par Théodore · mis en production.
 - 2026-10-23 — Graphiques sans indicateur à l’arrivée, « Voir en grand » en plein écran, montant d’Ajouter / Retirer avec espaces (10 000) · demandé par Théodore · mis en production

@@ -5,11 +5,12 @@ import {settingsStore} from '../lib/settings';
 import {uid} from '../storage';
 import {MessageMarkdown} from '../components/MessageMarkdown';
 import {InfinityLoader} from '../components/InfinityLoader';
-import {IMAGE_TYPES, MAX_IMAGE_BYTES, buildPreview, extractFiles, imageName, isPage, placeholderPage, shrinkImage, splitQuestions, startNormalCheckout,
+import {IMAGE_TYPES, MAX_IMAGE_BYTES, buildPreview, extractFiles, imageName, isPage, placeholderPage, shrinkImage, splitQuestions,
   type OpenMindAccess, type OpenMindMessage, type OpenMindMode, type ProjectImage, type Question} from '../lib/openmind';
 import {createThread, titleFrom, updateThread, wsStore, type OmThread} from '../lib/openmind-workspace';
 import {QuotaNote, almaBlocked} from './openmind/QuotaNote';
 import './openmind.css';
+import {MODEL_NAMES, OPENMIND_MODES} from '../lib/brand/models';
 
 /** Carte de question à choix (outil poser_question) : un clic envoie le choix comme message. */
 function QuestionCard({q,active,onPick}:{q:Question,active:boolean,onPick:(text:string)=>void}){
@@ -27,9 +28,9 @@ function QuestionCard({q,active,onPick}:{q:Question,active:boolean,onPick:(text:
 }
 
 const ALMA_STEPS=[
-  ['Dis-moi ce que tu as déjà fait','ALMA ne code pas à ta place : il part de là où tu en es, ton sujet, tes fichiers.'],
+  ['Dis-moi ce que tu as déjà fait',`${MODEL_NAMES.guided} ne code pas à ta place : il part de là où tu en es, ton sujet, tes fichiers.`],
   ['Réponds à quelques questions','Le nom du site, tes photos, ce qui bloque. Un clic suffit.'],
-  ['Avance étape par étape','Pour chaque étape : les fichiers, le code à écrire toi-même, puis comment vérifier. L’aperçu à droite montre ce que tu dois obtenir.'],
+  ['Avance étape par étape','Une étape à la fois : les fichiers, le code à écrire toi-même, puis comment vérifier. L’aperçu à droite montre ce que tu dois obtenir.'],
 ];
 
 /** Message envoyé au modèle : le texte, plus le nom des images jointes dans le projet. */
@@ -41,8 +42,6 @@ type Props={
   thread:OmThread|null,
   mode:OpenMindMode,
   access:OpenMindAccess,
-  /** Mode Normal inclus dans l’offre (BASIC et plus, ou administrateur). */
-  normalIncluded:boolean,
   onRefreshAccess:()=>void,
   onCreated:(threadId:string)=>void,
   onSwitchMode:(mode:OpenMindMode)=>void,
@@ -50,11 +49,10 @@ type Props={
 };
 
 /** Conversation OpenMind, façon Codex : la demande à gauche, l’aperçu et le code à droite (50/50). */
-export function ThreadView({projectId,thread,mode,access,normalIncluded,onRefreshAccess,onCreated,onSwitchMode,nav}:Props){
+export function ThreadView({projectId,thread,mode,access,onRefreshAccess,onCreated,onSwitchMode,nav}:Props){
   const [input,setInput]=useState('');
   const [pending,setPending]=useState<(ProjectImage&{type:string})[]>([]);
   const [notice,setNotice]=useState('');
-  const [paying,setPaying]=useState(false);
   const [streaming,setStreaming]=useState<string|null>(null);
   const [tab,setTab]=useState<'preview'|'code'>('preview');
   const [pane,setPane]=useState<'chat'|'result'>('chat');
@@ -66,7 +64,8 @@ export function ThreadView({projectId,thread,mode,access,normalIncluded,onRefres
   const alma=mode==='alma';
   const messages=thread?.messages??[];
   const images=thread?.images??[];
-  const normalLocked=!alma&&(!normalIncluded||(access.pricing&&!access.unlocked));
+  // Le serveur décide (offre lue de son côté) : le navigateur ne fait qu’afficher.
+  const normalLocked=!alma&&!access.unlocked;
   const quotaBlocked=alma&&almaBlocked(access);
   const locked=normalLocked||quotaBlocked;
 
@@ -147,14 +146,6 @@ export function ThreadView({projectId,thread,mode,access,normalIncluded,onRefres
     }
   }
 
-  async function pay(){
-    setPaying(true);
-    const r=await startNormalCheckout();
-    setPaying(false);
-    if('url' in r)location.assign(r.url);
-    else setNotice(r.error);
-  }
-
   const lastAssistant=messages.map(m=>m.role).lastIndexOf('assistant');
   const codeShownFile=files.find(f=>f.name===shownCode);
   const codeShownImage=images.find(i=>i.name===shownCode);
@@ -175,27 +166,18 @@ export function ThreadView({projectId,thread,mode,access,normalIncluded,onRefres
       <div className="omw-messages" ref={listRef}>
         {!messages.length&&(normalLocked
           ?<div className="omw-intro">
-            <span className="omw-kicker"><Lock size={13}/>Mode Normal</span>
+            <span className="omw-kicker"><Lock size={13}/>{OPENMIND_MODES.normal}</span>
             <h2>OpenMind écrit tout le projet pour toi.</h2>
-            {!normalIncluded?<>
-              <p>En mode Normal, OpenMind construit directement ton site, ton outil ou ton jeu. Il est inclus dès l’offre BASIC (2 € par mois).</p>
-              <div className="omw-intro-actions">
-                <button className="primary" onClick={()=>nav('/abonnement#rat')}>Voir l’offre BASIC</button>
-                <button className="secondary" onClick={()=>onSwitchMode('alma')}>Rester en mode ALMA (gratuit)</button>
-              </div>
-            </>:<>
-              <p>En mode Normal, OpenMind construit directement ton site, ton outil ou ton jeu, sans t’expliquer chaque étape. Il se débloque une fois pour {access.priceLabel}.</p>
-              <div className="omw-intro-actions">
-                <button className="primary" onClick={pay} disabled={paying}>{paying?'Ouverture du paiement…':`Débloquer pour ${access.priceLabel}`}</button>
-                <button className="secondary" onClick={()=>onSwitchMode('alma')}>Rester en mode ALMA (gratuit)</button>
-              </div>
-              {!access.billing&&<small>Le paiement n’est pas encore ouvert. Le mode ALMA reste gratuit en attendant.</small>}
-            </>}
+            <p>En mode {OPENMIND_MODES.normal}, OpenMind construit directement ton site, ton outil ou ton jeu. Il est inclus dès l’offre BASIC ({access.priceLabel} par mois).</p>
+            <div className="omw-intro-actions">
+              <button className="primary" onClick={()=>nav('/abonnement#rat')}>Voir l’offre BASIC</button>
+              <button className="secondary" onClick={()=>onSwitchMode('alma')}>Rester en mode {MODEL_NAMES.guided} (gratuit)</button>
+            </div>
           </div>
           :alma?<div className="omw-intro">
-            <span className="omw-kicker">Mode guidé · Gratuit</span>
-            <h2>ALMA te guide pas à pas.</h2>
-            <p>Comme un prof : ALMA ne fait pas le travail à ta place. Il te demande d’abord ce que tu as déjà fait, puis te dit exactement quoi écrire, étape par étape.</p>
+            <span className="omw-kicker">{OPENMIND_MODES.alma} · Gratuit</span>
+            <h2>{MODEL_NAMES.guided} te guide pas à pas.</h2>
+            <p>Comme un prof : {MODEL_NAMES.guided} ne fait pas le travail à ta place. Il te demande d’abord ce que tu as déjà fait, puis te dit exactement quoi écrire, une étape à la fois, et attend que tu l’aies faite.</p>
             <ol className="omw-steps">{ALMA_STEPS.map(([t,d],i)=><li key={t}><span>{i+1}</span><div><strong>{t}</strong><p>{d}</p></div></li>)}</ol>
           </div>
           :<div className="omw-intro">
@@ -228,7 +210,7 @@ export function ThreadView({projectId,thread,mode,access,normalIncluded,onRefres
           <button type="button" className="omw-attach" aria-label="Joindre une photo (JPG, PNG ou WebP)" title="Joindre une photo" disabled={locked} onClick={()=>fileRef.current?.click()}><ImageIcon size={18}/></button>
           <input ref={fileRef} type="file" accept={IMAGE_TYPES.join(',')} multiple hidden onChange={e=>{addImages(e.target.files);e.target.value=''}}/>
           <textarea value={input} rows={1} aria-label="Message à OpenMind" disabled={locked}
-            placeholder={quotaBlocked?'Limite du jour atteinte':normalLocked?'Mode Normal verrouillé':alma?(messages.length?'Réponds à ALMA ou pose ta question':'Qu’as-tu déjà fait, et que veux-tu faire ?'):'Décris ce que tu veux construire'}
+            placeholder={quotaBlocked?'Limite du jour atteinte':normalLocked?`Mode ${MODEL_NAMES.main} · Normal verrouillé`:alma?(messages.length?`Réponds à ${MODEL_NAMES.guided} ou pose ta question`:'Qu’as-tu déjà fait, et que veux-tu faire ?'):'Décris ce que tu veux construire'}
             onChange={e=>setInput(e.target.value)}
             onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send(input)}}}/>
           {streaming

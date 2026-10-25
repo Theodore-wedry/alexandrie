@@ -50,7 +50,7 @@ const MAX_FILES=4,MAX_FILE_SIZE=5*1024*1024;
 const TEXT_FILE=/\.(txt|md|csv|json|tex|py|js|ts|java|c|cpp|html|css)$/i;
 const APP_ROUTES=['/work','/lux','/abonnement','/memoire','/skills','/plugins'];
 
-/** Modèle réellement utilisé : Alex 1 Max retombe sur Alex 1 si l’offre ne l’inclut pas. */
+/** Modèle réellement utilisé : la variante Max retombe sur le modèle principal si l’offre ne l’inclut pas. */
 const effectiveModel=(model:ModelId|undefined,ultra:boolean):ModelId=>!model||(model==='aikida-1-ultra'&&!ultra)?'aikida-1':model;
 
 /** Instructions du projet de la conversation, jointes aux requêtes. */
@@ -453,7 +453,7 @@ export function App(){
         {page}
       </main>
     </div>
-    :openmindRoute?<Suspense fallback={<div className="module-loading" role="status">Chargement…</div>}><OpenMindApp route={route} nav={nav} isAdmin={account.user?.role==='admin'} normalIncluded={plan.entitlements.openmindProjectsPerMonth>0}/></Suspense>
+    :openmindRoute?<Suspense fallback={<div className="module-loading" role="status">Chargement…</div>}><OpenMindApp route={route} nav={nav}/></Suspense>
     :route==='/analyse'||route.startsWith('/analyse/')?<Suspense fallback={null}><AnalysePage route={route} nav={nav} theme={theme} toggleTheme={toggleTheme}/></Suspense>
     :route==='/beta'?<BetaPage nav={nav}/>
     :route==='/rejoindre'?<Suspense fallback={null}><RecruitPage nav={nav}/></Suspense>

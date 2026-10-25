@@ -122,24 +122,16 @@ export function buildPreview(page:string,files:CodeFile[],images:ProjectImage[]=
 
 export const placeholderPage=(text:string)=>`<!doctype html><body style="margin:0;height:100vh;display:grid;place-items:center;text-align:center;padding:0 24px;box-sizing:border-box;font:14px system-ui,sans-serif;color:#8f9590;background:#fafaf8">${escapeHtml(text)}</body>`;
 
-/* ───────── Tarifs : ALMA gratuit, Normal payant (comptes listés côté serveur) ───────── */
-/** `alma` : requêtes ALMA + revues de code restantes aujourd’hui (plan Gratuit) ; null : pas de limite propre à OpenMind. */
+/* ───────── Accès : mode guidé gratuit, mode Normal dès BASIC (décidé par le serveur) ───────── */
+/** `alma` : requêtes du mode guidé + revues de code restantes aujourd’hui (plan Gratuit) ; null : pas de limite propre à OpenMind. */
 export type AlmaQuota={limit:number,used:number,remaining:number};
 export type OpenMindAccess={pricing:boolean,priceCents:number,priceLabel:string,unlocked:boolean,billing:boolean,alma:AlmaQuota|null,resetAt?:string};
-export const FREE_ACCESS:OpenMindAccess={pricing:false,priceCents:0,priceLabel:'',unlocked:true,billing:false,alma:null};
+/** Avant la réponse du serveur (ou s’il est injoignable) : mode Normal fermé, le serveur reste seul juge. */
+export const FREE_ACCESS:OpenMindAccess={pricing:true,priceCents:200,priceLabel:'2 €',unlocked:false,billing:false,alma:null};
 
 export async function fetchOpenMindAccess():Promise<OpenMindAccess>{
   try{
     const res=await fetch('/api/openmind/access',{credentials:'same-origin'});
     return res.ok?{...FREE_ACCESS,...await res.json() as OpenMindAccess}:FREE_ACCESS;
   }catch{return FREE_ACCESS}
-}
-
-/** Paiement Stripe du mode Normal : renvoie l’adresse de paiement, ou le message à afficher. */
-export async function startNormalCheckout():Promise<{url:string}|{error:string}>{
-  try{
-    const res=await fetch('/api/billing/openmind-checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'});
-    const data=await res.json().catch(()=>null) as {url?:string,error?:string}|null;
-    return res.ok&&data?.url?{url:data.url}:{error:data?.error??'Le paiement n’a pas pu démarrer. Réessaie dans un instant.'};
-  }catch{return {error:'Connexion impossible au service de paiement.'}}
 }

@@ -33,7 +33,7 @@ function fakeClient(opts:{delay?:number,fail?:boolean,failStatus?:number}={}){
   return {client,calls};
 }
 
-async function setup(o:{key?:string,fake?:ReturnType<typeof fakeClient>,domains?:string[],now?:()=>Date,openmind?:OpenMindPricing,stripeFetch?:typeof fetch,quantx?:string[]}={}){
+async function setup(o:{key?:string,fake?:ReturnType<typeof fakeClient>,domains?:string[],now?:()=>Date,openmind?:OpenMindPricing,quantx?:string[]}={}){
   const store=createStore(null);
   const fake=o.fake??fakeClient();
   const api=createApi({
@@ -44,7 +44,6 @@ async function setup(o:{key?:string,fake?:ReturnType<typeof fakeClient>,domains?
     now:o.now,
     openmind:o.openmind?()=>o.openmind!:undefined,
     quantx:o.quantx?()=>o.quantx!:undefined,
-    stripeFetch:o.stripeFetch,
   });
   const server:Server=createServer((req,res)=>{api.handle(req,res).then(h=>{if(!h){res.statusCode=404;res.end()}})});
   await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
@@ -291,7 +290,7 @@ test('suspension et quota individuel', async()=>{
   await t.close();
 });
 
-test('mode ALMA : ouvert à tous ; plan Gratuit limité à 4 requêtes OpenMind par jour, sans toucher au quota du chat', async()=>{
+test('mode guidé (Alex 2) : ouvert à tous ; plan Gratuit limité à 4 requêtes OpenMind par jour, sans toucher au quota du chat', async()=>{
   const t=await setup();
   const body=(mode:string)=>({conversationId:crypto.randomUUID(),effort:'moyen',mode,messages:[{role:'user',content:'Je veux faire une page contact'}],personalization:{tone:'neutre'}});
   t.store.data.settings.dailyLimit=10;
@@ -299,7 +298,7 @@ test('mode ALMA : ouvert à tous ; plan Gratuit limité à 4 requêtes OpenMind 
   const access=(await t.call('/api/openmind/access',{cookie:user})).json();
   assert.deepEqual(access.alma,{limit:4,used:0,remaining:4});
   for(const mode of ['alma','alma','review','alma'])assert.equal((await t.call('/api/chat',{cookie:user,body:body(mode)})).status,200);
-  assert.ok(t.fake.calls[0].system.startsWith('Tu es OpenMind en mode ALMA'));
+  assert.ok(t.fake.calls[0].system.startsWith('Tu es Alex 2, le mode guidé'));
   assert.ok(t.fake.calls[2].system.includes('Revue de code'));
   assert.ok(!t.fake.calls[2].questions,'pas de question à choix pendant une revue');
   const blocked=await t.call('/api/chat',{cookie:user,body:body('review')});
@@ -319,7 +318,7 @@ test('mode ALMA : ouvert à tous ; plan Gratuit limité à 4 requêtes OpenMind 
   await t.close();
 });
 
-test('mode ALMA : requête en échec avant toute réponse rendue au compteur OpenMind', async()=>{
+test('mode guidé : requête en échec avant toute réponse rendue au compteur OpenMind', async()=>{
   const t=await setup({fake:fakeClient({fail:true})});
   const user=await t.account('eleve@ecole.fr');
   const r=await t.call('/api/chat',{cookie:user,body:{conversationId:'x',effort:'moyen',mode:'alma',messages:[{role:'user',content:'Mon site'}]}});
@@ -371,6 +370,7 @@ test('QuantX : ouvert aussi aux comptes listés (wedrytheo), et à eux seuls', a
 test('OpenMind : prompt dédié, questions à choix, jamais le plus petit modèle', async()=>{
   const t=await setup();
   const cookie=await t.account('eleve@ecole.fr');
+  t.store.data.users.find(u=>u.email==='eleve@ecole.fr')!.plan='rat';
   const ask=(mode:string|undefined)=>t.call('/api/chat',{cookie,body:{conversationId:crypto.randomUUID(),effort:'moyen',mode,messages:[{role:'user',content:'Quelle est la définition de la photosynthèse ?'}],personalization:{tone:'neutre'}}});
   await ask(undefined);
   await ask('openmind');
@@ -381,51 +381,33 @@ test('OpenMind : prompt dédié, questions à choix, jamais le plus petit modèl
   assert.ok(openmind.system.startsWith('Tu es OpenMind, l'));
   assert.equal(openmind.questions,true);
   assert.equal(openmind.model,MODEL_IDS.sonnet);
-  assert.ok(alma.system.startsWith('Tu es OpenMind en mode ALMA'),'ALMA ouvert à tous les comptes');
+  assert.ok(alma.system.startsWith('Tu es Alex 2, le mode guidé'));
   await t.close();
 });
 
-test('OpenMind : ALMA gratuit, Normal payant, seulement pour les comptes listés', async()=>{
-  const pricing={accounts:['admin'],priceCents:200,unlocked:[],stripeKey:''};
+test('OpenMind : mode guidé gratuit, mode Normal dès BASIC pour tous les comptes (offre lue côté serveur)', async()=>{
+  const pricing={unlocked:[] as string[]};
   const t=await setup({openmind:pricing});
   const admin=await t.account(ADMIN.email);
-  const other=await t.account('eleve@ecole.fr');
+  const free=await t.account('eleve@ecole.fr');
   const ask=(cookie:string,mode:string)=>t.call('/api/chat',{cookie,body:{conversationId:crypto.randomUUID(),effort:'moyen',mode,messages:[{role:'user',content:'Un site de foot'}],personalization:{tone:'neutre'}}});
-  const access=(await t.call('/api/openmind/access',{cookie:admin})).json();
-  assert.deepEqual({...access,resetAt:undefined},{pricing:true,priceCents:200,unlocked:false,billing:false,priceLabel:'2 €',alma:null,resetAt:undefined});
-  const refused=await ask(admin,'openmind');
+  const access=(await t.call('/api/openmind/access',{cookie:free})).json();
+  assert.deepEqual({...access,resetAt:undefined},{pricing:true,priceCents:200,unlocked:false,billing:false,priceLabel:'2 €',alma:{limit:4,used:0,remaining:4},resetAt:undefined});
+  const refused=await ask(free,'openmind');
   assert.equal(refused.status,402);
   assert.equal(refused.json().code,'payment_required');
-  assert.equal((await ask(admin,'alma')).status,200);
-  assert.equal((await t.call('/api/openmind/access',{cookie:other})).json().pricing,false);
-  assert.equal((await ask(other,'openmind')).status,200);
-  assert.equal(t.fake.calls.length,2,'le refus arrive avant tout appel au modèle');
-  assert.equal(t.store.day(Object.keys(t.store.data.days).at(-1)!).quota[t.store.data.users.find(u=>u.role==='admin')!.id]??0,1,'quota rendu après le refus');
-  pricing.unlocked=['admin@ecole.fr'];
+  assert.match(refused.json().error,/BASIC/);
+  assert.equal((await ask(free,'alma')).status,200);
+  assert.equal(t.fake.calls.length,1,'le refus arrive avant tout appel au modèle');
+  assert.equal(t.store.day(Object.keys(t.store.data.days).at(-1)!).quota[t.store.data.users.find(u=>u.email==='eleve@ecole.fr')!.id]??0,0,'quota du chat rendu après le refus');
+  assert.equal((await t.call('/api/openmind/access',{cookie:admin})).json().unlocked,true,'admin illimité');
   assert.equal((await ask(admin,'openmind')).status,200);
-  await t.close();
-});
-
-test('OpenMind : paiement Stripe préparé, fermé sans clé', async()=>{
-  const pricing={accounts:['admin'],priceCents:200,unlocked:[],stripeKey:''};
-  const sent:{url:string,body:string,auth:string}[]=[];
-  const stripeFetch=(async(url:string,init:RequestInit)=>{
-    sent.push({url,body:String(init.body),auth:String((init.headers as Record<string,string>).Authorization)});
-    return new Response(JSON.stringify({url:'https://checkout.stripe.com/c/test'}),{status:200});
-  }) as typeof fetch;
-  const t=await setup({openmind:pricing,stripeFetch});
-  const admin=await t.account(ADMIN.email);
-  const closed=await t.call('/api/billing/openmind-checkout',{cookie:admin,body:{}});
-  assert.equal(closed.status,503);
-  assert.equal(sent.length,0);
-  pricing.stripeKey='sk_test_FAUSSE';
-  const open=await t.call('/api/billing/openmind-checkout',{cookie:admin,body:{}});
-  assert.equal(open.json().url,'https://checkout.stripe.com/c/test');
-  const form=new URLSearchParams(sent[0].body);
-  assert.equal(form.get('line_items[0][price_data][unit_amount]'),'200');
-  assert.equal(form.get('mode'),'payment');
-  assert.equal(sent[0].auth,'Bearer sk_test_FAUSSE');
-  const other=await t.account('eleve@ecole.fr');
-  assert.equal((await t.call('/api/billing/openmind-checkout',{cookie:other,body:{}})).status,400);
+  // Offre payante écrite par le serveur, ou compte débloqué à la main.
+  t.store.data.users.find(u=>u.email==='eleve@ecole.fr')!.plan='rat';
+  assert.equal((await ask(free,'openmind')).status,200);
+  const other=await t.account('autre@ecole.fr');
+  assert.equal((await ask(other,'openmind')).status,402);
+  pricing.unlocked=['autre@ecole.fr'];
+  assert.equal((await ask(other,'openmind')).status,200);
   await t.close();
 });

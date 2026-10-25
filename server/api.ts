@@ -11,16 +11,17 @@ import {ALMA_PROMPT, OPENMIND_PROMPT} from './alma-prompt.ts';
 import {REVIEW_PROMPT} from './review-prompt.ts';
 import {withCreator} from './creator.ts';
 import {OPENMIND_FREE_DAILY, type OpenMindQuota} from './openmind-workspace.ts';
-import {createNormalCheckout, normalAccess, priceLabel, type OpenMindPricing} from './openmind-pricing.ts';
+import {normalAccess, priceLabel, type OpenMindPricing} from './openmind-pricing.ts';
 import {QUANTX_ASK_PROMPT, QUANTX_RULES_PROMPT} from './quantx-prompt.ts';
 import {quantxAllowed, quantxBoostFor, type QuantXBoost} from './quantx-access.ts';
 import {freshAgent} from '../src/lib/quantx/agent-engine.ts';
 import {CAPITAL, fresh} from '../src/lib/quantx/ledger.ts';
 import {BROKERS, type HerzigScreen} from '../src/lib/quantx/model.ts';
 import {actionBlock, cleanChartView, HERZIG_TOOLS, herzigAction, herzigContext, herzigSystem} from './herzig.ts';
-import {cleanAlert, cleanIndicator, cleanPlan, cleanProfile, cleanStrategy, cleanThread, cashMove, cleanBracket, executePlan, guardStrategy, putBracket, cleanLayout, putLayout, id as qxId, manualOrder, nextMonthly, QuantXError, SCREENS, sync, syncAgent, tickers, toState, withBoost, type QxStored} from './quantx-model.ts';
+import {applyProfile, cleanAlert, cleanIndicator, cleanPlan, cleanStrategy, cleanThread, cashMove, cleanBracket, executePlan, guardStrategy, putBracket, cleanLayout, putLayout, id as qxId, manualOrder, nextMonthly, QuantXError, SCREENS, sync, syncAgent, tickers, toState, withBoost, type QxStored} from './quantx-model.ts';
 import {fileQuantX} from './quantx-store.ts';
 import {createLogoService} from './quantx-logos.ts';
+import {MODEL_NAMES, MODEL_PRONUNCIATION, MODEL_VARIANTS, OPENMIND_MODES} from '../src/lib/brand/models.ts';
 
 /**
  * API du serveur Alexandrie : comptes, quotas, routage automatique des modèles, budget et tableau de bord admin.
@@ -63,10 +64,9 @@ export type ApiDeps={store:Store,auth:AuthEnv,apiKey:()=>string,client:(key:stri
   marketFeed?:()=>Promise<void>,
   /** Clé du fournisseur de logos (LOGO_DEV_KEY) et requêtes vers lui (remplaçables dans les tests). */
   logoKey?:()=>string,logoFetch?:typeof fetch,
-  /** Tarifs d’OpenMind ; absent : aucun compte concerné. */
+  /** Comptes débloqués à la main pour le mode Normal d’OpenMind (en plus de l’offre payante lue côté serveur). */
   openmind?:()=>OpenMindPricing|null,
-  /** Requêtes vers Stripe (remplaçable dans les tests). */
-  stripeFetch?:typeof fetch};
+};
 
 type ChatAttachment={name?:unknown,type?:unknown,data?:unknown,text?:unknown};
 type ChatBody={
@@ -76,8 +76,8 @@ type ChatBody={
   personalization?:{name?:unknown,aboutMe?:unknown,responseStyle?:unknown,tone?:unknown},
   memory?:unknown,
   project?:{name?:unknown,instructions?:unknown},
-  /** 'openmind' : agent de code ; 'alma' : mode ALMA d’OpenMind (ouvert à tous) ; 'review' : revue de code d’OpenMind.
-   * ALMA et revue : compteur propre en plan Gratuit (OPENMIND_FREE_DAILY par jour).
+  /** 'openmind' : agent de code ; 'alma' : mode guidé d’OpenMind, affiché Alex 2 (ouvert à tous) ; 'review' : revue de code d’OpenMind.
+   * Mode guidé et revue : compteur propre en plan Gratuit (OPENMIND_FREE_DAILY par jour).
    * 'quantx-ask' / 'quantx-rules' / 'quantx-herzig' : onglet QuantX, réservé à l’administrateur et aux comptes de QUANTX_ACCOUNTS (refusé sinon). */
   mode?:unknown,
   /** Herzig : écran (herzig, graphiques, strategies) et graphique ouvert. Le reste du contexte est lu par le serveur. */
@@ -107,22 +107,21 @@ function requireApiKey(deps:{apiKey:()=>string}){
 
 /** Consigne système courte et stable : identité, créateur, format. */
 const BASE_PROMPT=[
-  'Tu es Alex, le modèle d’IA d’Alexandrie : une intelligence artificielle généraliste de haut niveau, au service de tous les usages : travail, création, analyse, code, projets personnels. Tu tutoies l’utilisateur et réponds en français, sauf s’il écrit dans une autre langue.',
+  `Tu es ${MODEL_NAMES.main}, le modèle d’IA d’Alexandrie : une intelligence artificielle généraliste de haut niveau, au service de tous les usages : travail, création, analyse, code, projets personnels. Tu tutoies l’utilisateur et réponds en français, sauf s’il écrit dans une autre langue.`,
   'Priorité : la justesse et la qualité. Adapte le niveau d’expertise à ton interlocuteur. Pour un problème ou un raisonnement complexe, procède avec méthode, étape par étape ; vérifie tes calculs et ton résultat final. Si tu n’es pas sûr, dis-le plutôt que d’inventer, et n’invente jamais de source ou de citation.',
   'Réponds de façon claire et structurée en Markdown (titres courts, listes, tableaux, blocs de code avec le langage). Écris les formules en LaTeX entre $…$ ou $$…$$. Va à l’essentiel pour une question simple.',
-  'Ton nom est Alex, le modèle d’Alexandrie (gamme Alex 1 : Alex 1 Flash, Alex 1, Alex 1 Max) : présente-toi ainsi et ne mentionne pas spontanément la technologie qui te fait fonctionner. Ne prétends jamais avoir été entraîné par Alexandrie. Si on te demande explicitement quel fournisseur ou quel modèle d’IA tu utilises, réponds honnêtement qu’Alex s’appuie sur des modèles Claude d’Anthropic.',
+  `Ton nom est ${MODEL_NAMES.main} (se dit « ${MODEL_PRONUNCIATION} »), le modèle d’Alexandrie (variantes ${MODEL_VARIANTS.flash}, ${MODEL_NAMES.main}, ${MODEL_VARIANTS.max}) : présente-toi ainsi et ne mentionne pas spontanément la technologie qui te fait fonctionner. Ne prétends jamais avoir été entraîné par Alexandrie. Si on te demande explicitement quel fournisseur ou quel modèle d’IA tu utilises, réponds honnêtement que ${MODEL_NAMES.main} s’appuie sur des modèles Claude d’Anthropic.`,
 ].join('\n\n');
 const TONES:Record<string,string>={neutre:'Ton neutre et posé.',chaleureux:'Ton chaleureux et encourageant, sans en faire trop.',direct:'Ton direct : va droit au but.'};
 
-/** Mode OpenMind de la requête : ALMA seulement pour l’administrateur. */
 type CodeMode='alma'|'openmind'|'review';
-/** Mode OpenMind de la requête : ALMA (guidé), Normal (« openmind ») ou revue de code. ALMA est ouvert à tous les comptes. */
+/** Mode OpenMind de la requête : guidé (`alma`, affiché Alex 2), Normal (« openmind ») ou revue de code. Le mode guidé est ouvert à tous. */
 function codeMode(body:ChatBody):CodeMode|null{
   return body.mode==='alma'||body.mode==='openmind'||body.mode==='review'?body.mode:null;
 }
-/** ALMA et revue de code : comptés sur le compteur OpenMind en plan Gratuit. */
+/** Mode guidé et revue de code : comptés sur le compteur OpenMind en plan Gratuit. */
 const isGuided=(mode:CodeMode|null)=>mode==='alma'||mode==='review';
-const openmindQuotaError=(limit:number)=>new HttpError(429,'openmind_quota',`Tu as utilisé tes ${limit} requêtes OpenMind du jour (mode ALMA et revues de code). Elles reviennent à minuit, ou passe à l’offre BASIC pour continuer.`);
+const openmindQuotaError=(limit:number)=>new HttpError(429,'openmind_quota',`Tu as utilisé tes ${limit} requêtes OpenMind du jour (mode ${MODEL_NAMES.guided} et revues de code). Elles reviennent à minuit, ou passe à l’offre BASIC pour continuer.`);
 
 /** Mode QuantX de la requête : refusé avant toute réservation pour un compte sans accès à QuantX. */
 type QuantXMode='ask'|'rules'|'herzig';
@@ -194,7 +193,7 @@ export function createApi(deps:ApiDeps){
     const limit=user.dailyLimit??s.dailyLimit;
     return {limit:unlimited?null:limit,used,remaining:unlimited?null:Math.max(0,limit-used),resetAt:nextParisMidnight(now()).toISOString(),openmind:openmindQuotaFor(user)};
   }
-  /** Compteur ALMA + revues de code : plan Gratuit seulement (l’admin illimité et les offres payantes n’en ont pas). */
+  /** Compteur du mode guidé + revues de code : plan Gratuit seulement (l’admin illimité et les offres payantes n’en ont pas). */
   function openmindQuotaFor(user:User):OpenMindQuota{
     if((user.role==='admin'&&settings().adminUnlimited)||(user.plan??'gratuit')!=='gratuit')return null;
     const used=store.day(parisDay(now())).openmind?.[user.id]??0;
@@ -254,12 +253,13 @@ export function createApi(deps:ApiDeps){
   const isSecure=(req:IncomingMessage)=>req.headers['x-forwarded-proto']==='https'||Boolean((req.socket as {encrypted?:boolean}).encrypted);
 
   /* ───────── OpenMind : tarifs ───────── */
-  const openmindAccess=(email:string)=>normalAccess(email,deps.openmind?.()??null);
-  /** Mode Normal d’un compte concerné par les tarifs et pas encore débloqué : refusé avant toute réservation. */
-  function requireNormalAccess(mode:CodeMode|null,email:string){
+  type Who={admin:boolean,paying:boolean};
+  const openmindAccess=(email:string,who:Who)=>normalAccess(email,deps.openmind?.()??null,who);
+  /** Mode Normal sans offre payante (lue côté serveur) : refusé avant tout appel au modèle, pour tous les comptes. */
+  function requireNormalAccess(mode:CodeMode|null,email:string,who:Who){
     if(mode!=='openmind')return;
-    const a=openmindAccess(email);
-    if(!a.unlocked)throw new HttpError(402,'payment_required',`Le mode Normal d’OpenMind coûte ${priceLabel(a.priceCents)}. Le mode ALMA reste gratuit.`);
+    const a=openmindAccess(email,who);
+    if(!a.unlocked)throw new HttpError(402,'payment_required',`Le mode ${OPENMIND_MODES.normal} d’OpenMind est inclus dès l’offre BASIC (${priceLabel(a.priceCents)} par mois). Le mode ${OPENMIND_MODES.alma} reste gratuit.`);
   }
   /* ───────── QuantX : accès ───────── */
   const quantxFor=(email:string,admin:boolean)=>quantxAllowed(email,admin,deps.quantx?.()??[]);
@@ -269,7 +269,7 @@ export function createApi(deps:ApiDeps){
   const FORBIDDEN_QX='QuantX n’est pas ouvert à ce compte.';
   /** Compte connecté ayant accès à QuantX (identifiant de son profil : interne pour l’administrateur en mode Supabase). */
   type QxUser={id:string,email:string,paying:boolean,admin:boolean};
-  /** Offre payante, lue côté serveur : `plan` (fichier) ou compteur ALMA absent hors admin (Supabase : seul le plan Gratuit en a un). */
+  /** Offre payante, lue côté serveur : `plan` (fichier) ou compteur du mode guidé absent hors admin (Supabase : seul le plan Gratuit en a un). */
   const payingDb=(ctx:UserContext)=>ctx.user.role!=='admin'&&!ctx.quota.openmind;
   const boostOf=(u:QxUser)=>quantxBoostFor(u.email,u.paying,deps.quantxBoost?.()??null);
   async function quantxUser(req:IncomingMessage,res:ServerResponse):Promise<QxUser>{
@@ -332,7 +332,8 @@ export function createApi(deps:ApiDeps){
     const item=/^\/api\/quantx\/(strategies|indicators|alerts|plans|accounts|threads)\/([A-Za-z0-9-]{1,64})$/.exec(url);
 
     if(url==='/api/quantx/state'&&method==='GET')return done();
-    if(url==='/api/quantx/profile'&&method==='PUT'){const b=await body();return done((s,t)=>({...s,profile:cleanProfile(b,s.profile,t)}))}
+    // Profil : un compte démo encore vierge repart du capital de départ choisi (100 000 € au plus, refus au-delà).
+    if(url==='/api/quantx/profile'&&method==='PUT'){const b=await body();return done((s,t)=>applyProfile(s,b,t))}
     if(url==='/api/quantx/watchlist'&&method==='PUT'){
       const b=await body();
       return done(s=>{if(!s.profile)throw new QuantXError('Crée d’abord ton profil QuantX.');return {...s,profile:{...s.profile,watchlist:tickers(b.tickers,40),updated:Date.now()}}});
@@ -348,14 +349,15 @@ export function createApi(deps:ApiDeps){
     // Modifier ou retirer le stop loss / take profit d’une position manuelle.
     if(url==='/api/quantx/brackets'&&method==='POST'){const b=await body();return done((s,t)=>{const {ticker,bracket}=cleanBracket(b,s.portfolio??fresh(t),t);return {...s,brackets:putBracket(s.brackets,ticker,bracket)}})}
     // Ajout ou retrait d’argent fictif (carte démo) : aucun paiement réel.
-    if(url==='/api/quantx/cash'&&method==='POST'){const b=await body();return done((s,t)=>({...s,portfolio:cashMove(s.portfolio??fresh(t),b,t)}))}
+    // Cartes de démonstration réservées à l’administrateur (rôle lu par le serveur) ; sinon un montant, solde plafonné à 100 000 €.
+    if(url==='/api/quantx/cash'&&method==='POST'){const b=await body();return done((s,t)=>({...s,portfolio:cashMove(s.portfolio??fresh(t),b,t,user.admin)}))}
     // Graphique d’un actif : indicateurs affichés et tracés, revalidés et bornés par le serveur.
     const layoutPath=/^\/api\/quantx\/layouts\/([A-Za-z0-9.]{1,16})$/.exec(url);
     if(layoutPath&&method==='PUT'){const b=await body();return done((s,t)=>({...s,layouts:putLayout(s.layouts??{},decodeURIComponent(layoutPath[1]),cleanLayout(b,t))}))}
     if(url==='/api/quantx/via-app'&&method==='POST')return done(s=>({...s,viaApp:true}));
     if(url==='/api/quantx/reset'&&method==='POST')return done((s,t)=>{
       const strategies=s.strategies.map(x=>x.status==='active'?{...x,status:'pause' as const,active:false}:x);
-      return {...s,portfolio:fresh(t),agent:freshAgent(),brackets:[],strategies,plans:s.plans.map(p=>({...p,status:'pause' as const})),reports:[]};
+      return {...s,portfolio:fresh(t,s.profile?.startCapital??CAPITAL),agent:freshAgent(),brackets:[],strategies,plans:s.plans.map(p=>({...p,status:'pause' as const})),reports:[]};
     });
     // Plan validé par l’utilisateur : revalidé, puis achats exécutés EN DÉMO dans le portefeuille fictif.
     if(url==='/api/quantx/plans'&&method==='POST'){
@@ -407,36 +409,20 @@ export function createApi(deps:ApiDeps){
     }
     throw new HttpError(404,'not_found','Ressource introuvable.');
   }
-  /** Adresse du compte connecté, dans les deux modes de stockage. */
-  async function currentEmail(req:IncomingMessage,res:ServerResponse):Promise<string>{
-    return (await currentAccount(req,res)).email;
-  }
-  /** Adresse et quota du compte connecté (dont le compteur OpenMind), dans les deux modes de stockage. */
-  async function currentAccount(req:IncomingMessage,res:ServerResponse):Promise<{email:string,quota:{resetAt:string,openmind?:OpenMindQuota}}>{
-    if(!db){const u=requireUser(req);return {email:u.email,quota:quotaFor(u)}}
+  /** Adresse, offre et quota du compte connecté (dont le compteur OpenMind), dans les deux modes de stockage. */
+  async function currentAccount(req:IncomingMessage,res:ServerResponse):Promise<{email:string,who:Who,quota:{resetAt:string,openmind?:OpenMindQuota}}>{
+    if(!db){const u=requireUser(req);return {email:u.email,who:{admin:u.role==='admin',paying:(u.plan??'gratuit')!=='gratuit'},quota:quotaFor(u)}}
     const who=await whoDb(req,res);
     if(!who)throw new HttpError(401,'auth','Connecte-toi pour continuer.');
     const ctx=await contextDb(who);
-    return {email:ctx.user.email,quota:ctx.quota};
+    return {email:ctx.user.email,who:{admin:ctx.user.role==='admin',paying:payingDb(ctx)},quota:ctx.quota};
   }
   async function handleOpenMind(req:IncomingMessage,res:ServerResponse,url:string,method:string):Promise<boolean>{
     if(url==='/api/openmind/access'&&method==='GET'){
-      const {email,quota}=await currentAccount(req,res);
-      const a=openmindAccess(email);
-      // alma : requêtes ALMA + revues de code restantes aujourd’hui (null : pas de limite propre à OpenMind).
+      const {email,who,quota}=await currentAccount(req,res);
+      const a=openmindAccess(email,who);
+      // alma : requêtes du mode guidé + revues de code restantes aujourd’hui (null : pas de limite propre à OpenMind).
       return send(res,200,{...a,priceLabel:priceLabel(a.priceCents),alma:quota.openmind??null,resetAt:quota.resetAt}),true;
-    }
-    if(url==='/api/billing/openmind-checkout'&&method==='POST'){
-      const email=await currentEmail(req,res);
-      const a=openmindAccess(email),cfg=deps.openmind?.()??null;
-      if(!a.pricing||a.unlocked)throw new HttpError(400,'not_needed','Le mode Normal est déjà disponible pour ce compte.');
-      if(!cfg?.stripeKey)throw new HttpError(503,'billing_off','Le paiement n’est pas encore ouvert. Le mode ALMA reste gratuit en attendant.');
-      const host=String(req.headers['x-forwarded-host']??req.headers.host??'');
-      const url=await createNormalCheckout(cfg,email,`${isSecure(req)?'https':'http'}://${host}`,deps.stripeFetch).catch(e=>{
-        console.error('[alexandrie] Stripe :',e instanceof Error?e.message:e);
-        throw new HttpError(502,'billing_error','Le paiement n’a pas pu démarrer. Réessaie dans un instant.');
-      });
-      return send(res,200,{url}),true;
     }
     return false;
   }
@@ -512,7 +498,7 @@ export function createApi(deps:ApiDeps){
 
     const lastText=str(last.content,100_000);
     const route=classify({text:lastText,attachments:files.route,previousTier:context.previousTier??undefined,historyTurns:turns},s);
-    requireNormalAccess(mode,account.user.email);
+    requireNormalAccess(mode,account.user.email,{admin:account.user.role==='admin',paying:payingDb(account)});
     // OpenMind écrit des fichiers entiers, QuantX des règles structurées : jamais sur le plus petit modèle.
     if(mode&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('OpenMind')}
     if(quantx&&quantx!=='ask'&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('QuantX')}
@@ -809,7 +795,7 @@ export function createApi(deps:ApiDeps){
     if(inFlight.has(user.id))throw new HttpError(429,'busy','Une réponse est déjà en cours. Attends qu’elle se termine.');
     const quota=quotaFor(user),day=store.day(parisDay(now()));
     const mode=codeMode(body);
-    // ALMA et revue de code en plan Gratuit : compteur OpenMind, à la place du quota du chat.
+    // Mode guidé et revue de code en plan Gratuit : compteur OpenMind, à la place du quota du chat.
     const counter=isGuided(mode)&&quota.openmind?(day.openmind??={}):day.quota;
     if(quota.openmind&&counter!==day.quota){if(quota.openmind.remaining<=0)throw openmindQuotaError(quota.openmind.limit)}
     else if(quota.remaining!==null&&quota.remaining<=0)throw new HttpError(429,'quota',`Tu as utilisé tes ${quota.limit} requêtes du jour. Elles reviennent à minuit.`);
@@ -825,7 +811,7 @@ export function createApi(deps:ApiDeps){
       let answer='',logged=false;
       const logOnce=(status:'success'|'error'|'aborted')=>{if(!logged){logged=true;logContent(user.id,status,prompt,answer||(status==='error'?'(aucune réponse : erreur du service)':''))}};
       const route=classify({text:lastText,attachments:files.route,previousTier:store.data.conversations[conversationKey]?.tier,historyTurns:turns},s);
-      requireNormalAccess(mode,user.email);
+      requireNormalAccess(mode,user.email,{admin:user.role==='admin',paying:(user.plan??'gratuit')!=='gratuit'});
       if(mode&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('OpenMind')}
       if(quantx&&quantx!=='ask'&&route.tier==='haiku'){route.tier='sonnet';route.reasons.push('QuantX')}
       const herzig=quantx==='herzig'?await herzigFor({id:user.id,email:user.email,paying:(user.plan??'gratuit')!=='gratuit',admin:user.role==='admin'},body):null;

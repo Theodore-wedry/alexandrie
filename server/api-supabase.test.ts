@@ -345,7 +345,7 @@ test('Supabase : compte banni, session coupée, requêtes et connexion refusées
   await t.close();
 });
 
-test('Supabase : ALMA et revues comptées à part (4/jour), refus clair, remboursement', async()=>{
+test('Supabase : mode guidé (Alex 2) et revues comptés à part (4/jour), refus clair, remboursement', async()=>{
   const t=await setup();
   const {cookies}=await t.call('/api/auth/signup',{body:{email:'alma@ecole.fr',password:'motdepasse123'},headers:{'x-forwarded-for':'10.0.0.1'}});
   const alma=(mode:string)=>t.call('/api/chat',{cookie:cookies,body:{conversationId:randomUUID(),effort:'moyen',mode,messages:[{role:'user',content:'Mon site de foot'}]}});
@@ -356,6 +356,10 @@ test('Supabase : ALMA et revues comptées à part (4/jour), refus clair, rembour
   assert.equal(t.sb.used.get([...t.sb.users.keys()][0])??0,0,'quota du chat intact');
   assert.equal((await t.ask(cookies,'Une question de chat')).status,200);
   assert.deepEqual((await t.call('/api/openmind/access',{cookie:cookies})).json().alma,{limit:4,used:4,remaining:0});
+  // Mode Normal : plan Gratuit côté serveur, refusé pour tous les comptes avant tout appel au modèle.
+  assert.equal((await t.call('/api/openmind/access',{cookie:cookies})).json().unlocked,false);
+  const normal=await alma('openmind');
+  assert.equal(normal.status,402);assert.equal(normal.json().code,'payment_required');
   await t.close();
 });
 
