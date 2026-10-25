@@ -9,7 +9,8 @@ import {parseHerzig, qx, streamHerzig, useQx} from '../../lib/quantx/qx-client';
 /** Un retour à la ligne simple reste un retour à la ligne (comme dans les maquettes), sans casser le Markdown. */
 const lines=(t:string)=>t.replace(/([^\n])\n(?!\n)/g,'$1  \n');
 
-type ChartContext={ticker:string,tf:string,shown:string[]};
+/** Graphique affiché, envoyé avec chaque message (revalidé par le serveur). */
+type ChartContext={ticker:string,tf:string,shown:string[],studies?:unknown[]};
 
 /**
  * Conversation avec Herzig sur un écran : messages enregistrés par le serveur (un fil par écran), réponse en flux,

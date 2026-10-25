@@ -3,7 +3,9 @@ import {fmtEur, fmtMoney, fmtNum, fmtPct} from '../src/lib/quantx/format.ts';
 import {valuation} from '../src/lib/quantx/ledger.ts';
 import {INSTRUMENTS} from '../src/lib/quantx/mock/instruments.ts';
 import {instrument, quoteAt} from '../src/lib/quantx/mock/sim.ts';
-import {INDICATOR_COLORS, RISK_PROFILES, type HerzigAction, type HerzigScreen} from '../src/lib/quantx/model.ts';
+import {RISK_PROFILES, type HerzigAction, type HerzigScreen} from '../src/lib/quantx/model.ts';
+import {STUDIES, STUDY_COLORS, cleanStudy, studyDef, studyName, studyReading, type StudyInstance} from '../src/lib/quantx/studies.ts';
+import {priceAt, toEur} from '../src/lib/quantx/mock/sim.ts';
 import {describeRules} from '../src/lib/quantx/agent-engine.ts';
 import {TRADABLE, sanitizeRules} from '../src/lib/quantx/strategies.ts';
 import {cleanPlan, tickers, type QxStored} from './quantx-model.ts';
@@ -35,8 +37,14 @@ const SCREEN_PROMPTS:Record<HerzigScreen,string>={
     'Pour ajuster un plan, rappelle proposer_plan avec la version corrigée.',
   ].join('\n'),
   graphiques:[
-    'Écran « Graphiques » : tu aides à lire le graphique ouvert.',
-    'Tu ajoutes ou retires un indicateur standard (afficher_indicateur), tu crées un indicateur personnel (creer_indicateur) et des alertes (creer_alerte). Pour lire le graphique, appuie-toi sur les valeurs du contexte : position du cours par rapport aux moyennes mobiles, zone du RSI (sous 30 : survente, au-dessus de 70 : surachat), largeur des bandes de Bollinger. Deux à quatre phrases.',
+    'Écran « Graphiques » : tu sers à créer des indicateurs, poser des alertes et placer le stop loss / take profit, sur le graphique OUVERT.',
+    'Le graphique ouvert est décrit à la fin du contexte. Réponds toujours sur cet actif, dans sa devise, même si les messages précédents parlaient d’un autre actif ; ne parle d’un autre actif que si l’utilisateur le nomme.',
+    'Indicateurs : tu peux afficher n’importe quel type de la bibliothèque ci-dessous (ajouter_indicateur), le retirer (retirer_indicateur), ou en créer un réutilisable, enregistré dans « Mes indicateurs » et affiché (creer_indicateur). Tu ne refuses jamais un indicateur de la bibliothèque : order blocks, fair value gaps, supports et résistances automatiques, structure de marché (BOS / CHoCH), zones d’offre et de demande, plus haut / plus bas sur N bougies, croisements de moyennes… Tu choisis le type et ses paramètres ; tu n’écris jamais de code.',
+    'Si on te demande un indicateur absent de la bibliothèque, propose le plus proche et dis-le franchement.',
+    'Alertes (creer_alerte) : seuils de prix dans la devise de l’actif affiché.',
+    'Stop loss / take profit (placer_sl_tp) : seulement sur la position manuelle de l’actif affiché, quand l’utilisateur le demande. Donne les écarts en % du prix d’achat moyen ; le code calcule les prix. Le stop doit rester sous le cours actuel et l’objectif au-dessus.',
+    'Pour lire le graphique, appuie-toi sur les valeurs du contexte. Deux à quatre phrases.',
+    `Bibliothèque (type : nom, paramètres et valeurs par défaut) :\n${STUDIES.map(d=>`- ${d.type} : ${d.label}${d.params.length?` (${d.params.map(p=>`${p.key}=${p.def}`).join(', ')})`:''}`).join('\n')}`,
   ].join('\n'),
   strategies:[
     'Écran « Stratégies » : tu aides à transformer une idée, même floue, en règles testables.',
@@ -59,10 +67,16 @@ const PLAN={name:'proposer_plan',description:'Affiche ton plan d’investissemen
     repartition:{type:'array',minItems:2,maxItems:6,items:obj({classe:{type:'string'},pct:{type:'number'},actifs:{type:'array',items:{type:'string'}},pourquoi:{type:'string'}},['classe','pct','pourquoi'])},
     achats:{type:'array',maxItems:12,items:obj({ticker:{type:'string'},montant:{type:'number',description:'En euros.'},raison:{type:'string',description:'Une phrase.'}},['ticker','montant','raison'])},
   },['titre','profil','montant_initial','versement_mensuel','repartition','achats'])};
-const SHOW={name:'afficher_indicateur',description:'Ajoute ou retire un indicateur standard du graphique.',
-  input_schema:obj({indicateur:{type:'string',enum:['ma50','ma200','bb','rsi','macd','vol'],description:'ma50, ma200 : moyennes mobiles ; bb : bandes de Bollinger ; vol : volume.'},visible:{type:'boolean'}},['indicateur','visible'])};
-const CREATE={name:'creer_indicateur',description:'Crée un indicateur personnel, dessiné sur le prix et enregistré dans le menu Indicateurs.',
-  input_schema:obj({nom:{type:'string'},calcul:{type:'string',enum:['ema','sma','high','low'],description:'ema : moyenne exponentielle ; sma : moyenne simple ; high / low : plus haut / plus bas sur N bougies.'},periode:{type:'integer',minimum:2,maximum:200},couleur:{type:'string',enum:[...INDICATOR_COLORS]}},['calcul','periode'])};
+const TYPES=STUDIES.map(d=>d.type);
+const PARAMS={type:'object',description:'Paramètres du type (clés de la bibliothèque) ; ceux omis prennent la valeur par défaut.',additionalProperties:{type:'number'}};
+const SHOW={name:'ajouter_indicateur',description:'Affiche un indicateur de la bibliothèque sur le graphique ouvert.',
+  input_schema:obj({type:{type:'string',enum:TYPES},params:PARAMS,couleur:{type:'string',enum:[...STUDY_COLORS]}},['type'])};
+const HIDE={name:'retirer_indicateur',description:'Retire du graphique ouvert les indicateurs de ce type.',input_schema:obj({type:{type:'string',enum:TYPES}},['type'])};
+const CREATE={name:'creer_indicateur',description:'Crée un indicateur personnel réutilisable (type de la bibliothèque, paramètres, nom) : enregistré dans « Mes indicateurs » et affiché sur le graphique.',
+  input_schema:obj({nom:{type:'string',description:'Court, en français, 40 caractères au plus.'},type:{type:'string',enum:TYPES},params:PARAMS,couleur:{type:'string',enum:[...STUDY_COLORS]}},['nom','type'])};
+const BRACKET={name:'placer_sl_tp',description:'Place (ou retire) le stop loss et le take profit de la position manuelle de l’actif affiché, en % du prix d’achat moyen.',
+  input_schema:obj({stop_loss_pct:{type:'number',description:'Perte acceptée en %, nombre positif (3 = stop à −3 %). Absent : inchangé.'},take_profit_pct:{type:'number',description:'Gain visé en %, nombre positif. Absent : inchangé.'},
+    retirer:{type:'string',enum:['aucun','stop_loss','take_profit','les_deux'],description:'Retirer un niveau existant.'}},[])};
 const ALERT={name:'creer_alerte',description:'Crée une alerte : l’utilisateur est prévenu dans QuantX quand la condition est remplie.',
   input_schema:obj({ticker:{type:'string'},condition:{type:'string',enum:['rsi_below','rsi_above','price_below','price_above']},valeur:{type:'number'}},['ticker','condition','valeur'])};
 const STRATEGY={name:'proposer_strategie',description:'Affiche la stratégie traduite en règles ; l’interface la teste sur 6 mois et propose de l’enregistrer.',
@@ -73,14 +87,20 @@ const STRATEGY={name:'proposer_strategie',description:'Affiche la stratégie tra
     stopLoss:{type:'number'},takeProfit:{type:'number'},positionSize:{type:'number'},risk:{type:'string',enum:['prudent','modéré','agressif']},notes:{type:'string'},
   },['name','assets','entry','stopLoss','positionSize'])};
 
-export const HERZIG_TOOLS:Record<HerzigScreen,object[]>={herzig:[SUGGEST,PLAN],graphiques:[SUGGEST,SHOW,CREATE,ALERT],strategies:[SUGGEST,STRATEGY]};
+export const HERZIG_TOOLS:Record<HerzigScreen,object[]>={herzig:[SUGGEST,PLAN],graphiques:[SUGGEST,SHOW,HIDE,CREATE,ALERT,BRACKET],strategies:[SUGGEST,STRATEGY]};
+
+/** Ce que le serveur sait du graphique ouvert, pour valider les actions qui en dépendent. */
+export type HerzigScope={cash:number,chart?:ChartView|null,position?:{ticker:string,avg:number}|null,bracket?:{sl?:number,tp?:number}|null,now?:number};
 
 /** Action validée, ou null si l’appel est inutilisable (outil inconnu pour l’écran, valeurs absurdes). */
-export function herzigAction(screen:HerzigScreen,name:string,raw:string,cash:number):HerzigAction|null{
+export function herzigAction(screen:HerzigScreen,name:string,raw:string,scope:HerzigScope|number):HerzigAction|null{
+  const sc:HerzigScope=typeof scope==='number'?{cash:scope}:scope,cash=sc.cash;
   let i:Record<string,unknown>;
   try{i=JSON.parse(raw||'{}')}catch{return null}
   if(!HERZIG_TOOLS[screen].some(t=>(t as {name:string}).name===name))return null;
   const s=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):'';
+  // Couleurs d’Herzig : seulement celles de la palette (lisibles sur le fond sombre).
+  const color=(v:unknown)=>(STUDY_COLORS as readonly string[]).includes(v as string)?v:undefined;
   try{
     switch(name){
       case 'suggerer_reponses':{const choix=(Array.isArray(i.choix)?i.choix:[]).map(c=>s(c,80)).filter(Boolean).slice(0,4);return choix.length>=2?{type:'choices',data:{choix}}:null}
@@ -90,12 +110,27 @@ export function herzigAction(screen:HerzigScreen,name:string,raw:string,cash:num
           slices:list(i.repartition).map(x=>({label:x.classe,pct:x.pct,tickers:x.actifs,why:x.pourquoi})),
           buys:list(i.achats).map(x=>({ticker:x.ticker,amountEur:x.montant,reason:x.raison}))},cash)};
       }
-      case 'afficher_indicateur':{const key=s(i.indicateur,8);return ['ma50','ma200','bb','rsi','macd','vol'].includes(key)?{type:'indicator_toggle',data:{key:key as 'ma50',visible:i.visible!==false}}:null}
+      case 'ajouter_indicateur':{const st=cleanStudy({type:i.type,params:i.params,color:color(i.couleur)});return st?{type:'study_add',data:{type:st.type,params:st.params,color:st.color}}:null}
+      case 'retirer_indicateur':{const d=studyDef(s(i.type,30));return d?{type:'study_remove',data:{type:d.type}}:null}
       case 'creer_indicateur':{
-        const kind=(['ema','sma','high','low'] as const).find(k=>k===i.calcul)??'ema',period=Math.round(Math.min(200,Math.max(2,Number(i.periode)||21)));
-        const color=(INDICATOR_COLORS as readonly string[]).includes(i.couleur as string)?i.couleur as string:INDICATOR_COLORS[0];
-        const names={ema:'EMA',sma:'MM',high:'Plus haut',low:'Plus bas'};
-        return {type:'indicator_create',data:{name:s(i.nom,40)||`${names[kind]} ${period}`,kind,period,color}};
+        const st=cleanStudy({type:i.type,params:i.params,color:color(i.couleur)});if(!st)return null;
+        return {type:'indicator_create',data:{name:s(i.nom,40)||studyName(st),kind:st.type,period:Math.round(Math.min(200,Math.max(2,st.params.period??14))),params:st.params,color:st.color}};
+      }
+      case 'placer_sl_tp':{
+        const pos=sc.position,chart=sc.chart;
+        if(!pos||!chart||pos.ticker!==chart.ticker)return null;
+        const price=priceAt(pos.ticker,sc.now??Date.now()),drop=s(i.retirer,20);
+        const pct=(v:unknown)=>{const n=Math.abs(Number(v));return Number.isFinite(n)&&n>0&&n<95?n:null};
+        let sl=sc.bracket?.sl??null,tp=sc.bracket?.tp??null;
+        const slp=pct(i.stop_loss_pct),tpp=pct(i.take_profit_pct);
+        if(slp!==null)sl=Number((pos.avg*(1-slp/100)).toPrecision(8));
+        if(tpp!==null)tp=Number((pos.avg*(1+tpp/100)).toPrecision(8));
+        if(drop==='stop_loss'||drop==='les_deux')sl=null;
+        if(drop==='take_profit'||drop==='les_deux')tp=null;
+        // Même règle que la route /api/quantx/brackets : un niveau du mauvais côté du cours est ignoré.
+        if(sl!==null&&sl>=price)sl=sc.bracket?.sl??null;
+        if(tp!==null&&tp<=price)tp=sc.bracket?.tp??null;
+        return {type:'bracket',data:{ticker:pos.ticker,sl,tp}};
       }
       case 'creer_alerte':{
         const ticker=tickers([i.ticker],1)[0],kind=(['rsi_below','rsi_above','price_below','price_above'] as const).find(k=>k===i.condition),value=Number(i.valeur);
@@ -111,12 +146,13 @@ export const actionBlock=(a:HerzigAction)=>`\n\n\`\`\`herzig\n${JSON.stringify(a
 
 /* ───────── Contexte ───────── */
 
-export type ChartView={ticker:string,tf:Timeframe,shown:string[]};
+export type ChartView={ticker:string,tf:Timeframe,shown:string[],studies:StudyInstance[]};
 export function cleanChartView(v:unknown):ChartView|null{
   const o=(v&&typeof v==='object'?v:{}) as Record<string,unknown>;
   const ticker=typeof o.ticker==='string'&&INSTRUMENTS.some(i=>i.ticker===o.ticker)?o.ticker:null;
   if(!ticker)return null;
-  return {ticker,tf:(TIMEFRAMES as readonly string[]).includes(o.tf as string)?o.tf as Timeframe:'1J',shown:(Array.isArray(o.shown)?o.shown:[]).filter(x=>typeof x==='string').slice(0,12).map(x=>String(x).slice(0,40))};
+  const studies=(Array.isArray(o.studies)?o.studies:[]).slice(0,20).flatMap((x,k)=>{const st=cleanStudy(x);return st?[{...st,id:`c${k}`}]:[]});
+  return {ticker,tf:(TIMEFRAMES as readonly string[]).includes(o.tf as string)?o.tf as Timeframe:'1J',shown:(Array.isArray(o.shown)?o.shown:[]).filter(x=>typeof x==='string').slice(0,20).map(x=>String(x).slice(0,40)),studies};
 }
 
 const pct=(n:number)=>fmtPct(n,2);
@@ -147,10 +183,17 @@ export async function herzigContext(stored:QxStored,screen:HerzigScreen,chart:Ch
   lines.push(`Plus fortes hausses du jour : ${moves.slice(0,4).map(m=>`${instrument(m.t).name} ${pct(m.q.changePct)}`).join(', ')}. Plus fortes baisses : ${moves.slice(-3).reverse().map(m=>`${instrument(m.t).name} ${pct(m.q.changePct)}`).join(', ')}.`);
   lines.push(`Actifs autorisés : ${TRADABLE.map(t=>`${t} (${instrument(t).name})`).join(', ')}.`);
   if(screen==='graphiques'&&chart){
-    const i=instrument(chart.ticker),r=readings(candlesFor(chart.ticker,chart.tf,now));
+    const i=instrument(chart.ticker),candles=candlesFor(chart.ticker,chart.tf,now),r=readings(candles);
     const f=(x:number|null)=>x===null?'n. d.':fmtMoney(x,i.currency,i.decimals);
-    lines.push(`Graphique ouvert : ${i.name} (${chart.ticker}) en unité ${chart.tf}. Dernier cours ${f(r.close)} (${pct(r.change)} sur la dernière bougie) ; MM50 ${f(r.ma50)} ; MM200 ${f(r.ma200)} ; RSI 14 ${r.rsi===null?'n. d.':fmtNum(r.rsi,1)} ; Bollinger (20, 2) de ${f(r.bbDown)} à ${f(r.bbUp)} ; plus haut 20 bougies ${f(r.high20)} ; plus bas 20 bougies ${f(r.low20)} ; histogramme MACD ${r.macd===null?'n. d.':fmtNum(r.macd,3)}.`);
-    lines.push(`Indicateurs affichés : ${chart.shown.join(', ')||'aucun'}.`);
+    const devise=i.kind==='indice'?'points d’indice':i.currency==='USD'?'dollars ($)':'euros (€)';
+    lines.push(`GRAPHIQUE OUVERT MAINTENANT : ${i.name} (${chart.ticker}), unité ${chart.tf}, cotation en ${devise}. Tous les prix de cet actif (alertes, stop loss, take profit) s’expriment en ${devise}.`);
+    lines.push(`Dernière bougie : clôture ${f(r.close)} (${pct(r.change)}) ; MM50 ${f(r.ma50)} ; MM200 ${f(r.ma200)} ; RSI 14 ${r.rsi===null?'n. d.':fmtNum(r.rsi,1)} ; Bollinger (20, 2) de ${f(r.bbDown)} à ${f(r.bbUp)} ; plus haut 20 bougies ${f(r.high20)} ; plus bas 20 bougies ${f(r.low20)} ; histogramme MACD ${r.macd===null?'n. d.':fmtNum(r.macd,3)}.`);
+    lines.push(chart.studies.length?`Indicateurs affichés : ${chart.studies.map(st=>studyReading(candles,st,x=>fmtMoney(x,i.currency,i.decimals))).join(' | ')}.`:'Indicateurs affichés : aucun.');
+    const held=pf?.positions.find(x=>x.ticker===chart.ticker&&x.source==='manuel'),b=stored.brackets.find(x=>x.ticker===chart.ticker);
+    if(held){
+      const price=priceAt(chart.ticker,now),pnl=toEur(price*held.qty,i.currency,now)-held.costEur;
+      lines.push(`Position manuelle sur ${i.name} : ${fmtNum(held.qty,held.qty%1?4:0)} au prix moyen de ${f(held.avg)} ; résultat ${fmtEur(pnl)} ; stop loss ${b?.sl!==undefined?f(b.sl):'aucun'} ; take profit ${b?.tp!==undefined?f(b.tp):'aucun'}.`);
+    }else lines.push(`Aucune position manuelle sur ${i.name} : placer_sl_tp est impossible (il faut d’abord acheter depuis le graphique).`);
   }
   return lines.join('\n');
 }

@@ -3,12 +3,15 @@ import {backtest} from '../src/lib/quantx/backtest.ts';
 import {fmtEur, fmtPct} from '../src/lib/quantx/format.ts';
 import {apply, capitalAt, fresh, roundQty, unitPrice, valueAt} from '../src/lib/quantx/ledger.ts';
 import {DAY, instrument, local, priceAt, toEur, utcOf} from '../src/lib/quantx/mock/sim.ts';
-import {BROKERS, EXPERIENCES, HORIZONS, INDICATOR_COLORS, RISK_PROFILES, SECTORS, START_BANDS, type AlertKind, type BrokerId, type HerzigScreen, type QxBracket, type IndicatorKind,
+import {BROKERS, EXPERIENCES, HORIZONS, INDICATOR_COLORS, LEGACY_KINDS, RISK_PROFILES, SECTORS, START_BANDS, type AlertKind, type BrokerId, type ChartLayout, type ChartPoint, type Drawing, type HerzigScreen, type QxBracket,
   type PlanProposal, type QxAlert, type QxIndicator, type QxMessage, type QxPlan, type QxProfile, type QxReport, type QxState, type RiskProfile} from '../src/lib/quantx/model.ts';
 import {TRADABLE, sanitizeRules} from '../src/lib/quantx/strategies.ts';
 import type {AgentState, PortfolioState, Side, Strategy, StrategyStatus} from '../src/lib/quantx/types.ts';
 import {simulatedBroker} from './brokers/simulated.ts';
 import {boostFactor, type BoostConfig} from '../src/lib/quantx/boost.ts';
+import {cleanStudy, studyDef, studyName} from '../src/lib/quantx/studies.ts';
+import {TIMEFRAMES} from '../src/lib/quantx/chart-math.ts';
+import {INSTRUMENTS} from '../src/lib/quantx/mock/instruments.ts';
 
 /**
  * Règles de QuantX côté serveur, en fonctions pures : validation de tout ce qui vient du navigateur ou de l’IA,
@@ -20,8 +23,8 @@ const fail=(message:string):never=>{throw new QuantXError(message)};
 
 /** Ce que le serveur garde par utilisateur. `version` : verrou optimiste du portefeuille (deux onglets ouverts). */
 export type QxStored={version:number,profile:QxProfile|null,portfolio:PortfolioState|null,agent:AgentState,strategies:Strategy[],indicators:QxIndicator[],
-  alerts:QxAlert[],brackets:QxBracket[],accounts:{provider:BrokerId,connectedAt:number}[],plans:QxPlan[],reports:QxReport[],threads:Partial<Record<HerzigScreen,QxMessage[]>>,viaApp:boolean};
-export const emptyStored=():QxStored=>({version:0,profile:null,portfolio:null,agent:freshAgent(),strategies:[],indicators:[],alerts:[],brackets:[],accounts:[],plans:[],reports:[],threads:{},viaApp:false});
+  alerts:QxAlert[],brackets:QxBracket[],layouts:Record<string,ChartLayout>,accounts:{provider:BrokerId,connectedAt:number}[],plans:QxPlan[],reports:QxReport[],threads:Partial<Record<HerzigScreen,QxMessage[]>>,viaApp:boolean};
+export const emptyStored=():QxStored=>({version:0,profile:null,portfolio:null,agent:freshAgent(),strategies:[],indicators:[],alerts:[],brackets:[],layouts:{},accounts:[],plans:[],reports:[],threads:{},viaApp:false});
 
 export const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const SCREENS:HerzigScreen[]=['herzig','graphiques','strategies'];
@@ -47,12 +50,50 @@ export function cleanProfile(input:unknown,prev:QxProfile|null,now:number):QxPro
     watchlist:prev?.watchlist??['NVDA','AAPL','BTC','ETH','AIR.PA'],ackAt:prev?.ackAt||now,created:prev?.created||now,updated:now};
 }
 
+/** Indicateur de « Mes indicateurs » : un type de la bibliothèque, paramètres bornés par cleanStudy. */
 export function cleanIndicator(input:unknown,pathId:string,now:number):QxIndicator{
   const o=obj(input);
-  const kind=oneOf<IndicatorKind>(o.kind,['ema','sma','high','low'],'ema');
-  const period=Math.round(num(o.period,2,200,21));
-  const names:Record<IndicatorKind,string>={ema:'EMA',sma:'MM',high:'Plus haut',low:'Plus bas'};
-  return {id:id(pathId),name:str(o.name,40)||`${names[kind]} ${period}`,kind,period,color:oneOf(o.color,INDICATOR_COLORS,INDICATOR_COLORS[0]),created:num(o.created,1,now,now)};
+  const legacy=(LEGACY_KINDS as readonly string[]).includes(o.kind as string);
+  const params=obj(o.params);
+  // Anciens indicateurs : `period` seul ; un type de la bibliothèque sinon.
+  const study=cleanStudy({type:o.kind,params:legacy?{period:o.period??params.period}:params,color:o.color})??fail('Type d’indicateur inconnu.');
+  const def=studyDef(study.type)!,period=Math.round(num(study.params.period??o.period,2,200,21));
+  const base={id:id(pathId),name:str(o.name,40)||studyName({type:study.type,params:study.params}),kind:study.type,period,
+    color:/^#[0-9A-Fa-f]{6}$/.test(String(o.color))?String(o.color):INDICATOR_COLORS[0],created:num(o.created,1,now,now)};
+  return legacy&&def.params.length===1?{...base,period:Math.min(200,Math.max(2,period))}:{...base,params:study.params};
+}
+
+/* ───────── Graphiques enregistrés (indicateurs et tracés par actif) ───────── */
+
+const LAYOUT_TICKERS=30,LAYOUT_BYTES=500_000;
+const point=(v:unknown):ChartPoint|null=>{const o=obj(v),t=Number(o.t),p=Number(o.p);return Number.isFinite(t)&&Number.isFinite(p)&&t>0&&p>0&&p<1e9?{t:Math.round(t),p:Number(p.toPrecision(10))}:null};
+/** Un tracé valide, ou null : forme connue, points dans des bornes raisonnables, texte court. */
+export function cleanDrawing(v:unknown):Drawing|null{
+  const o=obj(v),kind=String(o.kind),did=str(o.id,40)||crypto.randomUUID();
+  const a=point(o.a),b=point(o.b),c=point(o.c);
+  if(['trend','ray','extended','arrow','fib','ruler','rect'].includes(kind))return a&&b?{id:did,kind:kind as 'trend',a,b}:null;
+  if(kind==='channel')return a&&b&&c?{id:did,kind,a,b,c}:null;
+  if(['hline','hray','vline'].includes(kind))return a?{id:did,kind:kind as 'hline',a}:null;
+  if(kind==='text'){const text=str(o.text,60);return a&&text?{id:did,kind,a,text}:null}
+  if(kind==='brush'){const pts=(Array.isArray(o.pts)?o.pts:[]).slice(0,300).map(point).filter((x):x is ChartPoint=>x!==null);return pts.length>1?{id:did,kind,pts}:null}
+  return null;
+}
+export function cleanLayout(input:unknown,now:number):ChartLayout{
+  const o=obj(input);
+  const studies=(Array.isArray(o.studies)?o.studies:[]).slice(0,20).flatMap(x=>{const s=cleanStudy(x);return s?[{...s,id:str(obj(x).id,40)||crypto.randomUUID()}]:[]});
+  const drawings=(Array.isArray(o.drawings)?o.drawings:[]).slice(0,80).map(cleanDrawing).filter((x):x is Drawing=>x!==null);
+  return {studies,drawings,updated:now};
+}
+/** Ajoute (ou retire, si vide) le graphique d’un actif ; garde les plus récents sous les limites de nombre et de taille. */
+export function putLayout(all:Record<string,ChartLayout>,ticker:string,layout:ChartLayout){
+  if(!INSTRUMENTS.some(i=>i.ticker===ticker))fail('Actif inconnu.');
+  const next={...all};delete next[ticker];
+  if(layout.studies.length||layout.drawings.length)next[ticker]=layout;
+  const keys=Object.keys(next).sort((a,b)=>next[b].updated-next[a].updated);
+  for(const k of keys.slice(LAYOUT_TICKERS))delete next[k];
+  while(Object.keys(next).length>1&&JSON.stringify(next).length>LAYOUT_BYTES){const old=Object.keys(next).sort((a,b)=>next[a].updated-next[b].updated)[0];if(old===ticker)break;delete next[old]}
+  if(JSON.stringify(next).length>LAYOUT_BYTES)fail('Trop de tracés sur ce graphique : supprime-en quelques-uns.');
+  return next;
 }
 
 export function cleanAlert(input:unknown,pathId:string,now:number):QxAlert{
@@ -61,7 +102,7 @@ export function cleanAlert(input:unknown,pathId:string,now:number):QxAlert{
   const kind=oneOf<AlertKind>(o.kind,['rsi_below','rsi_above','price_below','price_above'],'rsi_below');
   const value=kind.startsWith('rsi')?num(o.value,1,99,30):num(o.value,0.0001,1e7,NaN);
   if(!Number.isFinite(value))fail('Seuil de prix invalide.');
-  return {id:id(pathId),ticker,kind,value,timeframe:oneOf(o.timeframe,['1m','5m','15m','1H','4H','1J','1S'],'1J'),created:num(o.created,1,now,now),
+  return {id:id(pathId),ticker,kind,value,timeframe:oneOf(o.timeframe,TIMEFRAMES,'1J'),created:num(o.created,1,now,now),
     ...(typeof o.triggeredAt==='number'&&o.triggeredAt>0?{triggeredAt:Math.min(o.triggeredAt,now)}:{})};
 }
 
@@ -282,6 +323,6 @@ export async function toState(stored:QxStored,now:number,boost:BoostConfig|null=
     const meta=BROKERS.find(b=>b.id===a.provider)!,bal=await simulatedBroker.balances(a.provider);
     return {provider:a.provider,name:meta.name,kind:meta.kind,balanceEur:bal.totalEur,connectedAt:a.connectedAt,simulated:true as const};
   }));
-  return {profile:stored.profile,portfolio:withBoost(stored.portfolio??fresh(now),boost),agent:stored.agent,strategies:stored.strategies,indicators:stored.indicators,alerts:stored.alerts,brackets:stored.brackets??[],
+  return {profile:stored.profile,portfolio:withBoost(stored.portfolio??fresh(now),boost),agent:stored.agent,strategies:stored.strategies,indicators:stored.indicators,alerts:stored.alerts,brackets:stored.brackets??[],layouts:stored.layouts??{},
     accounts,plans:stored.plans,reports:stored.reports,threads:{herzig:stored.threads.herzig??[],graphiques:stored.threads.graphiques??[],strategies:stored.threads.strategies??[]},viaApp:stored.viaApp};
 }

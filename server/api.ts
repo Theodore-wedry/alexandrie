@@ -18,7 +18,7 @@ import {freshAgent} from '../src/lib/quantx/agent-engine.ts';
 import {CAPITAL, fresh} from '../src/lib/quantx/ledger.ts';
 import {BROKERS, type HerzigScreen} from '../src/lib/quantx/model.ts';
 import {actionBlock, cleanChartView, HERZIG_TOOLS, herzigAction, herzigContext, herzigSystem} from './herzig.ts';
-import {cleanAlert, cleanIndicator, cleanPlan, cleanProfile, cleanStrategy, cleanThread, cashMove, cleanBracket, executePlan, putBracket, id as qxId, manualOrder, nextMonthly, QuantXError, SCREENS, sync, syncAgent, tickers, toState, withBoost, type QxStored} from './quantx-model.ts';
+import {cleanAlert, cleanIndicator, cleanPlan, cleanProfile, cleanStrategy, cleanThread, cashMove, cleanBracket, executePlan, putBracket, cleanLayout, putLayout, id as qxId, manualOrder, nextMonthly, QuantXError, SCREENS, sync, syncAgent, tickers, toState, withBoost, type QxStored} from './quantx-model.ts';
 import {fileQuantX} from './quantx-store.ts';
 import {createLogoService} from './quantx-logos.ts';
 
@@ -297,8 +297,10 @@ export function createApi(deps:ApiDeps){
     const t=now().getTime(),boost=boostOf(user),synced=sync(await quantxStore.load(user.id),t,boost).stored;
     // Herzig lit les mêmes chiffres que le Portefeuille.
     const stored={...synced,portfolio:synced.portfolio&&withBoost(synced.portfolio,boost)},cash=stored.portfolio?.cash??CAPITAL;
-    return {system:herzigSystem(screen,await herzigContext(stored,screen,cleanChartView(q.chart),t)),
-      tools:{defs:HERZIG_TOOLS[screen],block:(name:string,raw:string)=>{const a=herzigAction(screen,name,raw,cash);return a?actionBlock(a):null}}};
+    const chart=cleanChartView(q.chart),held=chart&&stored.portfolio?.positions.find(p=>p.ticker===chart.ticker&&p.source==='manuel');
+    const scope={cash,chart,position:held?{ticker:held.ticker,avg:held.avg}:null,bracket:chart?stored.brackets.find(b=>b.ticker===chart.ticker)??null:null,now:t};
+    return {system:herzigSystem(screen,await herzigContext(stored,screen,chart,t)),
+      tools:{defs:HERZIG_TOOLS[screen],block:(name:string,raw:string)=>{const a=herzigAction(screen,name,raw,scope);return a?actionBlock(a):null}}};
   }
   const listPut=<T extends {id:string}>(list:T[],item:T)=>list.some(x=>x.id===item.id)?list.map(x=>x.id===item.id?item:x):[...list,item];
 
@@ -342,6 +344,9 @@ export function createApi(deps:ApiDeps){
     if(url==='/api/quantx/brackets'&&method==='POST'){const b=await body();return done((s,t)=>{const {ticker,bracket}=cleanBracket(b,s.portfolio??fresh(t),t);return {...s,brackets:putBracket(s.brackets,ticker,bracket)}})}
     // Ajout ou retrait d’argent fictif (carte démo) : aucun paiement réel.
     if(url==='/api/quantx/cash'&&method==='POST'){const b=await body();return done((s,t)=>({...s,portfolio:cashMove(s.portfolio??fresh(t),b,t)}))}
+    // Graphique d’un actif : indicateurs affichés et tracés, revalidés et bornés par le serveur.
+    const layoutPath=/^\/api\/quantx\/layouts\/([A-Za-z0-9.]{1,16})$/.exec(url);
+    if(layoutPath&&method==='PUT'){const b=await body();return done((s,t)=>({...s,layouts:putLayout(s.layouts??{},decodeURIComponent(layoutPath[1]),cleanLayout(b,t))}))}
     if(url==='/api/quantx/via-app'&&method==='POST')return done(s=>({...s,viaApp:true}));
     if(url==='/api/quantx/reset'&&method==='POST')return done((s,t)=>{
       const strategies=s.strategies.map(x=>x.status==='active'?{...x,status:'pause' as const,active:false}:x);

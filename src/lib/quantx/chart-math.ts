@@ -6,9 +6,9 @@ import type {Candle} from './types.ts';
  * Bougies par unité de temps et calculs d’indicateurs du graphique, en fonctions pures :
  * le navigateur s’en sert pour dessiner, le serveur pour donner à Herzig les mêmes valeurs que l’écran.
  */
-export const TIMEFRAMES=['1m','5m','15m','1H','4H','1J','1S'] as const;
+export const TIMEFRAMES=['1m','5m','15m','30m','1H','2H','4H','1J','1S'] as const;
 export type Timeframe=typeof TIMEFRAMES[number];
-const MINUTES:Partial<Record<Timeframe,number>>={'1m':1,'5m':5,'15m':15,'1H':60,'4H':240};
+const MINUTES:Partial<Record<Timeframe,number>>={'1m':1,'5m':5,'15m':15,'30m':30,'1H':60,'2H':120,'4H':240};
 /** Nombre de bougies chargées : de quoi afficher l’écran et calculer une MM200. */
 const COUNT=420;
 

@@ -8,40 +8,28 @@ import {qx, useQx} from '../../lib/quantx/qx-client';
 import type {Side} from '../../lib/quantx/types';
 import {AssetLogo, Pills, Sheet} from './ui';
 
-/** Champ de prix facultatif (stop loss, take profit), dans la devise de l’actif. */
-function Level({label,hint,value,onChange,currency}:{label:string,hint:string,value:string,onChange:(v:string)=>void,currency:string}){
-  return <label className="qx-field">{label}
-    <span className="qx-input-wrap"><input inputMode="decimal" value={value} placeholder={hint} onChange={e=>onChange(e.target.value.replace(/[^0-9.,]/g,'').slice(0,12))}/><span className="qx-muted">{currency==='USD'?'$':'€'}</span></span>
-  </label>;
-}
-const parse=(v:string)=>v.trim()?Number(v.replace(',','.'))||NaN:undefined;
-
 /**
  * Ordre manuel sur l’actif du graphique, toujours en démo : le serveur fixe le prix et les frais (0,1 %).
- * À l’achat, stop loss et take profit facultatifs : le serveur vend la position quand l’un des deux est touché.
+ * Le stop loss et le take profit se posent ensuite à la souris sur le graphique (ou par Herzig), plus par saisie de prix.
  */
 export function OrderSheet({side:initialSide,ticker,onClose,onDone}:{side:Side,ticker:string,onClose:()=>void,onDone?:(msg:string)=>void}){
   const state=useQx(),quotes=useQuotes();
   const [side,setSide]=useState<Side>(initialSide);
   const [qty,setQty]=useState('');
-  const [sl,setSl]=useState(''),[tp,setTp]=useState('');
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const inst=instrument(ticker),crypto=inst.kind==='crypto';
   const held=state?.portfolio.positions.find(p=>p.ticker===ticker&&p.source==='manuel')?.qty??0;
   const n=Number(qty.replace(',','.'))||0;
   const price=quotes[ticker]?.price??0;
   const value=toEur(price*n,inst.currency,Date.now());
-  const levels={sl:parse(sl),tp:parse(tp)};
-  const levelError=levels.sl!==undefined&&!(levels.sl>0&&levels.sl<price)?'Le stop loss doit être sous le cours actuel.'
-    :levels.tp!==undefined&&!(levels.tp>price)?'Le take profit doit être au-dessus du cours actuel.':'';
-  const blocked=n<=0||busy||(side==='vente'&&n>held+1e-9)||(side==='achat'&&levelError!=='');
+  const blocked=n<=0||busy||(side==='vente'&&n>held+1e-9);
 
   const submit=async(e:FormEvent)=>{
     e.preventDefault();
     if(blocked)return;
     setBusy(true);setError('');
     try{
-      await qx.order(ticker,side,n,side==='achat'?{...(levels.sl!==undefined?{sl:levels.sl}:{}),...(levels.tp!==undefined?{tp:levels.tp}:{})}:{});
+      await qx.order(ticker,side,n);
       onDone?.(`${side==='achat'?'Achat':'Vente'} démo de ${fmtQty(n)} ${inst.name} enregistré.`);onClose();
     }catch(err){setError(err instanceof Error?err.message:String(err));setBusy(false)}
   };
@@ -55,46 +43,12 @@ export function OrderSheet({side:initialSide,ticker,onClose,onDone}:{side:Side,t
           <span className="qx-input-wrap"><input inputMode="decimal" value={qty} onChange={e=>setQty(e.target.value.replace(/[^0-9.,]/g,'').slice(0,12))} placeholder={crypto?'0,01':'1'} autoFocus/>
             {side==='vente'&&<button type="button" className="qx-link" onClick={()=>setQty(String(held))}>Tout</button>}</span>
         </label>
-        {side==='achat'&&<div className="qx-grid2">
-          <Level label="Stop loss" hint={price?fmtNum(price*.95,inst.decimals):''} value={sl} onChange={setSl} currency={inst.currency}/>
-          <Level label="Take profit" hint={price?fmtNum(price*1.1,inst.decimals):''} value={tp} onChange={setTp} currency={inst.currency}/>
-        </div>}
-        {side==='achat'&&levelError&&<p className="qx-error">{levelError}</p>}
+        {side==='achat'&&<p className="qx-note">Après l’achat, fais glisser les poignées SL et TP depuis la ligne de ta position sur le graphique.</p>}
         {n>0&&<div className="qx-sheet-sum"><span>Montant estimé, frais de {fmtEur(value*FEE)} compris</span><b>{fmtEur(side==='achat'?value*(1+FEE):value*(1-FEE))}</b></div>}
       </>}
       {side==='achat'&&state&&<p className="qx-note">Liquidités : {fmtEur(state.portfolio.cash)} · démo, aucun ordre réel</p>}
       {error&&<p className="qx-error" role="alert">{error}</p>}
       <button type="submit" className={`qx-submit ${side==='achat'?'':'red'}`} disabled={blocked}>{busy?'Envoi…':side==='achat'?`Acheter ${inst.name}`:`Vendre ${inst.name}`}</button>
-    </form>
-  </Sheet>;
-}
-
-/** Modifier ou retirer le stop loss / take profit d’une position manuelle. */
-export function BracketSheet({ticker,onClose,onDone}:{ticker:string,onClose:()=>void,onDone?:(msg:string)=>void}){
-  const state=useQx(),quotes=useQuotes();
-  const inst=instrument(ticker),cur=state?.brackets.find(b=>b.ticker===ticker);
-  const [sl,setSl]=useState(cur?.sl!==undefined?String(cur.sl):''),[tp,setTp]=useState(cur?.tp!==undefined?String(cur.tp):'');
-  const [busy,setBusy]=useState(false),[error,setError]=useState('');
-  const price=quotes[ticker]?.price??0;
-  const save=async(clear=false)=>{
-    setBusy(true);setError('');
-    const a=clear?undefined:parse(sl),b=clear?undefined:parse(tp);
-    try{await qx.bracket(ticker,a??null,b??null);onDone?.(clear||(a===undefined&&b===undefined)?'Stop loss et take profit retirés.':'Stop loss / take profit enregistrés.');onClose()}
-    catch(err){setError(err instanceof Error?err.message:String(err));setBusy(false)}
-  };
-  return <Sheet title={`Protéger ${inst.name}`} onClose={onClose}>
-    <form className="qx-sheet-grid" onSubmit={e=>{e.preventDefault();void save()}}>
-      <div className="qx-sheet-asset"><AssetLogo symbol={ticker} size={40}/><div><b>{inst.name}</b><small>Cours actuel</small></div><b>{price?priceOf(ticker,price):'—'}</b></div>
-      <div className="qx-grid2">
-        <Level label="Stop loss" hint={price?fmtNum(price*.95,inst.decimals):''} value={sl} onChange={setSl} currency={inst.currency}/>
-        <Level label="Take profit" hint={price?fmtNum(price*1.1,inst.decimals):''} value={tp} onChange={setTp} currency={inst.currency}/>
-      </div>
-      <p className="qx-note">Quand le cours touche l’un des deux, toute la position est vendue (démo).</p>
-      {error&&<p className="qx-error" role="alert">{error}</p>}
-      <div className="qx-sheet-actions">
-        {cur&&<button type="button" className="qx-btn ghost" disabled={busy} onClick={()=>void save(true)}>Retirer</button>}
-        <button type="submit" className="qx-btn light" disabled={busy}>{busy?'Envoi…':'Enregistrer'}</button>
-      </div>
     </form>
   </Sheet>;
 }

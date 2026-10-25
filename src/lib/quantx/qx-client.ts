@@ -1,6 +1,6 @@
 import {createStore, useStore} from '../store';
 import {streamChat} from '../api';
-import type {BrokerId, HerzigAction, HerzigScreen, PlanProposal, QxAlert, QxIndicator, QxMessage, QxProfile, QxState} from './model';
+import type {BrokerId, ChartLayout, HerzigAction, HerzigScreen, PlanProposal, QxAlert, QxIndicator, QxMessage, QxProfile, QxState} from './model';
 import type {Side, StrategyRules, StrategyStatus} from './types';
 
 /**
@@ -43,6 +43,7 @@ export const qx={
   deleteStrategy:(id:string)=>call(`/strategies/${id}`,'DELETE'),
   saveIndicator:(i:QxIndicator)=>call(`/indicators/${i.id}`,'PUT',i),
   deleteIndicator:(id:string)=>call(`/indicators/${id}`,'DELETE'),
+  saveLayout:(ticker:string,l:Omit<ChartLayout,'updated'>)=>call(`/layouts/${encodeURIComponent(ticker)}`,'PUT',l),
   saveAlert:(a:QxAlert)=>call(`/alerts/${a.id}`,'PUT',a),
   deleteAlert:(id:string)=>call(`/alerts/${id}`,'DELETE'),
   connect:(p:BrokerId)=>call(`/accounts/${p}`,'PUT',{}),
@@ -68,7 +69,7 @@ export function parseHerzig(text:string):{text:string,actions:HerzigAction[]}{
 
 const conversations=new Map<HerzigScreen,string>();
 /** Envoie la conversation à Herzig (mode quantx-herzig du chat : quota, budget et contexte gérés par le serveur). */
-export function streamHerzig(screen:HerzigScreen,messages:QxMessage[],signal:AbortSignal,chart?:{ticker:string,tf:string,shown:string[]}){
+export function streamHerzig(screen:HerzigScreen,messages:QxMessage[],signal:AbortSignal,chart?:{ticker:string,tf:string,shown:string[],studies?:unknown[]}){
   if(!conversations.has(screen))conversations.set(screen,crypto.randomUUID());
   return streamChat({
     conversationId:conversations.get(screen)!,

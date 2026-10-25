@@ -1,5 +1,7 @@
 import {useEffect, useMemo, useRef, useState, type FormEvent} from 'react';
-import {Bell, Check, CandlestickChart, Crosshair, Eraser, LineChart, LocateFixed, Maximize2, Minimize2, Minus as HLine, MoveUpRight, PenLine, Plus, Ruler, Search, Star, Trash2, Type, X} from 'lucide-react';
+import {AlignJustify, ArrowRight, ArrowUpRight, Bell, Brush, Check, ChevronDown, ChevronRight, Columns2, Crosshair, Equal, Eraser, LocateFixed, Maximize2, Minimize2, Minus, MoveDiagonal2, MoveUpRight,
+  PenLine, Plus, Ruler, Search, SeparatorVertical, Square, Star, Trash2, Type, X} from 'lucide-react';
+import {useAccount} from '../../lib/account';
 import {simulate} from '../../lib/quantx/agent-engine';
 import {SPAN} from '../../lib/quantx/backtest';
 import {fresh} from '../../lib/quantx/ledger';
@@ -9,48 +11,57 @@ import {fmtNum, fmtQty} from '../../lib/quantx/format';
 import {useQuotes} from '../../lib/quantx/marketData';
 import {instrument, priceAt, toEur} from '../../lib/quantx/mock/sim';
 import {INSTRUMENTS} from '../../lib/quantx/mock/instruments';
-import {INDICATOR_COLORS, type AlertKind, type HerzigAction, type IndicatorKind, type QxState, type StandardIndicator} from '../../lib/quantx/model';
-import {qx} from '../../lib/quantx/qx-client';
+import type {AlertKind, Drawing, HerzigAction, QxIndicator, QxState} from '../../lib/quantx/model';
+import {currentQx, qx} from '../../lib/quantx/qx-client';
 import {priceOf} from '../../lib/quantx/display';
+import {CATEGORIES, STUDIES, STUDY_COLORS, studyDef, studyName, type StudyInstance} from '../../lib/quantx/studies';
 import {alertLabel} from './QuantX';
 import {AssetSearch} from './QuantXHeader';
 import {HerzigChat, useHerzig} from './HerzigChat';
-import {STANDARD, TradingChart, type Drawing, type Signal, type Tool} from './TradingChart';
-import {AssetLogo, Delta, Disclaimer, HerzigMark, HerzigName} from './ui';
-import {BracketSheet, OrderSheet} from './OrderSheet';
+import {TradingChart} from './TradingChart';
+import {CHART_TYPES, type ChartType, type Signal, type Tool} from './chart-engine';
+import {AssetLogo, Delta, Disclaimer, HerzigMark, HerzigName, Sheet} from './ui';
+import {OrderSheet} from './OrderSheet';
 
 const TOOLS:{id:Tool|'trash',label:string,icon:typeof Crosshair}[]=[
-  {id:'cross',label:'Réticule',icon:Crosshair},{id:'trend',label:'Ligne de tendance',icon:PenLine},{id:'hline',label:'Ligne horizontale',icon:HLine},
-  {id:'ray',label:'Demi-droite',icon:MoveUpRight},{id:'fib',label:'Retracement de Fibonacci',icon:LineChart},{id:'brush',label:'Pinceau',icon:Eraser},
-  {id:'text',label:'Texte',icon:Type},{id:'ruler',label:'Mesure',icon:Ruler},{id:'trash',label:'Supprimer les tracés',icon:Trash2},
+  {id:'cross',label:'Réticule',icon:Crosshair},{id:'trend',label:'Ligne de tendance',icon:PenLine},{id:'ray',label:'Demi-droite',icon:MoveUpRight},
+  {id:'extended',label:'Droite prolongée',icon:MoveDiagonal2},{id:'arrow',label:'Flèche',icon:ArrowUpRight},{id:'hline',label:'Ligne horizontale',icon:Minus},
+  {id:'hray',label:'Demi-droite horizontale',icon:ArrowRight},{id:'vline',label:'Ligne verticale',icon:SeparatorVertical},{id:'channel',label:'Canal parallèle (3 clics)',icon:Equal},
+  {id:'rect',label:'Rectangle',icon:Square},{id:'fib',label:'Retracement de Fibonacci',icon:AlignJustify},{id:'brush',label:'Pinceau',icon:Brush},
+  {id:'text',label:'Texte',icon:Type},{id:'ruler',label:'Mesure (prix, %, bougies)',icon:Ruler},{id:'erase',label:'Gomme : cliquer sur un tracé pour l’effacer',icon:Eraser},
+  {id:'trash',label:'Supprimer tous les tracés',icon:Trash2},
 ];
-const KINDS:{id:IndicatorKind,label:string}[]=[{id:'ema',label:'Moyenne exponentielle'},{id:'sma',label:'Moyenne simple'},{id:'high',label:'Plus haut sur N bougies'},{id:'low',label:'Plus bas sur N bougies'}];
-const COLOR_NAMES=['Rose','Orange','Bleu','Violet','Blanc'];
 const ALERT_KINDS:{id:AlertKind,label:string}[]=[{id:'rsi_below',label:'RSI 14 sous'},{id:'rsi_above',label:'RSI 14 au-dessus de'},{id:'price_below',label:'Cours sous'},{id:'price_above',label:'Cours au-dessus de'}];
 
-/** Préférences d’affichage gardées dans ce navigateur (unité, indicateurs, tracés) : de simples confort, pas des données. */
+/** Préférences d’affichage gardées dans ce navigateur (unité, type, onglets, panneau d’Herzig) : de simples conforts. */
 function local<T>(key:string,fallback:T):T{try{const v=localStorage.getItem(`qx-${key}`);return v?JSON.parse(v) as T:fallback}catch{return fallback}}
 function keep(key:string,value:unknown){try{localStorage.setItem(`qx-${key}`,JSON.stringify(value))}catch{}}
+const known=(t:string|null)=>!!t&&INSTRUMENTS.some(i=>i.ticker===t);
+
+/** Indicateur de « Mes indicateurs » posé sur le graphique. */
+const fromLibrary=(i:QxIndicator):Omit<StudyInstance,'id'>=>({type:i.kind,params:i.params??{period:i.period},color:i.color,name:i.name,ref:i.id});
 
 export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,state:QxState,ticker:string|null,route:string}){
-  const known=routeTicker&&INSTRUMENTS.some(i=>i.ticker===routeTicker)?routeTicker:null;
-  const ticker=known??local('ticker','NVDA');
-  const [tf,setTf]=useState<Timeframe>(()=>local('tf','1J'));
-  const [type,setType]=useState<'candles'|'line'>('candles');
-  // À l’arrivée, graphique propre : aucun indicateur affiché (on les ajoute au besoin, rien n’est gardé d’une visite à l’autre).
-  const [shown,setShown]=useState<Set<StandardIndicator>>(()=>new Set());
-  const [hidden,setHidden]=useState<Set<string>>(()=>new Set(state.indicators.map(i=>i.id)));
+  const userId=useAccount().user?.id??'anonyme';
+  const ticker=known(routeTicker)?routeTicker!:local('ticker','NVDA');
+  const [tf,setTf]=useState<Timeframe>(()=>{const t=local<Timeframe>('tf','1J');return (TIMEFRAMES as readonly string[]).includes(t)?t:'1J'});
+  const [type,setType]=useState<ChartType>(()=>{const t=local<ChartType>('type','candles');return CHART_TYPES.some(c=>c.id===t)?t:'candles'});
   const [big,setBig]=useState(false);
   const [tool,setTool]=useState<Tool>('cross');
-  const [pop,setPop]=useState<'menu'|'alert'|'asset'|'tab'|null>(null);
-  const [create,setCreate]=useState(()=>location.hash==='#creer');
-  const [drawings,setDrawings]=useState<Drawing[]>([]);
+  const [pop,setPop]=useState<'alert'|'asset'|'tab'|'type'|null>(null);
+  const [dialog,setDialog]=useState<'studies'|'create'|null>(()=>location.hash==='#creer'?'create':null);
+  const [editing,setEditing]=useState<string|null>(null);
   const [tick,setTick]=useState(0);
   const [fit,setFit]=useState(0);
   const [order,setOrder]=useState<'achat'|'vente'|null>(null);
-  const [protect,setProtect]=useState(false);
+  const [split,setSplit]=useState<string|null>(null);
+  const [preview,setPreview]=useState<{which:'sl'|'tp',price:number}|null>(null);
+  // Panneau d’Herzig : ouvert ou replié, retenu pour ce compte dans ce navigateur.
+  const [herzigOpen,setHerzigOpen]=useState(()=>local(`herzig-open-${userId}`,true));
+  useEffect(()=>{keep(`herzig-open-${userId}`,herzigOpen)},[herzigOpen,userId]);
+
   // Onglets de graphiques, comme des onglets de navigateur : l’actif ouvert y est toujours.
-  const [tabs,setTabs]=useState<string[]>(()=>local<string[]>('tabs',[]).filter(t=>INSTRUMENTS.some(i=>i.ticker===t)));
+  const [tabs,setTabs]=useState<string[]>(()=>local<string[]>('tabs',[]).filter(known));
   const shownTabs=tabs.includes(ticker)?tabs:[...tabs,ticker];
   useEffect(()=>{if(!tabs.includes(ticker))setTabs(t=>[...t,ticker].slice(-8))},[ticker,tabs]);
   useEffect(()=>{keep('tabs',tabs)},[tabs]);
@@ -66,18 +77,48 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
   const quotes=useQuotes();
   useEffect(()=>{keep('ticker',ticker)},[ticker]);
   useEffect(()=>{keep('tf',tf)},[tf]);
+  useEffect(()=>{keep('type',type)},[type]);
   // « Voir en grand » : Échap revient à la taille normale.
   useEffect(()=>{if(!big)return;const key=(e:KeyboardEvent)=>{if(e.key==='Escape')setBig(false)};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[big]);
-  useEffect(()=>{setDrawings(local(`draw-${ticker}-${tf}`,[]))},[ticker,tf]);
-  const saveDrawings=(d:Drawing[])=>{setDrawings(d);keep(`draw-${ticker}-${tf}`,d)};
   // Nouvelles bougies : toutes les 20 s en unités de minutes, toutes les 2 min sinon.
   useEffect(()=>{const t=setInterval(()=>setTick(x=>x+1),['1J','1S'].includes(tf)?120_000:20_000);return()=>clearInterval(t)},[tf]);
   const candles=useMemo(()=>candlesFor(ticker,tf,Date.now()),[ticker,tf,tick]);
-  const customs=state.indicators.filter(i=>!hidden.has(i.id));
+  const splitCandles=useMemo(()=>split?candlesFor(split,tf,Date.now()):[],[split,tf,tick]);
+
+  /* ───────── Graphique enregistré par actif (indicateurs et tracés), côté serveur ───────── */
+  const [studies,setStudies]=useState<StudyInstance[]>(()=>state.layouts[ticker]?.studies??[]);
+  const [drawings,setDrawings]=useState<Drawing[]>(()=>state.layouts[ticker]?.drawings??[]);
+  const layoutRef=useRef({studies,drawings});layoutRef.current={studies,drawings};
+  useEffect(()=>{const l=currentQx()?.layouts[ticker];setStudies(l?.studies??[]);setDrawings(l?.drawings??[])},[ticker]);
+  const saveTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+  const persist=(s:StudyInstance[],d:Drawing[])=>{
+    clearTimeout(saveTimer.current);
+    const t=ticker;
+    saveTimer.current=setTimeout(()=>void qx.saveLayout(t,{studies:s,drawings:d}).catch(e=>setNotice(e.message)),700);
+  };
+  const saveStudies=(s:StudyInstance[])=>{setStudies(s);persist(s,layoutRef.current.drawings)};
+  const saveDrawings=(d:Drawing[])=>{setDrawings(d);persist(layoutRef.current.studies,d)};
+  const nextColor=(list:StudyInstance[])=>STUDY_COLORS.find(c=>!list.some(s=>s.color===c))??STUDY_COLORS[list.length%STUDY_COLORS.length];
+  const addStudy=(s:Omit<StudyInstance,'id'|'color'>&{color?:string})=>{
+    const list=layoutRef.current.studies;
+    const def=studyDef(s.type);if(!def)return;
+    const inst:StudyInstance={id:crypto.randomUUID(),...s,params:{...Object.fromEntries(def.params.map(p=>[p.key,p.def])),...s.params},color:s.color??nextColor(list)};
+    saveStudies([...list,inst].slice(-20));
+  };
+  const removeStudy=(id:string)=>saveStudies(layoutRef.current.studies.filter(s=>s.id!==id));
+
   const held=state.portfolio.positions.find(p=>p.ticker===ticker&&p.source==='manuel');
   const bracket=state.brackets.find(b=>b.ticker===ticker);
+  const inst=instrument(ticker);
+  const now=Date.now();
   // Gain ou perte de la position au cours affiché, frais inclus.
-  const heldPnl=held?(()=>{const v=toEur((quotes[ticker]?.price??priceAt(ticker,Date.now()))*held.qty,instrument(ticker).currency,Date.now());return {eur:v-held.costEur,pct:(v/held.costEur-1)*100}})():null;
+  const heldPnl=held?(()=>{const v=toEur((quotes[ticker]?.price??priceAt(ticker,now))*held.qty,inst.currency,now);return {eur:v-held.costEur,pct:(v/held.costEur-1)*100}})():null;
+  const position=held?{entry:held.avg,qty:held.qty,sl:bracket?.sl,tp:bracket?.tp,pnlAt:(p:number)=>toEur(p*held.qty,inst.currency,now)-held.costEur}:null;
+  const setLevels=async(l:{sl:number|null,tp:number|null})=>{
+    try{await qx.bracket(ticker,l.sl,l.tp);setNotice(l.sl===null&&l.tp===null?'Stop loss et take profit retirés.':`Enregistré · stop loss ${l.sl!==null?priceOf(ticker,l.sl):'—'} · take profit ${l.tp!==null?priceOf(ticker,l.tp):'—'}`)}
+    catch(e){setNotice(e instanceof Error?e.message:String(e))}
+  };
+  const shownSl=preview?.which==='sl'?preview.price:bracket?.sl,shownTp=preview?.which==='tp'?preview.price:bracket?.tp;
 
   // Signaux d’une stratégie (lien « Voir les signaux sur le graphique ») : ordres de son test sur 6 mois, pour cet actif.
   const strategyId=/#strategie-([0-9a-f-]{36})/i.exec(location.hash)?.[1]??null;
@@ -90,21 +131,25 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
     return()=>clearTimeout(t);
   },[strategy,ticker]);
 
+  // Herzig reçoit à chaque message le graphique affiché : actif, unité, indicateurs, position.
   const chat=useHerzig('graphiques',{
-    chart:()=>({ticker,tf,shown:[...STANDARD.filter(s=>shown.has(s.key)).map(s=>s.label),...customs.map(c=>c.name)]}),
+    chart:()=>({ticker,tf,shown:layoutRef.current.studies.map(studyName),studies:layoutRef.current.studies.map(({id:_i,...s})=>s)}),
     onActions:(actions:HerzigAction[])=>{
       for(const a of actions){
-        if(a.type==='indicator_toggle')setShown(s=>{const n=new Set(s);if(a.data.visible)n.add(a.data.key);else n.delete(a.data.key);return n});
-        if(a.type==='indicator_create')void qx.saveIndicator({id:crypto.randomUUID(),created:Date.now(),...a.data}).catch(()=>{});
-        if(a.type==='alert')void qx.saveAlert({id:crypto.randomUUID(),created:Date.now(),timeframe:tf,...a.data}).catch(()=>{});
+        if(a.type==='study_add')addStudy(a.data);
+        if(a.type==='study_remove')saveStudies(layoutRef.current.studies.filter(s=>s.type!==a.data.type));
+        if(a.type==='indicator_create'){
+          const lib={id:crypto.randomUUID(),created:Date.now(),...a.data};
+          void qx.saveIndicator(lib).then(()=>addStudy(fromLibrary(lib)),e=>setNotice(e.message));
+        }
+        if(a.type==='alert')void qx.saveAlert({id:crypto.randomUUID(),created:Date.now(),timeframe:tf,...a.data}).then(()=>setNotice(`Alerte créée : ${alertLabel(a.data)}`),e=>setNotice(e.message));
+        if(a.type==='bracket')void qx.bracket(a.data.ticker,a.data.sl,a.data.tp).then(()=>setNotice('Stop loss / take profit posés par Herzig.'),e=>setNotice(e.message));
       }
     },
   });
 
   const watch=state.profile?.watchlist??[];
   const watched=watch.includes(ticker);
-  const inst=instrument(ticker);
-  const toggle=(k:StandardIndicator)=>setShown(s=>{const n=new Set(s);if(n.has(k))n.delete(k);else n.add(k);return n});
   const popRef=useRef<HTMLDivElement>(null),tabsRef=useRef<HTMLDivElement>(null);
   useEffect(()=>{
     if(!pop)return;
@@ -113,6 +158,9 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
     window.addEventListener('mousedown',close);window.addEventListener('keydown',key);
     return()=>{window.removeEventListener('mousedown',close);window.removeEventListener('keydown',key)};
   },[pop]);
+  const toggleSplit=()=>setSplit(s=>s?null:shownTabs.find(t=>t!==ticker)??(ticker==='BTC'?'NVDA':'BTC'));
+  const editingStudy=studies.find(s=>s.id===editing);
+  const TypeIcon=CHART_TYPES.find(c=>c.id===type)!;
 
   return <main className="qx-main wide fit">
     <div className="qx-chart-layout">
@@ -138,73 +186,76 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
           <span className="qx-tb-sep" aria-hidden="true"/>
           {TIMEFRAMES.map(t=><button key={t} className={`qx-tb-btn tf ${t===tf?'on':''}`} aria-pressed={t===tf} onClick={()=>setTf(t)}>{t}</button>)}
           <span className="qx-tb-sep" aria-hidden="true"/>
-          <button className="qx-tb-btn" aria-label={type==='candles'?'Afficher en ligne':'Afficher en bougies'} title={type==='candles'?'Bougies (cliquer pour une ligne)':'Ligne (cliquer pour des bougies)'}
-            onClick={()=>setType(type==='candles'?'line':'candles')}>{type==='candles'?<CandlestickChart size={18}/>:<LineChart size={18}/>}</button>
-          <button className="qx-tb-btn" aria-expanded={pop==='menu'} onClick={()=>setPop(pop==='menu'?null:'menu')}><span className="qx-tb-fx">fx</span>Indicateurs</button>
+          <button className="qx-tb-btn" aria-expanded={pop==='type'} aria-label={`Type de graphique : ${TypeIcon.label}`} onClick={()=>setPop(pop==='type'?null:'type')}>{TypeIcon.label}<ChevronDown size={14}/></button>
+          <button className="qx-tb-btn" onClick={()=>setDialog('studies')}><span className="qx-tb-fx">fx</span>Indicateurs{studies.length?` · ${studies.length}`:''}</button>
           <button className="qx-tb-btn" aria-label="Alertes" aria-expanded={pop==='alert'} onClick={()=>setPop(pop==='alert'?null:'alert')}><Bell size={17}/></button>
+          <button className={`qx-tb-btn ${split?'on':''}`} aria-pressed={!!split} aria-label="Deux graphiques côte à côte" title="Deux graphiques côte à côte" onClick={toggleSplit}><Columns2 size={16}/></button>
           <button className="qx-tb-btn" aria-label="Recentrer le graphique" title="Recentrer" onClick={()=>setFit(x=>x+1)}><LocateFixed size={16}/></button>
           <button className="qx-tb-btn" aria-label={big?'Réduire le graphique':'Voir en grand'} aria-pressed={big} title={big?'Réduire (Échap)':'Voir en grand'} onClick={()=>setBig(b=>!b)}>{big?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>
           <span className="qx-tb-trade">
             <button className="qx-tb-buy" onClick={()=>setOrder('achat')}>Acheter</button>
             <button className="qx-tb-sell" onClick={()=>setOrder('vente')}>Vendre</button>
           </span>
-          <button className="qx-tb-create" aria-expanded={create} onClick={()=>setCreate(c=>!c)}><Plus size={13} strokeWidth={2.8}/>Créer un indicateur</button>
+          <button className="qx-tb-create" onClick={()=>setDialog('create')}><Plus size={13} strokeWidth={2.8}/>Créer un indicateur</button>
 
           {pop==='asset'&&<div className="qx-pop" style={{left:8,width:300,padding:10}}>
             <AssetSearch nav={nav} placeholder="Nvidia, BTC, Airbus…" autoFocus className="qx-search-pop" onPick={t=>{setPop(null);nav(`/quantx/graphiques/${encodeURIComponent(t)}`)}}/>
           </div>}
-          {pop==='menu'&&<div className="qx-pop qx-menu" role="menu" style={{left:230}}>
-            {STANDARD.map(s=><button key={s.key} role="menuitemcheckbox" aria-checked={shown.has(s.key)} className="qx-menu-item" onClick={()=>toggle(s.key)}>
-              <i className="qx-swatch" style={{background:s.color}}/><span>{s.label}</span>{shown.has(s.key)&&<Check size={15}/>}
-            </button>)}
-            {state.indicators.length>0&&<small>Mes indicateurs</small>}
-            {state.indicators.map(c=><div key={c.id} className="qx-menu-row">
-              <button role="menuitemcheckbox" aria-checked={!hidden.has(c.id)} className="qx-menu-item" onClick={()=>setHidden(h=>{const n=new Set(h);if(n.has(c.id))n.delete(c.id);else n.add(c.id);return n})}>
-                <i className="qx-swatch" style={{background:c.color}}/><span>{c.name}</span>{!hidden.has(c.id)&&<Check size={15}/>}
-              </button>
-              <button className="qx-menu-del" aria-label={`Supprimer ${c.name}`} onClick={()=>void qx.deleteIndicator(c.id).catch(()=>{})}><X size={14}/></button>
-            </div>)}
+          {pop==='type'&&<div className="qx-pop qx-menu" role="menu" style={{left:420}}>
+            {CHART_TYPES.map(c=><button key={c.id} role="menuitemradio" aria-checked={c.id===type} className="qx-menu-item" onClick={()=>{setType(c.id);setPop(null)}}><span/><span>{c.label}</span>{c.id===type&&<Check size={15}/>}</button>)}
           </div>}
           {pop==='alert'&&<AlertPopover state={state} ticker={ticker} tf={tf} price={quotes[ticker]?.price}/>}
         </div>
 
-        {held&&<div className="qx-position-bar">
-          <span>Ta position : <b>{fmtQty(held.qty)} {inst.label}</b></span>
+        {held&&<div className="qx-position-bar" aria-live="polite">
+          <span>Ta position : <b>{fmtQty(held.qty)} {inst.label}</b> à <b>{priceOf(ticker,held.avg)}</b></span>
           {heldPnl&&<span>Résultat <Delta value={heldPnl.pct} amount={heldPnl.eur}/></span>}
-          <span>Stop loss <b>{bracket?.sl!==undefined?priceOf(ticker,bracket.sl):'—'}</b></span>
-          <span>Take profit <b>{bracket?.tp!==undefined?priceOf(ticker,bracket.tp):'—'}</b></span>
-          <button className="qx-link" onClick={()=>setProtect(true)}>{bracket?'Modifier':'Ajouter un SL / TP'}</button>
+          <span>Stop loss <b className={preview?.which==='sl'?'down':''}>{shownSl!==undefined?priceOf(ticker,shownSl):'—'}</b></span>
+          <span>Take profit <b className={preview?.which==='tp'?'up':''}>{shownTp!==undefined?priceOf(ticker,shownTp):'—'}</b></span>
+          <span className="qx-pos-hint">Fais glisser SL et TP depuis la ligne de ta position</span>
         </div>}
-        {create&&<CreateIndicator onClose={()=>setCreate(false)} count={state.indicators.length}/>}
 
         <div className="qx-chart-body">
           <div role="toolbar" aria-label="Outils de tracé" aria-orientation="vertical" className="qx-tools">
             {TOOLS.map(t=>{const Icon=t.icon,on=t.id===tool;return <button key={t.id} aria-label={t.label} title={t.label} aria-pressed={t.id==='trash'?undefined:on} className={on?'on':''}
-              onClick={()=>t.id==='trash'?saveDrawings([]):setTool(t.id)}><Icon size={18} strokeWidth={1.7}/></button>})}
+              onClick={()=>t.id==='trash'?saveDrawings([]):setTool(on&&t.id!=='cross'?'cross':t.id)}><Icon size={17} strokeWidth={1.7}/></button>})}
           </div>
           <div className="qx-chart-area">
-            <TradingChart key={`${ticker}-${tf}-${fit}`} candles={candles} ticker={ticker} tf={tf} shown={shown} customs={customs} type={type}
-              tool={tool} onToolDone={()=>setTool('cross')} drawings={drawings} onDrawings={saveDrawings} signals={strategySignals}
-              levels={held?{entry:held.avg,sl:bracket?.sl,tp:bracket?.tp}:{}}/>
+            <div className={split?'qx-split':'qx-single'}>
+              <TradingChart key={`${ticker}-${tf}-${fit}`} candles={candles} ticker={ticker} tf={tf} studies={studies} type={type}
+                tool={tool} onToolDone={()=>setTool('cross')} drawings={drawings} onDrawings={saveDrawings} signals={strategySignals}
+                onStudyEdit={setEditing} onStudyRemove={removeStudy} position={position} onLevels={l=>void setLevels(l)} onPreview={setPreview}/>
+              {split&&<div className="qx-split-second">
+                <select className="qx-split-pick" aria-label="Actif du second graphique" value={split} onChange={e=>setSplit(e.target.value)}>
+                  {[...new Set([...shownTabs,split,'BTC','NVDA','CAC40','SPX','ETH'])].filter(t=>t!==ticker).map(t=><option key={t} value={t}>{instrument(t).name}</option>)}
+                </select>
+                <TradingChart key={`${split}-${tf}-${fit}`} candles={splitCandles} ticker={split} tf={tf} type={type} studies={state.layouts[split]?.studies??[]}
+                  tool="cross" onToolDone={()=>{}} drawings={state.layouts[split]?.drawings??[]} onDrawings={()=>{}} signals={[]} readOnly/>
+              </div>}
+            </div>
             <div className="qx-attrib">
-              <span>{strategy?<span className="qx-signals-note">Signaux de « {strategy.name} » sur son test de 6 mois : flèche verte = achat, rouge = vente.</span>:`${inst.name} · cours simulés de démonstration`}</span>
+              <span>{strategy?<span className="qx-signals-note">Signaux de « {strategy.name} » sur son test de 6 mois : flèche verte = achat, rouge = vente.</span>:`${inst.name} · cotation en ${inst.currency==='USD'?'dollars ($)':'euros (€)'} · cours simulés de démonstration`}</span>
               <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">Charting by TradingView</a>
             </div>
           </div>
         </div>
       </section>
 
-      <aside aria-label="Herzig" className="qx-chat-aside">
-        <div className="qx-chat-head"><HerzigMark size={34}/><div><h2><HerzigName/></h2><small>Indicateurs, alertes, lecture du graphique</small></div></div>
-        <HerzigChat chat={chat} placeholder="Ex. ajoute les bandes de Bollinger"
-          intro={[{id:'intro-graph',role:'assistant',text:`Je lis le graphique de ${inst.name} avec toi. Demande-moi d’ajouter un indicateur, d’en créer un, de poser une alerte ou d’expliquer ce que montre le cours.`}]}
-          suggestions={['Que dit le graphique ?','Ajoute les bandes de Bollinger','Crée un plus haut 20 bougies',`Alerte si le RSI passe sous 30`]}/>
+      {herzigOpen?<aside aria-label="Herzig" className="qx-chat-aside qx-hz-panel">
+        <div className="qx-chat-head"><HerzigMark size={34}/><div><h2><HerzigName/></h2><small>Indicateurs, alertes, SL / TP</small></div>
+          <button className="qx-hz-fold" aria-label="Replier le panneau d’Herzig" title="Replier" onClick={()=>setHerzigOpen(false)}><ChevronRight size={18}/></button></div>
+        <HerzigChat chat={chat} placeholder={`Ex. crée un order block sur ${inst.label}`}
+          intro={[{id:'intro-graph',role:'assistant',text:`Je lis le graphique de ${inst.name} (${tf}) avec toi. Je peux créer un indicateur sur mesure (order blocks, FVG, supports et résistances…), poser une alerte ou placer ton stop loss et ton take profit.`}]}
+          suggestions={['Crée un indicateur order block','Affiche les FVG','Que dit le graphique ?',held?'Mets un stop à −3 %':'Alerte si le RSI passe sous 30']}/>
       </aside>
+      :<button className="qx-hz-rail" aria-label="Ouvrir le panneau d’Herzig" title="Ouvrir Herzig" onClick={()=>setHerzigOpen(true)}><HerzigMark size={34}/><span>Herzig</span></button>}
     </div>
     {notice&&<p className="qx-note" role="status" style={{textAlign:'center',marginTop:10,color:'var(--qx-up)'}}>{notice}</p>}
     <Disclaimer/>
     {order&&<OrderSheet side={order} ticker={ticker} onClose={()=>setOrder(null)} onDone={setNotice}/>}
-    {protect&&<BracketSheet ticker={ticker} onClose={()=>setProtect(false)} onDone={setNotice}/>}
+    {dialog==='studies'&&<StudyDialog state={state} studies={studies} onAdd={addStudy} onRemove={removeStudy} onClose={()=>setDialog(null)} onCreate={()=>setDialog('create')}/>}
+    {dialog==='create'&&<CreateIndicator count={state.indicators.length} onClose={()=>setDialog(null)} onCreated={lib=>{addStudy(fromLibrary(lib));setNotice(`« ${lib.name} » ajouté au graphique et à tes indicateurs.`)}}/>}
+    {editingStudy&&<StudySettings study={editingStudy} onClose={()=>setEditing(null)} onSave={s=>{saveStudies(studies.map(x=>x.id===s.id?s:x));setEditing(null)}}/>}
   </main>;
 }
 
@@ -215,48 +266,113 @@ function signalsOf(rules:StrategyRules,ticker:string):Signal[]{
   return pf.trades.filter(t=>t.ticker===ticker).map(t=>({t:t.at,side:t.side,label:t.side==='achat'?'Achat':'Vente'}));
 }
 
-/** Formulaire « Créer un indicateur » : nom, calcul, période, couleur ; enregistré par le serveur, ajouté au menu. */
-function CreateIndicator({onClose,count}:{onClose:()=>void,count:number}){
-  const [name,setName]=useState('EMA 21'),[kind,setKind]=useState<IndicatorKind>('ema'),[period,setPeriod]=useState('21'),[color,setColor]=useState<string>(INDICATOR_COLORS[0]);
-  const [error,setError]=useState('');
-  const submit=async(e:FormEvent)=>{
-    e.preventDefault();
-    const n=Math.min(200,Math.max(2,Math.round(Number(period))||21));
-    try{await qx.saveIndicator({id:crypto.randomUUID(),name:name.trim()||`Indicateur ${count+1}`,kind,period:n,color,created:Date.now()});onClose()}
-    catch(err){setError(err instanceof Error?err.message:String(err))}
-  };
-  return <form className="qx-create" aria-label="Créer un indicateur" onSubmit={submit}>
-    <label style={{flex:'1 1 140px'}}>Nom<input className="qx-input" value={name} onChange={e=>setName(e.target.value)} maxLength={40}/></label>
-    <label style={{flex:'1 1 180px'}}>Calcul<select className="qx-select" value={kind} onChange={e=>{const k=e.target.value as IndicatorKind;setKind(k);setName(`${k==='ema'?'EMA':k==='sma'?'MM':k==='high'?'Plus haut':'Plus bas'} ${period}`)}}>
-      {KINDS.map(k=><option key={k.id} value={k.id}>{k.label}</option>)}</select></label>
-    <label style={{flex:'0 1 100px'}}>Période<input className="qx-input" type="number" min={2} max={200} value={period} onChange={e=>setPeriod(e.target.value)}/></label>
-    <div role="radiogroup" aria-label="Couleur" className="qx-swatches">
-      {INDICATOR_COLORS.map((c,i)=><button key={c} type="button" role="radio" aria-checked={c===color} aria-label={COLOR_NAMES[i]} className={c===color?'on':''} style={{background:c}} onClick={()=>setColor(c)}/>)}
+/** Liste des indicateurs : recherche, catégories, « Mes indicateurs » (renommer, supprimer) et ceux affichés. */
+function StudyDialog({state,studies,onAdd,onRemove,onClose,onCreate}:{state:QxState,studies:StudyInstance[],onAdd:(s:Omit<StudyInstance,'id'|'color'>&{color?:string})=>void,onRemove:(id:string)=>void,onClose:()=>void,onCreate:()=>void}){
+  const [q,setQ]=useState(''),[cat,setCat]=useState<string>('Tous');
+  const [renaming,setRenaming]=useState<{id:string,name:string}|null>(null);
+  const norm=(s:string)=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+  const list=STUDIES.filter(d=>(cat==='Tous'||d.cat===cat)&&(!q||norm(`${d.label} ${d.short} ${d.desc}`).includes(norm(q))));
+  const mine=state.indicators.filter(i=>!q||norm(i.name).includes(norm(q)));
+  return <Sheet title="Indicateurs" onClose={onClose}>
+    <div className="qx-studies">
+      <label className="qx-input-wrap"><Search size={15} color="var(--qx-muted)"/><input value={q} onChange={e=>setQ(e.target.value)} placeholder={`Chercher parmi ${STUDIES.length} indicateurs…`} autoFocus aria-label="Chercher un indicateur"/></label>
+      <div className="qx-chips">{['Tous','Mes indicateurs',...CATEGORIES].map(c=><button key={c} type="button" className={cat===c?'on':''} onClick={()=>setCat(c)}>{c}</button>)}</div>
+      {studies.length>0&&cat==='Tous'&&!q&&<div className="qx-studies-group"><small>Sur le graphique</small>
+        {studies.map(s=><div key={s.id} className="qx-menu-row"><span className="qx-menu-item"><i className="qx-swatch" style={{background:s.color}}/><span>{studyName(s)}</span></span>
+          <button className="qx-menu-del" aria-label={`Retirer ${studyName(s)}`} onClick={()=>onRemove(s.id)}><X size={14}/></button></div>)}</div>}
+      {(cat==='Tous'||cat==='Mes indicateurs')&&<div className="qx-studies-group"><small>Mes indicateurs</small>
+        {mine.map(i=><div key={i.id} className="qx-menu-row">
+          {renaming?.id===i.id
+            ?<form className="qx-rename" onSubmit={e=>{e.preventDefault();const name=renaming.name.trim();if(name)void qx.saveIndicator({...i,name}).catch(()=>{});setRenaming(null)}}>
+              <input className="qx-input" value={renaming.name} maxLength={40} autoFocus onChange={e=>setRenaming({id:i.id,name:e.target.value})} aria-label="Nouveau nom"/><button className="qx-btn small light">OK</button></form>
+            :<button className="qx-menu-item" onClick={()=>onAdd(fromLibrary(i))}><i className="qx-swatch" style={{background:i.color}}/><span>{i.name}</span><small>{studyDef(i.kind)?.label}</small></button>}
+          {renaming?.id!==i.id&&<button className="qx-menu-del" aria-label={`Renommer ${i.name}`} title="Renommer" onClick={()=>setRenaming({id:i.id,name:i.name})}><PenLine size={13}/></button>}
+          <button className="qx-menu-del" aria-label={`Supprimer ${i.name}`} title="Supprimer" onClick={()=>void qx.deleteIndicator(i.id).catch(()=>{})}><Trash2 size={13}/></button>
+        </div>)}
+        {!mine.length&&<p className="qx-note">Aucun pour l’instant. <button className="qx-link" onClick={onCreate}>Crée le tien</button> ou demande à Herzig.</p>}</div>}
+      {cat!=='Mes indicateurs'&&CATEGORIES.filter(c=>cat==='Tous'||c===cat).map(c=>{const items=list.filter(d=>d.cat===c);return items.length?<div key={c} className="qx-studies-group"><small>{c}</small>
+        {items.map(d=><button key={d.type} className="qx-menu-item qx-study-item" onClick={()=>onAdd({type:d.type,params:{}})} title={d.desc}>
+          <span className="qx-study-short">{d.short}</span><span>{d.label}<small>{d.desc}</small></span>{studies.some(s=>s.type===d.type)&&<em>affiché</em>}</button>)}</div>:null})}
     </div>
-    <button type="submit" className="qx-btn light">Ajouter</button>
-    <button type="button" className="qx-btn ghost" onClick={onClose}>Annuler</button>
-    {error&&<p className="qx-error" role="alert" style={{flexBasis:'100%'}}>{error}</p>}
-  </form>;
+  </Sheet>;
 }
 
-/** Alertes : création sur l’actif ouvert, liste et suppression. Vérifiées toutes les 30 s tant que QuantX est ouvert. */
+/** Réglages d’un indicateur affiché : paramètres et couleur. */
+function StudySettings({study,onSave,onClose}:{study:StudyInstance,onSave:(s:StudyInstance)=>void,onClose:()=>void}){
+  const def=studyDef(study.type)!;
+  const [params,setParams]=useState<Record<string,string>>(()=>Object.fromEntries(def.params.map(p=>[p.key,String(study.params[p.key]??p.def)])));
+  const [color,setColor]=useState(study.color);
+  const submit=(e:FormEvent)=>{
+    e.preventDefault();
+    const clean=Object.fromEntries(def.params.map(p=>{const n=Number(params[p.key].replace(',','.'));return [p.key,Number.isFinite(n)?Math.min(p.max,Math.max(p.min,n)):p.def]}));
+    onSave({...study,params:clean,color});
+  };
+  return <Sheet title={studyName(study)} onClose={onClose}>
+    <form className="qx-sheet-grid" onSubmit={submit}>
+      <p className="qx-note">{def.desc}</p>
+      {def.params.length>0&&<div className="qx-grid2">{def.params.map(p=><label key={p.key} className="qx-field">{p.label}
+        <span className="qx-input-wrap"><input inputMode="decimal" value={params[p.key]} onChange={e=>setParams({...params,[p.key]:e.target.value.replace(/[^0-9.,]/g,'').slice(0,8)})}/></span></label>)}</div>}
+      <div role="radiogroup" aria-label="Couleur" className="qx-swatches">
+        {STUDY_COLORS.map(c=><button key={c} type="button" role="radio" aria-checked={c===color} aria-label={`Couleur ${c}`} className={c===color?'on':''} style={{background:c}} onClick={()=>setColor(c)}/>)}
+      </div>
+      <div className="qx-sheet-actions"><button type="button" className="qx-btn ghost" onClick={onClose}>Annuler</button><button type="submit" className="qx-btn light">Appliquer</button></div>
+    </form>
+  </Sheet>;
+}
+
+/** « Créer un indicateur » : un type de la bibliothèque, ses paramètres, un nom et une couleur ; enregistré dans « Mes indicateurs ». */
+function CreateIndicator({onClose,onCreated,count}:{onClose:()=>void,onCreated:(i:QxIndicator)=>void,count:number}){
+  const [kind,setKind]=useState('ema');
+  const def=studyDef(kind)!;
+  const [params,setParams]=useState<Record<string,string>>(()=>Object.fromEntries(def.params.map(p=>[p.key,String(p.def)])));
+  const [name,setName]=useState('');
+  const [color,setColor]=useState<string>(STUDY_COLORS[2]);
+  const [error,setError]=useState('');
+  const pick=(k:string)=>{const d=studyDef(k)!;setKind(k);setParams(Object.fromEntries(d.params.map(p=>[p.key,String(p.def)])))};
+  const submit=async(e:FormEvent)=>{
+    e.preventDefault();setError('');
+    const clean=Object.fromEntries(def.params.map(p=>{const n=Number((params[p.key]??'').replace(',','.'));return [p.key,Number.isFinite(n)?Math.min(p.max,Math.max(p.min,n)):p.def]}));
+    const lib:QxIndicator={id:crypto.randomUUID(),name:name.trim()||studyName({type:kind,params:clean})||`Indicateur ${count+1}`,kind,period:Math.round(clean.period??14),params:clean,color,created:Date.now()};
+    try{await qx.saveIndicator(lib);onCreated(lib);onClose()}catch(err){setError(err instanceof Error?err.message:String(err))}
+  };
+  return <Sheet title="Créer un indicateur" onClose={onClose}>
+    <form className="qx-sheet-grid" aria-label="Créer un indicateur" onSubmit={submit}>
+      <label className="qx-field">Calcul
+        <select className="qx-select" value={kind} onChange={e=>pick(e.target.value)}>
+          {CATEGORIES.map(c=><optgroup key={c} label={c}>{STUDIES.filter(d=>d.cat===c).map(d=><option key={d.type} value={d.type}>{d.label}</option>)}</optgroup>)}
+        </select></label>
+      <p className="qx-note">{def.desc}</p>
+      {def.params.length>0&&<div className="qx-grid2">{def.params.map(p=><label key={p.key} className="qx-field">{p.label}
+        <span className="qx-input-wrap"><input inputMode="decimal" value={params[p.key]??''} onChange={e=>setParams({...params,[p.key]:e.target.value.replace(/[^0-9.,]/g,'').slice(0,8)})}/></span></label>)}</div>}
+      <label className="qx-field">Nom (facultatif)<input className="qx-input" value={name} onChange={e=>setName(e.target.value)} maxLength={40} placeholder={studyName({type:kind,params:{}})}/></label>
+      <div role="radiogroup" aria-label="Couleur" className="qx-swatches">
+        {STUDY_COLORS.map(c=><button key={c} type="button" role="radio" aria-checked={c===color} aria-label={`Couleur ${c}`} className={c===color?'on':''} style={{background:c}} onClick={()=>setColor(c)}/>)}
+      </div>
+      {error&&<p className="qx-error" role="alert">{error}</p>}
+      <div className="qx-sheet-actions"><button type="button" className="qx-btn ghost" onClick={onClose}>Annuler</button><button type="submit" className="qx-btn light">Créer et afficher</button></div>
+      <p className="qx-note">Tu peux aussi demander à Herzig : « crée un indicateur order block ».</p>
+    </form>
+  </Sheet>;
+}
+
+/** Alertes : création sur l’actif ouvert, dans sa devise ; liste et suppression. Vérifiées toutes les 30 s tant que QuantX est ouvert. */
 function AlertPopover({state,ticker,tf,price}:{state:QxState,ticker:string,tf:Timeframe,price?:number}){
   const [kind,setKind]=useState<AlertKind>('rsi_below');
   const [value,setValue]=useState('30');
   const [error,setError]=useState('');
-  const rsiKind=kind.startsWith('rsi');
+  const rsiKind=kind.startsWith('rsi'),inst=instrument(ticker);
   const submit=async(e:FormEvent)=>{
     e.preventDefault();setError('');
-    try{await qx.saveAlert({id:crypto.randomUUID(),ticker,kind,value:Number(value.replace(',','.')),timeframe:tf,created:Date.now()})}
+    try{await qx.saveAlert({id:crypto.randomUUID(),ticker,kind,value:Number(value.replace(/\s/g,'').replace(',','.')),timeframe:tf,created:Date.now()})}
     catch(err){setError(err instanceof Error?err.message:String(err))}
   };
   return <div className="qx-pop qx-pop-form" style={{right:150}}>
-    <h3>Alerte sur {instrument(ticker).name} · {tf}</h3>
+    <h3>Alerte sur {inst.name} · {tf}</h3>
     <form onSubmit={submit} style={{display:'flex',flexDirection:'column',gap:8}}>
-      <select className="qx-select" value={kind} onChange={e=>{const k=e.target.value as AlertKind;setKind(k);setValue(k.startsWith('rsi')?(k==='rsi_below'?'30':'70'):price?fmtNum(price,instrument(ticker).decimals).replace(/\s/g,''):'')}}>
+      <select className="qx-select" value={kind} onChange={e=>{const k=e.target.value as AlertKind;setKind(k);setValue(k.startsWith('rsi')?(k==='rsi_below'?'30':'70'):price?fmtNum(price,inst.decimals).replace(/\s/g,''):'')}}>
         {ALERT_KINDS.map(k=><option key={k.id} value={k.id}>{k.label}</option>)}
       </select>
-      <input className="qx-input" inputMode="decimal" value={value} onChange={e=>setValue(e.target.value)} aria-label={rsiKind?'Seuil du RSI':'Prix'}/>
+      <span className="qx-input-wrap"><input className="qx-input" inputMode="decimal" value={value} onChange={e=>setValue(e.target.value)} aria-label={rsiKind?'Seuil du RSI':`Prix en ${inst.currency==='USD'?'dollars':'euros'}`}/>{!rsiKind&&<span className="qx-muted">{inst.currency==='USD'?'$':'€'}</span>}</span>
       {!rsiKind&&price&&<p className="qx-note">Cours actuel : {priceOf(ticker,price)}</p>}
       <button type="submit" className="qx-btn light small">Créer l’alerte</button>
       {error&&<p className="qx-error" role="alert">{error}</p>}

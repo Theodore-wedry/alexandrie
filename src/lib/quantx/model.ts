@@ -1,4 +1,5 @@
 import type {AgentState, PortfolioState, Strategy, StrategyRules} from './types.ts';
+import type {StudyInstance} from './studies.ts';
 
 /**
  * Données QuantX enregistrées par le serveur, par utilisateur (Supabase ou fichier JSON) : formes partagées
@@ -19,9 +20,24 @@ export const EXPERIENCES=['Jamais','Un peu','Souvent'] as const;
 export type QxProfile={firstName:string,lastName:string,sectors:string[],risk:RiskProfile,startBand:string,monthly:number,horizon:string,experience:string,
   watchlist:string[],/** Case « version test » cochée. */ackAt:number,created:number,updated:number};
 
-/** Indicateur créé par l’utilisateur, dessiné sur le graphique. */
-export type IndicatorKind='ema'|'sma'|'high'|'low';
-export type QxIndicator={id:string,name:string,kind:IndicatorKind,period:number,color:string,created:number};
+/**
+ * Indicateur de la liste « Mes indicateurs » : un type de la bibliothèque (studies.ts) et ses paramètres.
+ * Les quatre types d’origine (ema, sma, high, low) gardent `period` seul ; les autres ont `params`.
+ */
+export type IndicatorKind=string;
+export const LEGACY_KINDS=['ema','sma','high','low'] as const;
+export type QxIndicator={id:string,name:string,kind:IndicatorKind,period:number,params?:Record<string,number>,color:string,created:number};
+
+/** Tracés à la main, ancrés en temps (ms) et en prix (devise de l’actif) : valables dans toutes les unités de temps. */
+export type ChartPoint={t:number,p:number};
+export type Drawing=
+  |{id:string,kind:'trend'|'ray'|'extended'|'arrow'|'fib'|'ruler'|'rect',a:ChartPoint,b:ChartPoint}
+  |{id:string,kind:'channel',a:ChartPoint,b:ChartPoint,c:ChartPoint}
+  |{id:string,kind:'hline'|'hray'|'vline',a:ChartPoint}
+  |{id:string,kind:'brush',pts:ChartPoint[]}
+  |{id:string,kind:'text',a:ChartPoint,text:string};
+/** Graphique d’un actif, enregistré par le serveur pour chaque utilisateur : indicateurs affichés et tracés. */
+export type ChartLayout={studies:StudyInstance[],drawings:Drawing[],updated:number};
 export const INDICATOR_COLORS=['#F472B6','#F7B955','#5EC2F2','#B39DDB','#F4F4F5'] as const;
 
 export type AlertKind='rsi_below'|'rsi_above'|'price_below'|'price_above';
@@ -53,12 +69,13 @@ export type HerzigScreen='herzig'|'graphiques'|'strategies';
 export type QxMessage={id:string,role:'user'|'assistant',text:string,/** Instant d’envoi (ms). */at?:number};
 
 /** Action d’Herzig, validée par le serveur, transmise dans sa réponse sous forme d’un bloc ```herzig {json}```. */
-export type StandardIndicator='ma50'|'ma200'|'bb'|'rsi'|'macd'|'vol';
 export type HerzigAction=
   |{type:'choices',data:{choix:string[]}}
   |{type:'plan',data:PlanProposal}
-  |{type:'indicator_toggle',data:{key:StandardIndicator,visible:boolean}}
-  |{type:'indicator_create',data:{name:string,kind:IndicatorKind,period:number,color:string}}
+  |{type:'indicator_create',data:{name:string,kind:IndicatorKind,period:number,params?:Record<string,number>,color:string}}
+  |{type:'study_add',data:Omit<StudyInstance,'id'>}
+  |{type:'study_remove',data:{type:string}}
+  |{type:'bracket',data:{ticker:string,sl:number|null,tp:number|null}}
   |{type:'alert',data:{ticker:string,kind:AlertKind,value:number}}
   |{type:'strategy',data:StrategyRules};
 
@@ -73,6 +90,8 @@ export type QxState={
   indicators:QxIndicator[],
   alerts:QxAlert[],
   brackets:QxBracket[],
+  /** Graphiques par actif (indicateurs et tracés). */
+  layouts:Record<string,ChartLayout>,
   accounts:QxAccount[],
   plans:QxPlan[],
   reports:QxReport[],

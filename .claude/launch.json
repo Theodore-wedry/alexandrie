@@ -119,6 +119,24 @@
         "--strictPort"
       ],
       "port": 5193
+    },
+    {
+      "name": "quantx-v2",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "SUPABASE_URL=",
+        "SUPABASE_SECRET_KEY=",
+        "ALEXANDRIE_DATA=/private/tmp/claude-501/-Users-theodorewedrychowski-Desktop-ALEXANDRIE-dev/9084928a-96f8-4956-bea4-c17f24202fce/scratchpad/qx-v2.json",
+        "QUANTX_ACCOUNTS=qxv2",
+        "QUANTX_BOOST=tous",
+        "SCHOOL_EMAIL_DOMAINS=",
+        "npx",
+        "vite",
+        "--port",
+        "5195",
+        "--strictPort"
+      ],
+      "port": 5195
     }
   ]
 }

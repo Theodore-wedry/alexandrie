@@ -11,7 +11,7 @@ import {supabaseQuantX} from './quantx-store.ts';
 import {simulatedBroker} from './brokers/simulated.ts';
 import {actionBlock, herzigAction, HERZIG_TOOLS} from './herzig.ts';
 import {quantxBoostFor, quantxBoostFrom} from './quantx-access.ts';
-import {cleanPlan, cleanProfile, emptyStored, executePlan, withBoost, manualOrder, nextMonthly, runBrackets, sync, weeklyReport} from './quantx-model.ts';
+import {cleanLayout, cleanPlan, cleanProfile, emptyStored, putLayout, executePlan, withBoost, manualOrder, nextMonthly, runBrackets, sync, weeklyReport} from './quantx-model.ts';
 import {apply, fresh} from '../src/lib/quantx/ledger.ts';
 import {DAY, priceAt} from '../src/lib/quantx/mock/sim.ts';
 import {scenarios} from '../src/lib/quantx/model.ts';
@@ -187,14 +187,24 @@ test('QuantX : scénarios d’un plan calculés par le code, de la fourchette ba
 test('Herzig : outils structurés validés par le serveur, propres à chaque écran', ()=>{
   const names=(screen:keyof typeof HERZIG_TOOLS)=>HERZIG_TOOLS[screen].map(t=>(t as {name:string}).name).sort();
   assert.deepEqual(names('herzig'),['proposer_plan','suggerer_reponses']);
-  assert.deepEqual(names('graphiques'),['afficher_indicateur','creer_alerte','creer_indicateur','suggerer_reponses']);
+  assert.deepEqual(names('graphiques'),['ajouter_indicateur','creer_alerte','creer_indicateur','placer_sl_tp','retirer_indicateur','suggerer_reponses']);
   assert.deepEqual(names('strategies'),['proposer_strategie','suggerer_reponses']);
   assert.equal(herzigAction('graphiques','proposer_plan','{}',10_000),null,'outil d’un autre écran refusé');
   assert.equal(herzigAction('herzig','suggerer_reponses','{"choix":["seul"]}',10_000),null,'au moins deux choix');
   assert.equal(herzigAction('graphiques','creer_alerte','{"ticker":"NVDA","condition":"rsi_below","valeur":150}',10_000),null,'RSI hors bornes');
   assert.equal(herzigAction('graphiques','creer_alerte','pas du json',10_000),null);
-  const ind=herzigAction('graphiques','creer_indicateur','{"calcul":"high","periode":500,"couleur":"#000000"}',10_000);
-  assert.deepEqual(ind,{type:'indicator_create',data:{name:'Plus haut 200',kind:'high',period:200,color:'#F472B6'}});
+  const ind=herzigAction('graphiques','creer_indicateur','{"nom":"OB BTC","type":"order_blocks","params":{"mult":50,"bars":3},"couleur":"#000000"}',10_000);
+  assert.equal(ind?.type,'indicator_create');
+  assert.deepEqual(ind?.type==='indicator_create'&&ind.data,{name:'OB BTC',kind:'order_blocks',period:14,params:{mult:10,bars:3,max:6},color:'#F7B955'},'paramètres bornés, couleur de la palette');
+  assert.equal(herzigAction('graphiques','ajouter_indicateur','{"type":"eval(alert(1))"}',10_000),null,'type inconnu refusé : aucun code exécuté');
+  assert.deepEqual(herzigAction('graphiques','ajouter_indicateur','{"type":"fvg"}',10_000),{type:'study_add',data:{type:'fvg',params:{min:.1,max:8,open:1},color:'#F7B955'}});
+  // Stop loss en % du prix d’achat : refusé sans position sur l’actif affiché.
+  const chart={ticker:'BTC',tf:'1H' as const,shown:[],studies:[]};
+  assert.equal(herzigAction('graphiques','placer_sl_tp','{"stop_loss_pct":3}',{cash:0,chart,position:null}),null);
+  const now=Date.UTC(2026,9,20,12),price=priceAt('BTC',now);
+  const sl=herzigAction('graphiques','placer_sl_tp','{"stop_loss_pct":3,"take_profit_pct":5}',{cash:0,chart,position:{ticker:'BTC',avg:price},now});
+  assert.equal(sl?.type,'bracket');
+  if(sl?.type==='bracket'){assert.ok(Math.abs(sl.data.sl!/price-.97)<1e-6);assert.ok(Math.abs(sl.data.tp!/price-1.05)<1e-6)}
   const strat=herzigAction('strategies','proposer_strategie',JSON.stringify({name:'Rebond',assets:['NVDA','AAPL'],entry:[{indicator:'rsi',op:'<',value:30}],stopLoss:4,positionSize:10}),10_000);
   assert.equal(strat?.type,'strategy');
   assert.match(actionBlock(strat!),/^\n\n```herzig\n\{"type":"strategy"/);
@@ -284,4 +294,16 @@ test('QuantX : données fictives posées par le serveur seulement, et visibles d
   const on=await setup({quantxBoost:()=>quantxBoostFrom(k=>k==='QUANTX_BOOST'?'tous':'')}),a2=await on.login(ADMIN.email);
   assert.deepEqual((await on.call('/api/quantx/state',{cookie:a2})).json().state.portfolio.boost,{cap:0});
   await on.close();
+});
+
+test('Graphiques enregistrés : tracés et indicateurs validés, bornés, retirés quand vides', ()=>{
+  const now=Date.UTC(2026,9,20,12);
+  const l=cleanLayout({studies:[{type:'rsi',params:{period:9}},{type:'inconnu'}],drawings:[{kind:'trend',a:{t:now,p:100},b:{t:now+1,p:110}},{kind:'script',a:{t:1,p:1}},{kind:'text',a:{t:now,p:5},text:'x'.repeat(500)}]},now);
+  assert.deepEqual(l.studies.map(s=>[s.type,s.params.period]),[['rsi',9]]);
+  assert.deepEqual(l.drawings.map(d=>d.kind),['trend','text']);
+  assert.equal((l.drawings[1] as {text:string}).text.length,60);
+  const all=putLayout({},'BTC',l);
+  assert.ok(all.BTC);
+  assert.deepEqual(putLayout(all,'BTC',cleanLayout({},now)),{},'graphique vide : rien gardé');
+  assert.throws(()=>putLayout({},'ZZZ',l),/Actif inconnu/);
 });
