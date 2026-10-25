@@ -36,6 +36,8 @@ const QuantXPage=lazy(()=>import('./pages/quantx/QuantX').then(m=>({default:m.Qu
 const AnalysePage=lazy(()=>import('./admin/Analyse').then(m=>({default:m.AnalysePage})));
 // Recrutement (/rejoindre) : page publique, chargée à part.
 const RecruitPage=lazy(()=>import('./pages/Recruit').then(m=>({default:m.RecruitPage})));
+// Actions Alexandrie (/actionnaires) : page privée sur invitation, sans aucun lien depuis le site.
+const SharesPage=lazy(()=>import('./pages/Shares').then(m=>({default:m.SharesPage})));
 import {ExtensionsPage} from './pages/Extensions';
 import {MemoryPage} from './pages/Memory';
 import {Landing} from './pages/Landing';
@@ -166,7 +168,7 @@ export function App(){
   const nav=useCallback((path:string)=>{
     const [p,h='']=path.split('#');
     history.pushState({},'',path);
-    setRoute(p);setHash(h);setMobile(false);
+    setRoute(p.split('?')[0]);setHash(h);setMobile(false);
     if(!h)window.scrollTo(0,0);
   },[]);
 
@@ -457,6 +459,7 @@ export function App(){
     :route==='/analyse'||route.startsWith('/analyse/')?<Suspense fallback={null}><AnalysePage route={route} nav={nav} theme={theme} toggleTheme={toggleTheme}/></Suspense>
     :route==='/beta'?<BetaPage nav={nav}/>
     :route==='/rejoindre'?<Suspense fallback={null}><RecruitPage nav={nav}/></Suspense>
+    :route==='/actionnaires'?<Suspense fallback={null}><SharesPage nav={nav}/></Suspense>
     :(route==='/inscription'||route==='/connexion')?<Signup key={route} nav={nav} login={route==='/connexion'}/>
     :LEGAL_ROUTES.includes(route)?<LegalPage route={route} nav={nav} onClear={clearAll}/>
     :<Landing nav={nav}/>}

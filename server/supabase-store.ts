@@ -1,6 +1,7 @@
 import {randomBytes} from 'node:crypto';
 import {SERVICE, SupabaseError, type As, type AuthSession, type Supabase} from './supabase.ts';
 import {supabaseQuantX} from './quantx-store.ts';
+import {supabaseShares} from './shares.ts';
 import {cleanProject, cleanReview, cleanThread, fromProjectRow, fromReviewRow, fromThreadRow, projectRow, reviewRow, threadRow, WorkspaceError, type OpenMindQuota, type ProjectRow, type ReviewRow, type ThreadRow} from './openmind-workspace.ts';
 
 /**
@@ -478,6 +479,8 @@ export function createDataStore(sb:Supabase,rules:SignupRules){
     settings,ai,conversations,openmind,admin,journal,privacy,requestLog,
     /** QuantX : tables quantx_*, écrites par la clé secrète après le contrôle d’accès du serveur. */
     quantx:supabaseQuantX(sb),
+    /** Actions Alexandrie : tables share_*, clé secrète seulement (RLS sans politique). */
+    shares:supabaseShares(sb),
   };
 }
 export type DataStore=ReturnType<typeof createDataStore>;

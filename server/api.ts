@@ -21,6 +21,9 @@ import {actionBlock, cleanChartView, HERZIG_TOOLS, herzigAction, herzigContext, 
 import {applyProfile, cleanAlert, cleanIndicator, cleanPlan, cleanStrategy, cleanThread, cashMove, cleanBracket, executePlan, guardStrategy, putBracket, cleanLayout, putLayout, id as qxId, manualOrder, nextMonthly, QuantXError, SCREENS, sync, syncAgent, tickers, toState, withBoost, type QxStored} from './quantx-model.ts';
 import {fileQuantX} from './quantx-store.ts';
 import {createLogoService} from './quantx-logos.ts';
+import {cleanCode, cleanQty, fileShares, firstNameOf, intentsCsv, makeInvites, publicState, SharesError} from './shares.ts';
+import type {Mailer} from './two-factor.ts';
+import {euros} from '../src/lib/shares/config.ts';
 import {MODEL_NAMES, MODEL_PRONUNCIATION, MODEL_VARIANTS, OPENMIND_MODES} from '../src/lib/brand/models.ts';
 
 /**
@@ -66,6 +69,8 @@ export type ApiDeps={store:Store,auth:AuthEnv,apiKey:()=>string,client:(key:stri
   logoKey?:()=>string,logoFetch?:typeof fetch,
   /** Comptes débloqués à la main pour le mode Normal d’OpenMind (en plus de l’offre payante lue côté serveur). */
   openmind?:()=>OpenMindPricing|null,
+  /** Envoi d’emails (Resend) pour la confirmation des intentions d’actions ; absent ou null : aucun email. */
+  mailer?:()=>Mailer|null,
 };
 
 type ChatAttachment={name?:unknown,type?:unknown,data?:unknown,text?:unknown};
@@ -408,6 +413,89 @@ export function createApi(deps:ApiDeps){
       if(kind==='alerts'&&method==='DELETE')return done(s=>({...s,alerts:s.alerts.filter(x=>x.id!==itemId)}));
     }
     throw new HttpError(404,'not_found','Ressource introuvable.');
+  }
+  /* ───────── Actions Alexandrie (/actionnaires) : intentions sans engagement, sur invitation ───────── */
+  const shares=db?db.shares:fileShares(store);
+  type ShareUser={id:string,email:string,name:string,admin:boolean};
+  async function shareUser(req:IncomingMessage,res:ServerResponse):Promise<ShareUser>{
+    if(!db){const u=requireUser(req);return {id:u.id,email:u.email.toLowerCase(),name:u.name,admin:u.role==='admin'}}
+    const who=await whoDb(req,res);
+    if(!who)throw new HttpError(401,'auth','Connecte-toi pour continuer.');
+    const ctx=await contextDb(who);
+    return {id:ctx.user.id,email:ctx.user.email.toLowerCase(),name:ctx.user.name,admin:who.kind==='admin'};
+  }
+  const INVITE_ONLY='Vente privée réservée aux personnes invitées.';
+  async function shareGuest(req:IncomingMessage,res:ServerResponse){
+    const u=await shareUser(req,res);
+    if(!u.admin&&!await shares.invites.allowed(u.id,u.email))throw new HttpError(403,'invite_required',INVITE_ONLY);
+    return u;
+  }
+  const shareState=async(userId:string)=>{const [{active,history},mine]=await Promise.all([shares.snapshot(),shares.mine(userId)]);return publicState(active,history,mine)};
+  /** Email de confirmation, sans bloquer la réponse : une panne d’envoi n’annule pas l’intention. */
+  function confirmIntent(email:string,firstName:string,qty:number,amountCents:number){
+    const mailer=deps.mailer?.();
+    if(!mailer)return;
+    const line=`Ta réservation de ${qty} action${qty>1?'s':''} Alexandrie (${euros(amountCents)}) est enregistrée. On te prévient dès l’ouverture de la vente.`;
+    const note='Une réservation n’engage à rien et peut être annulée à tout moment. Aucun paiement n’est demandé pour l’instant : la société Alexandrie est en cours de création.';
+    const html=`<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:32px 24px;color:#121413">
+<p style="font-size:20px;font-weight:600;margin:0 0 24px">Alexandrie<span style="color:#1f7a47">.</span></p>
+<p style="font-size:15px;margin:0 0 12px">${firstName==='Un invité'?'Bonjour':`Bonjour ${firstName.replace(/[<>&"]/g,'')}`},</p>
+<p style="font-size:15px;line-height:1.6;margin:0 0 16px">${line}</p>
+<p style="font-size:13px;color:#5d635f;line-height:1.6;margin:0">${note}</p></div>`;
+    mailer.send(email,`Ta réservation de ${qty} action${qty>1?'s':''} Alexandrie`,`${line}\n\n${note}`,html)
+      .catch(e=>console.error('[alexandrie] email de réservation non envoyé :',e instanceof Error?e.message:e));
+  }
+  async function handleShares(req:IncomingMessage,res:ServerResponse,url:string,method:string):Promise<boolean>{
+    if(!url.startsWith('/api/shares/'))return false;
+    try{
+      const t=now().getTime();
+      if(url==='/api/shares/join'&&method==='POST'){
+        const u=await shareUser(req,res),code=cleanCode(((await readBody(req)) as Record<string,unknown>).code);
+        if(!u.admin&&!(code&&await shares.invites.claim(code,u.id,u.email,t)))throw new HttpError(403,'invite_invalid','Ce lien d’invitation n’est pas valable (déjà utilisé, ou réservé à une autre adresse).');
+        return send(res,200,await shareState(u.id)),true;
+      }
+      if(url==='/api/shares/state'&&method==='GET'){const u=await shareGuest(req,res);return send(res,200,await shareState(u.id)),true}
+      if(url==='/api/shares/intent'&&method==='POST'){
+        const u=await shareGuest(req,res),qty=cleanQty(((await readBody(req)) as Record<string,unknown>).qty),firstName=firstNameOf(u.name);
+        const intent=await shares.reserve({userId:u.id,email:u.email,firstName,qty},t);
+        confirmIntent(u.email,firstName,intent.qty,intent.amountCents);
+        return send(res,201,await shareState(u.id)),true;
+      }
+      if(url==='/api/shares/intent'&&method==='DELETE'){
+        const u=await shareGuest(req,res);
+        if(!await shares.cancel(u.id,t))throw new HttpError(404,'not_found','Tu n’as pas de réservation en cours.');
+        return send(res,200,await shareState(u.id)),true;
+      }
+      // Administration : invitations, liste complète (avec adresses) et export.
+      if(url.startsWith('/api/shares/admin')){
+        if(!(await shareUser(req,res)).admin)throw new HttpError(403,'forbidden','Accès réservé à l’administrateur.');
+        if(url==='/api/shares/admin'&&method==='GET'){
+          const [intents,invites,{active,history}]=await Promise.all([shares.all(),shares.invites.list(),shares.snapshot()]);
+          return send(res,200,{state:publicState(active,history,null),intents:intents.reverse(),invites}),true;
+        }
+        if(url==='/api/shares/admin/invites'&&method==='POST'){
+          const rows=makeInvites((await readBody(req)) as Record<string,unknown>,(await shares.invites.list()).length,t);
+          await shares.invites.add(rows);
+          return send(res,201,{invites:rows}),true;
+        }
+        const inv=/^\/api\/shares\/admin\/invites\/([A-Za-z0-9]{6,20})$/.exec(url);
+        if(inv&&method==='DELETE'){
+          if(!await shares.invites.remove(inv[1].toUpperCase()))throw new HttpError(404,'not_found','Invitation introuvable.');
+          return send(res,200,{ok:true}),true;
+        }
+        if(url==='/api/shares/admin/export'&&method==='GET'){
+          res.statusCode=200;
+          res.setHeader('Content-Type','text/csv; charset=utf-8');
+          res.setHeader('Cache-Control','no-store');
+          res.setHeader('Content-Disposition','attachment; filename="alexandrie-intentions-actions.csv"');
+          return res.end(intentsCsv(await shares.all())),true;
+        }
+      }
+      throw new HttpError(404,'not_found','Ressource introuvable.');
+    }catch(error){
+      if(error instanceof SharesError)throw new HttpError(error.status,error.code,error.message);
+      throw error;
+    }
   }
   /** Adresse, offre et quota du compte connecté (dont le compteur OpenMind), dans les deux modes de stockage. */
   async function currentAccount(req:IncomingMessage,res:ServerResponse):Promise<{email:string,who:Who,quota:{resetAt:string,openmind?:OpenMindQuota}}>{
@@ -927,6 +1015,7 @@ export function createApi(deps:ApiDeps){
         return send(res,200,{user:null,twoFactor:await deps.twoFactor.resend(body.challenge)}),true;
       }
       if(await handleQuantX(req,res,url,method))return true;
+      if(await handleShares(req,res,url,method))return true;
       if(await handleOpenMind(req,res,url,method))return true;
       if(db&&await handleDb(req,res,url,method))return true;
       if(url==='/api/auth/signup'&&method==='POST'){

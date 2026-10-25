@@ -29,9 +29,11 @@ const supabase=supabaseConfigFrom(env);
 const sb=supabase?createSupabase(supabase):null;
 const db=sb?createDataStore(sb,{adminEmails:adminEmail?[adminEmail]:[],schoolDomains:listEnv(env('SCHOOL_EMAIL_DOMAINS')),signupCode:''}):null;
 // Double authentification : code personnel pour theowedry et wedrytheo uniquement, aucun code par email.
+// Emails (Resend) : codes de connexion et confirmation des réservations d’actions.
+const mailer=()=>env('RESEND_API_KEY')?resendMailer(env('RESEND_API_KEY'),env('MAIL_FROM')||'Alexandrie <onboarding@resend.dev>'):null;
 const twoFactor=createTwoFactor<PendingLogin>({
   store:sb?supabaseChallengeStore(sb):memoryChallengeStore(),
-  mailer:()=>env('RESEND_API_KEY')?resendMailer(env('RESEND_API_KEY'),env('MAIL_FROM')||'Alexandrie <onboarding@resend.dev>'):null,
+  mailer,
   personalCodeHash:()=>env('PERSONAL_CODE_HASH')||null,
   secret:env('SUPABASE_SECRET_KEY')||env('ADMIN_PASSWORD_HASH')||randomBytes(32).toString('hex'),
 });
@@ -51,6 +53,8 @@ const api=createApi({
       marketFeed:()=>refreshLive(),
   // Logos des actifs sans fichier fourni : clé du fournisseur (LOGO_DEV_KEY), lue par le serveur seulement.
   logoKey:()=>env('LOGO_DEV_KEY'),
+  // Actions Alexandrie : email de confirmation d’une réservation (aucun si Resend n’est pas configuré).
+  mailer,
 });
 const keyProblem=apiKeyProblem(env('ANTHROPIC_API_KEY'));
 if(keyProblem)console.warn(`[alexandrie] Clé API : ${keyProblem}`);

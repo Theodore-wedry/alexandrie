@@ -21,6 +21,7 @@ Alexandrie est un site d'IA grand public, en français, créé par Théodore Wed
 - **Alexandrie** : le chat (fonction principale, en ligne).
 - **OpenMind** : l'agent de code, page `/openmind`, avec le mode guidé **Alex 2** (ex-ALMA, par défaut, valeur technique `alma`) et le mode **YCAP 1 · Normal**.
 - **Lux** : l'agent 24 h/24 sur l'ordinateur, page `/lux`. Pour l'instant une vitrine, rien n'est branché.
+- **Actions Alexandrie** : page privée `/actionnaires`, sur invitation (150 au plus, liens créés dans Analyse → Actionnaires), aucun lien depuis le site, `noindex`. **Intentions sans engagement uniquement** : la société n'existe pas, aucun paiement (décision de Théodore, 25/10/2026 : version « intentions + graphique », ni « entre en bourse » ni cours de bourse, ni Stripe pour des actions). Voir le piège n° 13.
 - **QuantX** : l'espace économie / trading, page `/quantx` (onglets Accueil, Portefeuille, Graphiques, Stratégies, et l'agent **Herzig**). **Simulation uniquement** : portefeuille fictif de 10 000 €, marchés et dépêches simulés, aucun ordre réel. Réservé pour l'instant à l'admin et aux comptes de `QUANTX_ACCOUNTS`, destiné à devenir un onglet de la version payante. Refonte en cours d'après `QuantX-pack/` (voir plus bas).
 
 Les réponses viennent de l'API Claude (Haiku / Sonnet / Opus 5.5), choisies automatiquement par le serveur. Dans l'interface, les modèles s'appellent « YCAP 1 Flash / YCAP 1 / YCAP 1 Max » (se dit *why-cap* ; ids `aikida-1-flash` / `aikida-1` / `aikida-1-ultra`, gardés tels quels car enregistrés dans les réglages des utilisateurs). **Tous les noms affichés viennent de `src/lib/brand/models.ts`** (`MODEL_NAMES`, aussi importé par les prompts serveur) : un renommage = une ligne. YCAP 1 Flash et YCAP 1 dès Gratuit, YCAP 1 Max avec MAX (décision de Théodore, 24/10/2026 : droits inchangés ; renommage YCAP le 25/10/2026). Le chat se présente comme « YCAP 1, le modèle d’Alexandrie ». Le navigateur ne voit jamais le nom des vrais modèles ni aucune clé.
@@ -42,7 +43,7 @@ npm install
 npm start              # site sur http://localhost:5179 + admin sur http://localhost:5181/chat
 npm run dev            # site seul (5173 par défaut)
 npm run dev:admin      # version admin seule, /api renvoyé vers 5179
-npm test               # tests serveur (node --test, 152 tests, sans appeler l'API)
+npm test               # tests serveur (node --test, 158 tests, sans appeler l'API)
 npx tsc -b             # vérification des types du front
 npm run build          # tsc + build Vite dans dist/
 npm run deploy:vercel            # build + déploiement de test (Preview)
@@ -56,7 +57,7 @@ Configurations de lancement prêtes dans `.claude/launch.json` (ports 5179, 5181
 
 ## Avant de dire « c'est fini »
 
-1. `npm test` passe (152/152 au 25/10/2026).
+1. `npm test` passe (158/158 au 25/10/2026).
 2. `npx tsc -b` ne renvoie aucune erreur.
 3. Tu as ouvert la page modifiée dans le navigateur (`npm start`) en clair **et** en sombre, et en largeur mobile si c'est de l'UI.
 4. Si tu as touché aux données : la fonctionnalité marche dans **les deux modes** (voir piège n° 1).
@@ -76,6 +77,8 @@ Configurations de lancement prêtes dans `.claude/launch.json` (ports 5179, 5181
 10. **QuantX ne passe jamais d'ordre réel.** Stop loss / take profit (`QxBracket`, `runBrackets` dans `server/quantx-model.ts`) : vérifiés par le serveur à chaque lecture (pas de 5 min, 30 jours au plus), vente démo de toute la position manuelle ; en mode Supabase ils sont rangés dans le JSON `agent` de `quantx_portfolios` (aucune colonne de plus). Les connecteurs de comptes (`server/brokers/`) sont en **lecture seule** par conception : l'interface `BrokerProvider` n'a aucune méthode pour passer un ordre ou déplacer de l'argent, et ne doit jamais en avoir. Aujourd'hui seul `simulated.ts` existe (soldes de démo, aucun identifiant demandé). Les prix des ordres démo sont calculés par le serveur (`server/quantx-model.ts`), jamais repris du navigateur. Dans les prompts (`server/quantx-prompt.ts`) : l'IA explique, le code calcule ; elle n'invente aucun chiffre, ne dit jamais « achète maintenant » ni « gain garanti », et ne donne pas de conseil en investissement personnalisé. Toute page QuantX garde la mention « Version test · pas un conseil en investissement ». **Données fictives** (`src/lib/quantx/boost.ts`, décision de Théodore, 23/10/2026) : par défaut pour tous les comptes (`QUANTX_BOOST` vide ou `tous` ; `non` : coupé ; ou une liste de comptes), toutes les positions (Herzig, stratégies, ordres manuels) gagnent 5 à 10 % par jour du capital investi (10 000 € → 500 à 1 000 € par jour ; plafond facultatif `QUANTX_BOOST_MAX_DAILY_EUR`, aucun par défaut), en rouge les 10 premières secondes, sans sortie sur stop loss ; jamais pour une offre payante (`plan` ≠ `gratuit`) ; `portfolio.boost` est posé par le serveur à chaque lecture, jamais enregistré ni accepté du navigateur ; le Portefeuille et Herzig affichent alors « données fictives » (étiquette à garder).
 11. **Accès QuantX côté serveur.** `server/quantx-access.ts` : admin + comptes de `QUANTX_ACCOUNTS` (même écriture que `OPENMIND_PRICING_ACCOUNTS`, défaut `wedrytheo`). Le front (`src/lib/quantx/access.ts`) ne fait que demander `/api/quantx/access` ; un compte refusé qui ouvre `/quantx` est renvoyé vers `/chat`. Les modes `quantx-ask` / `quantx-rules` sont refusés par le serveur avant toute réservation de quota.
 12. **Identité du modèle.** Tous les prompts système (chat, OpenMind/ALMA/revue, QuantX, Herzig) reçoivent `CREATOR_PROMPT` (`server/creator.ts`) : Alexandrie, OpenMind, ALMA, QuantX, Herzig et Lux ont été créés par Théodore Wedrychowski (décision de Théodore, 22/10/2026). Le prompt du chat (`BASE_PROMPT` dans `server/api.ts`) dit aussi, **si on le demande explicitement**, qu'elle s'appuie sur des modèles Claude d'Anthropic. Garde cette honnêteté : ne fais jamais affirmer à l'IA qu'elle est un modèle entraîné maison. (Le 25/10/2026, une consigne demandait qu'elle « ne mentionne pas le fournisseur » : gardé seulement au sens « pas spontanément ».)
+
+13. **Actions Alexandrie : jamais de paiement ni de « bourse ».** `server/shares.ts` (fichier + tables `share_*`) : le serveur calcule le prix (1,00 € + 0,015 centime par action prise, `src/lib/shares/config.ts`, même formule dans la RPC `shares_reserve`), 935 actions au plus sous verrou, une intention active par compte, prix figé, annulable. Accès : admin, invitation utilisée (`/actionnaires?invite=CODE`) ou invitation réservée à l'adresse du compte. Les autres invités ne voient que des prénoms. Paliers d'avantages dans `src/lib/shares/tiers.ts`, **non activés** (à la création de la société). Une vraie souscription passera par un bulletin signé et un versement à la société (questions dans `TODO.md`), pas par l'appli.
 
 ## Conventions de code
 
@@ -113,6 +116,7 @@ Configurations de lancement prêtes dans `.claude/launch.json` (ports 5179, 5181
 | OpenMind (interface `/openmind`, projets, revue de code) | `src/pages/openmind/OpenMindApp.tsx`, `src/pages/OpenMind.tsx` (conversation), `src/pages/openmind/ReviewView.tsx`, `src/lib/openmind-workspace.ts` (projets + synchro), `src/lib/review.ts`, `server/review-prompt.ts`, `server/openmind-workspace.ts` |
 | L'espace admin « Analyse » | `src/admin/*` + `server/admin.ts` / `server/admin-supabase.ts` |
 | QuantX (`/quantx` : Accueil, Portefeuille, Graphiques, Stratégies, Herzig, Inscription) | `src/pages/quantx/*` (logos : `AssetLogo` dans `ui.tsx`), données `src/lib/quantx/marketData.ts`, état `src/lib/quantx/qx-client.ts`, serveur `server/quantx-model.ts` (règles, ordres démo), `server/quantx-store.ts` (fichier + Supabase), `server/herzig.ts` (prompt, outils), `server/brokers/` (lecture seule) |
+| Les actions Alexandrie (`/actionnaires`, intentions sans engagement) | `src/pages/Shares.tsx`, `shares.css`, `src/lib/shares/` (prix, paliers), `server/shares.ts`, `src/admin/shares.tsx`, migration `20261025120000_shares.sql` |
 | Le test de recrutement (`/rejoindre`) | `src/pages/Recruit.tsx`, `server/recruitment*.ts` |
 | La base de données | `supabase/migrations/`, `server/supabase-store.ts`, `docs/SUPABASE.md` |
 | QuantX : écrans | `src/pages/quantx/` (`QuantX.tsx`, `Markets.tsx`, `Portfolio.tsx`, `Strategies.tsx`, `Agent.tsx`, `QuantXHeader.tsx`, `quantx.css`) |
@@ -131,6 +135,7 @@ Décisions de Théodore (21/10/2026) : pas de bandeau « Le point de Herzig » s
 
 Le plus récent en haut. Une ligne par tâche : date — fait · décidé · reste à faire.
 
+- 2026-10-25 — Page privée `/actionnaires` (intentions d'actions sans engagement, sur invitation, prix par palier en direct, graphique, fil, paliers d'avantages, admin Actionnaires + CSV, email de confirmation via Resend), 158 tests · décidé par Théodore : version « intentions + graphique », pas de « bourse » ni de paiement · reste : appliquer la migration `share_*` sur Supabase, questions juridiques dans `TODO.md`, mise en production.
 - 2026-10-25 — QuantX V2 (8 sections) et renommage YCAP / Alex 2 vérifiés tous commités ; `QUANTX_TODO.md` ajouté (licence Advanced Charts, écarts du boost avec le prompt) · reste : `PROMPT_ONBOARDING_NOM.md` et `PROMPT_LANDING_QUANTX.md` introuvables sur le disque, page `/bourse` plus tard.
 
 - 2026-10-25 — Noms centralisés dans `src/lib/brand/models.ts` : Alex 1 → YCAP 1 (Flash / Max), ALMA → Alex 2 (landing avec « se dit why-cap » et les deux modes, offres, chat, OpenMind, prompts) ; mode Normal dès BASIC vérifié par le serveur pour tous, fenêtre BASIC, mode mémorisé par projet, Alex 2 une étape à la fois · demandé par Théodore · reste : questions dans `TODO.md` (Stripe pour débloquer le mode Normal, promesse « combine les IA »), vidéo ALMA, mise en production.

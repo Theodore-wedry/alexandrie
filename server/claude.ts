@@ -46,9 +46,11 @@ export function claudeApi():Plugin{
     if(keyProblem)console.warn(`[alexandrie] ⚠ Clé API : ${keyProblem} Les comptes fonctionnent, mais les réponses IA sont désactivées.`);
     // Double authentification : code personnel pour theowedry et wedrytheo uniquement, aucun code par email.
     const env2=(key:string)=>(process.env[key]||loadEnv(mode,root,'')[key]||'').trim();
+    // Emails (Resend) : codes de connexion et confirmation des réservations d’actions.
+    const mailer=()=>env2('RESEND_API_KEY')?resendMailer(env2('RESEND_API_KEY'),env2('MAIL_FROM')||'Alexandrie <onboarding@resend.dev>'):null;
     const twoFactor=createTwoFactor<PendingLogin>({
       store:sb?supabaseChallengeStore(sb):memoryChallengeStore(),
-      mailer:()=>env2('RESEND_API_KEY')?resendMailer(env2('RESEND_API_KEY'),env2('MAIL_FROM')||'Alexandrie <onboarding@resend.dev>'):null,
+      mailer,
       personalCodeHash:()=>env2('PERSONAL_CODE_HASH')||null,
       secret:read('SUPABASE_SECRET_KEY')||read('ADMIN_PASSWORD_HASH')||randomBytes(32).toString('hex'),
     });
@@ -67,6 +69,8 @@ export function claudeApi():Plugin{
       marketFeed:()=>refreshLive(),
       // Logos des actifs sans fichier fourni : clé du fournisseur (LOGO_DEV_KEY), lue par le serveur seulement.
       logoKey:()=>read('LOGO_DEV_KEY'),
+      // Actions Alexandrie : email de confirmation d’une réservation (aucun si Resend n’est pas configuré).
+      mailer,
     });
     // Espace Analyse (admin) : ses routes, puis le journal d’activité, observé autour de l’API.
     admin=db

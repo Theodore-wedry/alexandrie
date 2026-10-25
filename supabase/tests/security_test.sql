@@ -583,3 +583,43 @@ begin
   if cardinality(failures) = 0 then raise exception 'TESTS OK : %/%', passed, passed;
   else raise exception 'TESTS EN ÉCHEC (% réussis) : %', passed, array_to_string(failures, ' | '); end if;
 end $$;
+
+-- ── Actions Alexandrie : intentions sans engagement (verrou, plafond, prix calculé par la base, aucun accès direct) ──
+do $$
+declare
+  a uuid := gen_random_uuid(); b uuid := gen_random_uuid();
+  passed int := 0; failures text[] := '{}'; j jsonb;
+begin
+  update public.app_settings set signup_domains = '{ecole.test}' where id;
+  insert into auth.users (id, email, aud, role) values (a, 'sa@ecole.test', 'authenticated', 'authenticated'), (b, 'sb@ecole.test', 'authenticated', 'authenticated');
+  perform set_config('request.jwt.claims', json_build_object('role', 'service_role')::text, true);
+  execute 'set local role service_role';
+  -- S1 : 10 premières actions à 1,00 € (même formule que src/lib/shares/config.ts).
+  j := public.shares_reserve(a, 'sa@ecole.test', 'Sa', 10, 935, 100, 0.015);
+  if (j->'intent'->>'amount_cents')::int = 1000 then passed := passed + 1; else failures := array_append(failures, 'S1 prix ' || j::text); end if;
+  -- S2 : une seule intention active par compte.
+  if public.shares_reserve(a, 'sa@ecole.test', 'Sa', 1, 935, 100, 0.015)->>'error' = 'exists' then passed := passed + 1; else failures := array_append(failures, 'S2 doublon'); end if;
+  -- S3 : jamais plus de 935 actions.
+  j := public.shares_reserve(b, 'sb@ecole.test', 'Sb', 926, 935, 100, 0.015);
+  if j->>'error' = 'sold_out' and (j->>'left')::int = 925 then passed := passed + 1; else failures := array_append(failures, 'S3 plafond ' || j::text); end if;
+  -- S4 : annulation, les actions repartent.
+  if public.shares_cancel(a, 935, 100, 0.015) and not exists (select 1 from public.share_intents where status = 'active') then passed := passed + 1; else failures := array_append(failures, 'S4 annulation'); end if;
+  execute 'reset role';
+  -- S5 : un utilisateur ne lit ni n'écrit rien directement, ni n'appelle les fonctions.
+  perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  begin
+    perform count(*) from public.share_intents;
+    failures := array_append(failures, 'S5 lecture directe');
+  exception when insufficient_privilege then passed := passed + 1;
+  end;
+  begin
+    perform public.shares_reserve(b, 'sb@ecole.test', 'Sb', 1, 935, 100, 0.015);
+    failures := array_append(failures, 'S6 réservation par un utilisateur');
+  exception when insufficient_privilege then passed := passed + 1;
+  end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+  if cardinality(failures) = 0 then raise exception 'TESTS OK : %/%', passed, passed;
+  else raise exception 'TESTS EN ÉCHEC (% réussis) : %', passed, array_to_string(failures, ' | '); end if;
+end $$;

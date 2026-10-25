@@ -2,6 +2,7 @@ import {mkdirSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {DEFAULT_SETTINGS, sanitizeSettings, TIERS, type Settings, type Tier} from './config.ts';
 import type {QxStored} from './quantx-model.ts';
+import type {SharesData} from './shares.ts';
 
 /**
  * Données du serveur, dans un simple fichier JSON (data/alexandrie.json, ignoré par git).
@@ -39,6 +40,8 @@ export type Data={
   requestLogRetentionDays?:number,
   /** QuantX, par utilisateur (portefeuille démo, profil, stratégies…) : voir server/quantx-store.ts. */
   quantx?:Record<string,QxStored>,
+  /** Actions Alexandrie : intentions sans engagement, invitations, historique du prix (server/shares.ts). */
+  shares?:SharesData,
 };
 
 const LOG_LIMIT=5000;

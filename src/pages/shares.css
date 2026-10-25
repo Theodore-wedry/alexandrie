@@ -1,0 +1,136 @@
+/* Actions Alexandrie (/actionnaires) — même DA que l’app : Geist, tokens --bg/--surface/--text/--accent, thème de l’appareil.
+   Vert réservé au positif (prix qui monte, montants, barre). Aucun emoji, aucun dégradé décoratif. */
+.sh-page{min-height:100dvh;background:var(--bg);color:var(--text);padding:34px 24px 0;display:flex;flex-direction:column;align-items:center}
+.sh-center-page{justify-content:center;gap:22px;padding-bottom:10vh}
+.sh-muted{color:var(--muted)}
+.sh-small{font-size:12.5px;line-height:1.6}
+.sh-lead{font-size:16px;line-height:1.65;color:var(--muted);margin:0;max-width:560px}
+
+.sh-brand{display:flex;flex-direction:column;align-items:center;gap:6px;isolation:isolate;background:var(--bg);animation:fade-up .5s var(--ease-out) both}
+.sh-brand .brand-word,.sh-footer .brand-word{width:132px;height:26px}
+.sh-brand .brand-word img,.sh-footer .brand-word img{width:144px;left:-6px;top:-17px}
+.sh-brand small,.sh-footer small{font-size:11.5px;color:var(--muted);letter-spacing:.1px}
+
+.sh-pill,.sh-page .primary.sh-pill,.sh-page .secondary.sh-pill{border-radius:999px;gap:10px;padding:13px 22px}
+.sh-pill-tag{display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border:1px solid var(--border);border-radius:999px;font:11px 'Geist Mono',monospace;letter-spacing:.6px;color:var(--muted);background:var(--surface)}
+.sh-pill-tag.is-on{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,var(--border));padding:4px 10px;font-size:10px}
+.sh-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:26px}
+.sh-actions.is-left{justify-content:flex-start;margin-top:18px}
+.sh-note{display:block;font-size:11.5px;color:var(--muted);margin-top:14px}
+.sh-error{font-size:13px;color:var(--danger);margin:12px 0 0}
+
+/* ——— Accès privé ——— */
+.sh-private{display:flex;flex-direction:column;align-items:center;text-align:center;max-width:520px;margin-top:20px;animation:fade-up .5s .05s var(--ease-out) both}
+.sh-private h1{font-size:clamp(30px,5vw,42px);font-weight:500;letter-spacing:-1.4px;line-height:1.1;margin:20px 0 14px}
+
+/* ——— Hero ——— */
+.sh-hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:54px 0 46px;animation:fade-up .55s .05s var(--ease-out) both}
+.sh-hero h1{font-size:clamp(38px,7vw,68px);font-weight:500;letter-spacing:clamp(-3px,-.05em,-1.4px);line-height:1.04;margin:24px 0 18px;max-width:900px}
+.sh-hero h1 span{color:var(--accent)}
+
+/* ——— Cours, levée, fil ——— */
+.sh-grid{width:min(1080px,100%);display:grid;grid-template-columns:1.55fr 1fr;gap:16px;align-items:start;animation:fade-up .6s .1s var(--ease-out) both}
+.sh-side{display:grid;gap:16px;align-content:start}
+.sh-card{border:1px solid var(--border);border-radius:22px;background:var(--surface);padding:24px;min-width:0}
+.sh-label{display:block;font:11px 'Geist Mono',monospace;letter-spacing:.8px;color:var(--muted);text-transform:uppercase;margin-bottom:8px}
+.sh-price>header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}
+.sh-big{display:block;font-size:clamp(40px,6vw,56px);font-weight:500;letter-spacing:-2px;line-height:1.05;font-variant-numeric:tabular-nums}
+.sh-up{display:inline-block;margin-top:8px;font-size:13px;color:var(--accent);font-variant-numeric:tabular-nums}
+.sh-live{display:inline-flex;align-items:center;gap:7px;font:11px 'Geist Mono',monospace;color:var(--muted);white-space:nowrap}
+.sh-live .live-dot{animation:pulse 2s ease-in-out infinite}
+.sh-tick{animation:sh-tick .7s var(--ease-out)}
+@keyframes sh-tick{from{opacity:.35;transform:translateY(4px)}}
+
+.sh-chart{position:relative;margin:4px -4px 14px;touch-action:pan-y}
+.sh-chart svg{display:block;max-width:100%;overflow:visible;cursor:crosshair}
+.sh-line{fill:none;stroke:var(--accent);stroke-width:1.6;stroke-linejoin:round}
+.sh-dot{fill:var(--accent);stroke:var(--surface);stroke-width:2}
+.sh-grid-line{stroke:var(--border);stroke-dasharray:2 4}
+.sh-cross{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}
+.sh-axis{font:10.5px 'Geist Mono',monospace;fill:var(--muted)}
+.sh-tip{position:absolute;top:0;transform:translate(-50%,-6px);display:flex;flex-direction:column;gap:2px;padding:8px 11px;border:1px solid var(--border);border-radius:12px;background:var(--bg);font-size:12px;pointer-events:none;white-space:nowrap;box-shadow:0 8px 24px #00000014}
+.sh-tip b{font-weight:500;font-variant-numeric:tabular-nums}
+.sh-tip span{color:var(--muted);font-size:11px}
+
+.sh-raise-amount{font-size:14px;color:var(--muted);margin:0 0 14px}
+.sh-raise-amount strong{display:block;font-size:30px;font-weight:500;letter-spacing:-1px;color:var(--accent);font-variant-numeric:tabular-nums;margin-bottom:2px}
+.sh-bar{height:8px;border-radius:999px;background:var(--raised);overflow:hidden;margin-bottom:12px}
+.sh-bar i{display:block;height:100%;border-radius:inherit;background:var(--accent);transition:width 1s var(--ease-out)}
+.sh-bar.is-full{margin:16px 0 0}
+.sh-sold{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:500;margin:0}
+.sh-sold svg{color:var(--accent)}
+.sh-raise b{color:var(--text);font-weight:500;font-variant-numeric:tabular-nums}
+
+.sh-feed h2{font-size:14px;font-weight:500;margin:0 0 12px}
+.sh-feed ul{list-style:none;margin:0;padding:0;display:grid}
+.sh-feed li{display:flex;align-items:center;gap:11px;padding:10px 0;border-top:1px solid var(--border);font-size:13px;animation:fade-up .4s var(--ease-out) both}
+.sh-feed li:first-child{border-top:0}
+.sh-feed li>span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sh-feed b{font-weight:500}
+.sh-feed time{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.sh-avatar{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--raised);border:1px solid var(--border);font-size:12px;flex-shrink:0;text-transform:uppercase}
+
+/* ——— Réservation ——— */
+.sh-reserve{width:min(1080px,100%);margin-top:16px;display:grid;grid-template-columns:1.2fr 1fr;gap:34px;padding:30px;scroll-margin:24px;animation:fade-up .6s .15s var(--ease-out) both}
+.sh-reserve h2{font-size:26px;font-weight:500;letter-spacing:-.8px;margin:2px 0 20px}
+.sh-qty{display:flex;align-items:center;gap:10px}
+.sh-qty input{width:150px;text-align:center;font-size:30px;font-weight:500;letter-spacing:-1px;padding:10px 12px;border-radius:18px;background:var(--bg);font-variant-numeric:tabular-nums;-moz-appearance:textfield;appearance:textfield}
+.sh-qty input::-webkit-inner-spin-button,.sh-qty input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.sh-step{width:48px;height:48px;padding:0!important;border-radius:50%!important;font-size:20px}
+.sh-shortcuts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.sh-chip{min-width:54px;padding:8px 16px;border:1px solid var(--border);border-radius:999px;font-size:13.5px;color:var(--muted);background:var(--bg);font-variant-numeric:tabular-nums;transition:color .2s,border-color .2s,background .2s}
+.sh-chip:hover{color:var(--text);border-color:var(--muted)}
+.sh-chip.is-on{color:var(--button-text);background:var(--button);border-color:var(--button)}
+.sh-summary{display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:18px;background:var(--bg);border:1px solid var(--border)}
+.sh-summary dl{margin:0;display:grid;gap:10px}
+.sh-summary dl>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:13.5px}
+.sh-summary dt{color:var(--muted)}
+.sh-summary dd{margin:0;font-variant-numeric:tabular-nums;text-align:right}
+.sh-summary dl>div:first-child dd{font-size:24px;font-weight:500;letter-spacing:-.6px}
+.sh-summary small{font-size:11.5px;line-height:1.55}
+.sh-amount{color:var(--accent)}
+.sh-submit{width:100%;min-height:50px;margin-top:4px}
+.sh-reserve.is-mine{display:block}
+.sh-mine{font-size:clamp(24px,4vw,32px);letter-spacing:-.8px;margin:4px 0 8px}
+.sh-mine strong{font-weight:500}
+
+/* ——— Pourquoi, paliers ——— */
+.sh-section{width:min(1080px,100%);padding-top:80px;animation:fade-up .6s var(--ease-out) both}
+.sh-title{font-size:clamp(28px,4vw,40px);font-weight:400;letter-spacing:-1.4px;margin:0 0 22px;text-align:center}
+.sh-sub{margin:-10px auto 26px;text-align:center;font-size:14.5px}
+.sh-why{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.sh-why svg{color:var(--muted)}
+.sh-why h3{font-size:18px;font-weight:500;letter-spacing:-.4px;margin:26px 0 8px}
+.sh-why p{font-size:13.5px;line-height:1.6;color:var(--muted)}
+.sh-tiers{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.sh-tier{display:flex;flex-direction:column;gap:10px;transition:border-color .3s,transform .3s var(--ease-out)}
+.sh-tier header{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:24px}
+.sh-tier header strong{font-size:17px;font-weight:500;letter-spacing:-.3px}
+.sh-tier header svg{color:var(--accent)}
+.sh-tier ul{list-style:none;margin:0;padding:0;display:grid;gap:8px;flex:1}
+.sh-tier li{position:relative;padding-left:16px;font-size:13.5px;line-height:1.5}
+.sh-tier li::before{content:'';position:absolute;left:2px;top:8px;width:5px;height:5px;border-radius:50%;background:var(--muted)}
+.sh-tier.is-reached li::before{background:var(--accent)}
+.sh-tier.is-current{border-color:color-mix(in srgb,var(--accent) 55%,var(--border));transform:translateY(-4px)}
+
+/* ——— Mentions, pied ——— */
+.sh-legal{width:min(760px,100%);padding:70px 0 0}
+.sh-legal p{font-size:12.5px;line-height:1.7;color:var(--muted);text-align:center}
+.sh-footer{width:100%;display:flex;flex-direction:column;align-items:center;gap:6px;padding:40px 0 34px;margin-top:40px;border-top:1px solid var(--border);isolation:isolate;background:var(--bg)}
+
+@media(max-width:900px){
+  .sh-grid,.sh-reserve{grid-template-columns:1fr}
+  .sh-tiers{grid-template-columns:repeat(2,1fr)}
+  .sh-why{grid-template-columns:1fr}
+}
+@media(max-width:560px){
+  .sh-page{padding:26px 16px 0}
+  .sh-hero{padding:40px 0 34px}
+  .sh-card{padding:20px;border-radius:20px}
+  .sh-reserve{padding:22px;gap:22px}
+  .sh-tiers{grid-template-columns:1fr}
+  .sh-tier.is-current{transform:none}
+  .sh-qty input{flex:1;width:auto;min-width:0}
+  .sh-section{padding-top:60px}
+}
+@media(prefers-reduced-motion:reduce){.sh-tick,.sh-feed li{animation:none}.sh-bar i{transition:none}}
