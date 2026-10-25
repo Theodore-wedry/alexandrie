@@ -60,8 +60,13 @@ export type Position={ticker:string,qty:number,/** Prix moyen d’achat, dans la
   /** Pourquoi la position a été ouverte (plan d’Herzig). */reason?:string};
 /** Versement programmé ajouté au portefeuille démo (argent fictif) : il compte dans le capital investi, pas dans la performance. */
 export type Deposit={at:number,amount:number,label:string};
+/** Trade automatique du boost (données fictives, voir boost.ts) : tout est fixé à l’ouverture, d’après la graine du compte. */
+export type AutoTrade={n:number,ticker:string,openAt:number,closeAt:number,sizeEur:number,/** Prix d’entrée et de sortie prévus, devise de l’actif. */entry:number,exit:number,pnlEur:number,loser:boolean};
+/** `next` : prochaine heure à jouer ; `base` : résultat cumulé des trades fermés retirés du détail (avant `until`). */
+export type AutoBook={since:number,next:number,open:AutoTrade[],closed:AutoTrade[],base:{until:number,pnlEur:number}};
 export type PortfolioState={v:1,startedAt:number,initial:number,cash:number,positions:Position[],trades:Trade[],deposits?:Deposit[],
-  /** Posé par le serveur seulement (QUANTX_BOOST), jamais enregistré : voir boost.ts. */boost?:{cap:number}};
+  /** Posé par le serveur seulement (QUANTX_BOOST), jamais enregistré : voir boost.ts. */boost?:{cap:number},
+  /** Trades automatiques du boost, enregistrés par le serveur. */auto?:AutoBook};
 
 export type AgentStatus='actif'|'pause';
 /** Ce qui a déclenché une décision ; « signal ignoré » : signal d’entrée sans ordre (liquidités, actif déjà détenu). */

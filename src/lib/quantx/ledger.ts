@@ -1,4 +1,4 @@
-import {boostFactor, boostPrice, boosted} from './boost.ts';
+import {autoAt} from './boost.ts';
 import {instrument, local, priceAt, toEur, utcOf} from './mock/sim.ts';
 import type {OrderSource, PortfolioState, Position, Side, Trade} from './types.ts';
 
@@ -25,8 +25,7 @@ export function apply(state:PortfolioState,o:Order):Applied{
   const inst=instrument(o.ticker),qty=roundQty(o.ticker,o.qty);
   if(!(qty>0))return {state,error:inst.kind==='crypto'?'Quantité trop faible.':'La quantité doit être d’au moins une action.'};
   const pos=state.positions.find(p=>p.ticker===o.ticker&&p.source===o.source);
-  // Vente d’une position d’Herzig en données fictives : au cours de valorisation, pas au cours du marché.
-  const price=o.side==='vente'&&pos&&boosted(state,pos.source)?boostPrice(state,pos,o.at,boostFactor(state)):o.price??priceAt(o.ticker,o.at);
+  const price=o.price??priceAt(o.ticker,o.at);
   const valueEur=toEur(price*qty,inst.currency,o.at),feeEur=valueEur*FEE;
   const id=`${o.at.toString(36)}-${o.ticker}-${state.trades.length}`;
   if(o.side==='achat'){
@@ -68,33 +67,35 @@ export function valueAt(state:PortfolioState,t:number){
       if(left>1e-9)held.set(k,{...l,qty:left,costEur:l.costEur*left/l.qty});else held.delete(k);
     }
   }
-  const lines=[...held.values()],factor=boostFactor(state,lines);
-  return lines.reduce((v,l)=>v+toEur(unitPrice(state,l,t,factor)*l.qty,instrument(l.ticker).currency,t),cash);
+  // Trades automatiques du boost : liquidités engagées ou rendues, et valeur de ceux encore ouverts.
+  const auto=autoAt(state,t);
+  return [...held.values()].reduce((v,l)=>v+toEur(unitPrice(state,l,t)*l.qty,instrument(l.ticker).currency,t),cash+auto.cash+auto.value);
 }
 
-/** Cours d’une position à l’instant `t` : cours du marché (ou cotation `live`), ou cours de valorisation en données fictives. */
-export const unitPrice=(state:PortfolioState,p:Position,t:number,factor=1,live?:number)=>boosted(state,p.source)?boostPrice(state,p,t,factor):live??priceAt(p.ticker,t);
+/** Cours d’une position à l’instant `t` : cours du marché, ou cotation `live` du moment. */
+export const unitPrice=(_state:PortfolioState,p:Position,t:number,live?:number)=>live??priceAt(p.ticker,t);
 
 export type Valued=Position&{price:number,valueEur:number,pnlEur:number,pnlPct:number,weight:number};
 /** Valorisation instantanée : positions au cours `prices` (cotations en direct) ou au cours de l’instant. */
 export function valuation(state:PortfolioState,now:number,prices?:Record<string,{price:number}>){
   // Valeur de chaque position (dans la devise de l’actif) avant de regrouper par actif.
-  const factor=boostFactor(state),merged=new Map<string,Position&{cur:number}>();
+  const merged=new Map<string,Position&{cur:number}>();
   for(const p of state.positions){
-    const cur=unitPrice(state,p,now,factor,prices?.[p.ticker]?.price)*p.qty,m=merged.get(p.ticker);
+    const cur=unitPrice(state,p,now,prices?.[p.ticker]?.price)*p.qty,m=merged.get(p.ticker);
     merged.set(p.ticker,m?{...m,qty:m.qty+p.qty,avg:(m.avg*m.qty+p.avg*p.qty)/(m.qty+p.qty),costEur:m.costEur+p.costEur,openedAt:Math.min(m.openedAt,p.openedAt),source:m.source===p.source?m.source:'manuel',cur:m.cur+cur}:{...p,cur});
   }
   const rows=[...merged.values()].map(({cur,...p})=>{
     const valueEur=toEur(cur,instrument(p.ticker).currency,now);
     return {...p,price:cur/p.qty,valueEur,pnlEur:valueEur-p.costEur,pnlPct:(valueEur/p.costEur-1)*100,weight:0};
   });
-  const invested=rows.reduce((n,r)=>n+r.valueEur,0),value=state.cash+invested;
+  // Trades automatiques ouverts (boost) : comptés dans la valeur investie.
+  const autoValue=autoAt(state,now).value,invested=rows.reduce((n,r)=>n+r.valueEur,0)+autoValue,value=state.cash+invested;
   rows.forEach(r=>{r.weight=value?r.valueEur/value*100:0});
   // Gain du jour : depuis minuit (heure de Paris), ou depuis l’ouverture du portefeuille s’il est plus récent.
   const dayStart=Math.max(state.startedAt,utcOf('paris',local('paris',now).day,0));
   // Versements du jour : retirés du gain du jour (ce n’est pas une performance).
   const startOfDay=valueAt(state,dayStart)+capitalAt(state,now)-capitalAt(state,dayStart),capital=capitalAt(state,now);
-  return {value,cash:state.cash,invested,capital,rows:rows.sort((a,b)=>b.valueEur-a.valueEur) as Valued[],
+  return {value,cash:state.cash,invested,autoValue,capital,rows:rows.sort((a,b)=>b.valueEur-a.valueEur) as Valued[],
     pnl:value-capital,pnlPct:(value/capital-1)*100,dayPnl:value-startOfDay,dayPct:(value/startOfDay-1)*100};
 }
 

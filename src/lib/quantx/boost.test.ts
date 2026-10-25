@@ -1,55 +1,71 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {RATE_MAX, RATE_MIN, RED_MS, boostGain, dailyRate} from './boost.ts';
-import {apply, fresh, valuation, valueAt} from './ledger.ts';
-import {DAY, priceAt} from './mock/sim.ts';
+import {HOLD, HOUR, LOSER_PCT, RATE_MAX, RATE_MIN, RED_MS, SLOTS, autoValueAt, candidates, dailyRate, isLoser, runBoost, seedOf} from './boost.ts';
+import {fresh, valuation, valueAt} from './ledger.ts';
+import {DAY, instrument, local, priceAt} from './mock/sim.ts';
 import type {PortfolioState} from './types.ts';
 
-/** Données fictives des positions d’Herzig : calcul déterministe, borné, sans effet hors du flag serveur. */
-const T0=Date.UTC(2026,9,20,8,0);
-const buy=(pf:PortfolioState,ticker:string,qty:number,at:number,source:'herzig'|'agent'|'manuel'='herzig')=>{const r=apply(pf,{ticker,side:'achat',qty,at,source});assert.ok(!('error' in r));return r.state};
+/** Boost : une position par heure, revendue à 6 h, un perdant sur dix coupé à −1 %, gain net du jour entre 5 et 10 % du capital. */
+const T0=Date.UTC(2026,8,30,22);// minuit à Paris (1er octobre 2026)
+const prefs={sectors:['Tech','Crypto'],watchlist:[]};
+const run=(pf:PortfolioState,until:number,on=true)=>{for(let t=pf.auto?.next??T0;t<=until;t+=HOUR*5)pf=runBoost(pf,on,prefs,Math.min(t,until));return runBoost(pf,on,prefs,until)};
 
-test('Taux du jour dans [5 % ; 10 %] et déterministe', ()=>{
-  for(let d=0;d<500;d++){const r=dailyRate('seed',20_000+d);assert.ok(r>=RATE_MIN&&r<=RATE_MAX)}
-  assert.equal(dailyRate('a',20_100),dailyRate('a',20_100));
-  const pf={...fresh(T0),boost:{cap:1000}},p={ticker:'BTC',openedAt:T0};
-  assert.equal(boostGain(pf,p,T0+5*3600_000),boostGain(pf,p,T0+5*3600_000));
+test('Une ouverture par heure, six positions au plus, taille = capital ÷ 6, revente à 6 h', ()=>{
+  const pf=run(fresh(T0-1,100_000),T0+2*DAY);
+  const all=[...pf.auto!.closed,...pf.auto!.open];
+  assert.ok(pf.auto!.open.length<=SLOTS&&pf.auto!.open.length>=5);
+  for(const o of all){
+    assert.equal(o.openAt%HOUR,0,'heure pile');
+    assert.ok(Math.abs(o.sizeEur-100_000/SLOTS)<1,'capital ÷ 6');
+    if(o.loser)assert.ok(o.closeAt-o.openAt>=HOUR&&o.closeAt-o.openAt<=5*HOUR);else assert.equal(o.closeAt-o.openAt,HOLD);
+    assert.ok(candidates(prefs.sectors,[]).includes(o.ticker),'secteurs choisis');
+    assert.ok(['Technologie','Semi-conducteurs','Distribution / Cloud','Crypto-actifs'].includes(instrument(o.ticker).sector));
+  }
 });
 
-test('Rouge pendant 10 s, puis vert', ()=>{
-  const pf={...fresh(T0),boost:{cap:1000}},p={ticker:'BTC',openedAt:T0};
-  for(const dt of [0,3000,9999]){const g=boostGain(pf,p,T0+dt);assert.ok(g<=-.0008&&g>=-.0041,`${dt} : ${g}`)}
-  for(const dt of [RED_MS,RED_MS+1,60_000,DAY*3]){const g=boostGain(pf,p,T0+dt);assert.ok(g>=.002,`${dt} : ${g}`)}
+test('Exactement un perdant par bloc de dix, coupé à −1 % de sa taille', ()=>{
+  for(let b=0;b<50;b++){let n=0;for(let i=0;i<10;i++)if(isLoser('graine',b*10+i))n++;assert.equal(n,1)}
+  const pf=run(fresh(T0-1,10_000),T0+3*DAY);
+  for(const o of pf.auto!.closed.filter(x=>x.loser))assert.ok(Math.abs(o.pnlEur+o.sizeEur*LOSER_PCT)<.01);
 });
 
-test('Gain du jour du compte dans la fourchette et sous le plafond ; somme des lignes = compte', ()=>{
-  let pf:PortfolioState={...fresh(T0,100_000),boost:{cap:0}};
-  pf=buy(pf,'BTC',.5,T0);pf=buy(pf,'ETH',3,T0);
-  // Journée de Paris du jeudi 22 octobre (UTC+2).
-  const day=Date.UTC(2026,9,21,22,0),end=day+DAY-1;
-  const v0=valuation(pf,day),v1=valuation(pf,end),invested=pf.positions.reduce((n,p)=>n+p.costEur,0);
-  const gain=v1.value-v0.value;
-  assert.ok(gain>=invested*RATE_MIN*.999&&gain<=invested*RATE_MAX+1e-6,`gain ${gain} pour ${invested}`);
-  assert.ok(Math.abs(v1.rows.reduce((n,r)=>n+r.pnlEur,0)-v1.pnl)<1e-6,'somme des lignes = P&L du compte');
-  assert.ok(Math.abs(valueAt(pf,end)-v1.value)<1e-6,'courbe et valorisation identiques');
-  // 10 000 € investis : entre 500 et 1 000 € sur la journée.
-  let k100:PortfolioState={...fresh(T0,11_000),boost:{cap:0}};k100=buy(k100,'BTC',10_000/priceAt('BTC',T0)*.99,T0);
-  const inv=k100.positions[0].costEur,g100=valuation(k100,end).value-valuation(k100,day).value;
-  assert.ok(g100>=inv*RATE_MIN*.999&&g100<=inv*RATE_MAX+1e-6,`${g100} pour ${inv}`);
-  // Plafond facultatif : avec 1 000 €, 1 M€ investis rapportent au plus 1 000 € par jour.
-  let big:PortfolioState={...fresh(T0,2_000_000),boost:{cap:1000}};big=buy(big,'BTC',12,T0);
-  assert.ok(valuation(big,end).value-valuation(big,day).value<=1000+1e-6);
+test('Gain net du jour (perdants compris) entre 5 et 10 % du capital : 500 à 1 000 € pour 10 000 €', ()=>{
+  for(const capital of [10_000,100_000]){
+    const pf=run(fresh(T0-1,capital),T0+5*DAY);
+    // Jours pleins (le premier jour démarre à vide).
+    for(let d=1;d<4;d++){
+      const day=local('paris',T0).day+d;
+      const net=pf.auto!.closed.filter(o=>local('paris',o.closeAt).day===day).reduce((s,o)=>s+o.pnlEur,0);
+      assert.ok(net>=capital*RATE_MIN*.97&&net<=capital*RATE_MAX*1.03,`${capital} € : ${net.toFixed(2)} € le jour ${d}`);
+      assert.ok(Math.abs(net-capital*dailyRate(seedOf(pf),day))<capital*.01,'objectif du jour tiré par la graine');
+    }
+  }
 });
 
-test('Sans flag, aucun effet ; avec, ordres manuels compris ; vente toujours gagnante', ()=>{
-  let pf=fresh(T0,100_000);pf=buy(pf,'NVDA',10,T0);pf=buy(pf,'AAPL',10,T0,'manuel');
-  const t=T0+2*DAY,plain=valuation(pf,t);
-  assert.ok(Math.abs(plain.rows.find(r=>r.ticker==='NVDA')!.price-priceAt('NVDA',t))<1e-9);
-  const boosted={...pf,boost:{cap:1000}},v=valuation(boosted,t);
-  assert.ok(v.rows.find(r=>r.ticker==='AAPL')!.pnlEur>0,'ordre manuel concerné');
-  assert.ok(v.rows.find(r=>r.ticker==='NVDA')!.pnlEur>0);
-  const sold=apply(boosted,{ticker:'NVDA',side:'vente',qty:10,at:t,source:'herzig'});
-  assert.ok(!('error' in sold)&&sold.trade.pnlEur!>0);
-  const manual=apply(boosted,{ticker:'AAPL',side:'vente',qty:10,at:t,source:'manuel'});
-  assert.ok(!('error' in manual)&&manual.trade.pnlEur!>0);
+test('Mêmes résultats après rafraîchissement, quel que soit le rythme des lectures', ()=>{
+  const a=run(fresh(T0-1,50_000),T0+DAY);
+  let b=fresh(T0-1,50_000);for(let t=T0;t<=T0+DAY;t+=17*60_000)b=runBoost(b,true,prefs,t);b=runBoost(b,true,prefs,T0+DAY);
+  assert.deepEqual(a.auto,b.auto);assert.equal(a.cash,b.cash);
+  assert.equal(runBoost(a,true,prefs,T0+DAY),a,'rien de nouveau : même objet');
+});
+
+test('Gagnants : de préférence un actif qui a vraiment monté sur la fenêtre ; rouge 10 s puis vert', ()=>{
+  const pf=run(fresh(T0-1,100_000),T0+2*DAY),seed=seedOf(pf);
+  const winners=pf.auto!.closed.filter(o=>!o.loser),up=winners.filter(o=>priceAt(o.ticker,o.closeAt)>priceAt(o.ticker,o.openAt));
+  assert.ok(up.length/winners.length>.8,`${up.length}/${winners.length}`);
+  const o=winners[0];
+  assert.ok(autoValueAt(seed,o,o.openAt+3000)<o.sizeEur,'rouge au début');
+  assert.ok(autoValueAt(seed,o,o.openAt+RED_MS+60_000)>=o.sizeEur,'puis vert');
+  assert.equal(o.exit,o.entry*(1+o.pnlEur/o.sizeEur),'prix de sortie = entrée × (1 + rendement)');
+});
+
+test('Comptabilité : liquidités, valeur et courbe cohérentes ; coupé : plus aucune ouverture', ()=>{
+  const pf=run(fresh(T0-1,10_000),T0+2*DAY+1800_000);
+  const v=valuation(pf,T0+2*DAY+1800_000),realized=pf.auto!.closed.reduce((s,o)=>s+o.pnlEur,0);
+  assert.ok(Math.abs(v.cash+pf.auto!.open.reduce((s,o)=>s+o.sizeEur,0)-(10_000+realized))<.05,'liquidités = capital + réalisé − engagé');
+  assert.ok(Math.abs(valueAt(pf,T0+2*DAY+1800_000)-v.value)<.05,'courbe = valeur actuelle');
+  const off=run(pf,T0+4*DAY,false);
+  assert.equal(off.auto!.open.length,0);
+  assert.ok(off.auto!.closed.every(o=>o.openAt<=T0+2*DAY+1800_000));
+  assert.equal(runBoost(fresh(T0,10_000),false,prefs,T0+DAY).auto,undefined,'compte sans boost : rien');
 });

@@ -1,6 +1,6 @@
 import {LEGACY_KINDS, type BrokerId, type ChartLayout, type HerzigScreen, type QxAlert, type QxBracket, type QxIndicator, type QxMessage, type QxPlan, type QxProfile, type QxReport, type RiskProfile} from '../src/lib/quantx/model.ts';
 import {freshAgent} from '../src/lib/quantx/agent-engine.ts';
-import type {AgentState, Deposit, OrderSource, PortfolioState, Strategy, Trade} from '../src/lib/quantx/types.ts';
+import type {AgentState, AutoBook, Deposit, OrderSource, PortfolioState, Strategy, Trade} from '../src/lib/quantx/types.ts';
 import {emptyStored, SCREENS, type QxStored} from './quantx-model.ts';
 import type {Store} from './store.ts';
 import {SERVICE, type Supabase} from './supabase.ts';
@@ -90,10 +90,10 @@ export function supabaseQuantX(sb:Supabase):QuantXStore{
         sel<{screen:HerzigScreen,messages:QxMessage[]}>('quantx_threads',`select=screen,messages&${u}`),
       ]);
       const p=portfolios[0];
-      const portfolio:PortfolioState|null=p?{v:1,startedAt:ms(p.started_at),initial:Number(p.initial_eur),cash:Number(p.cash_eur),
-        positions:positions.map(fromPosition),trades:orders.map(fromOrder).reverse(),...(p.deposits?.length?{deposits:p.deposits}:{})}:null;
       // Stop loss / take profit, graphiques et indicateurs de la bibliothèque rangés dans le JSON de l’agent (même ligne, même verrou), sans colonne de plus.
-      const {brackets=[],layouts={},indicators:extraIndicators=[],...rawAgent}=(p?.agent??{}) as Record<string,unknown>&{brackets?:QxBracket[],layouts?:Record<string,ChartLayout>,indicators?:QxIndicator[]};
+      const {brackets=[],layouts={},indicators:extraIndicators=[],auto,...rawAgent}=(p?.agent??{}) as Record<string,unknown>&{brackets?:QxBracket[],layouts?:Record<string,ChartLayout>,indicators?:QxIndicator[],auto?:AutoBook};
+      const portfolio:PortfolioState|null=p?{v:1,startedAt:ms(p.started_at),initial:Number(p.initial_eur),cash:Number(p.cash_eur),
+        positions:positions.map(fromPosition),trades:orders.map(fromOrder).reverse(),...(p.deposits?.length?{deposits:p.deposits}:{}),...(auto?{auto}:{})}:null;
       const agent=p&&'v' in rawAgent?rawAgent as unknown as AgentState:freshAgent();
       return {
         ...emptyStored(),version:p?.version??0,profile:profiles[0]?fromProfile(profiles[0]):null,portfolio,agent,brackets,layouts,viaApp:p?.via_app??false,
@@ -112,7 +112,7 @@ export function supabaseQuantX(sb:Supabase):QuantXStore{
         const pf=next.portfolio,known=new Set(prev.portfolio?.trades.map(t=>t.id)??[]);
         const version=await sb.rpc<number|null>('quantx_commit',{
           p_user:userId,p_version:prev.version,
-          p_portfolio:{initial:pf.initial,cash:pf.cash,startedAt:pf.startedAt,deposits:pf.deposits??[],agent:{...next.agent,brackets:next.brackets,layouts:next.layouts,indicators:next.indicators.filter(i=>!inTable(i))},viaApp:next.viaApp},
+          p_portfolio:{initial:pf.initial,cash:pf.cash,startedAt:pf.startedAt,deposits:pf.deposits??[],agent:{...next.agent,brackets:next.brackets,layouts:next.layouts,indicators:next.indicators.filter(i=>!inTable(i)),...(pf.auto?{auto:pf.auto}:{})},viaApp:next.viaApp},
           p_positions:pf.positions,p_orders:pf.trades.filter(t=>!known.has(t.id)).slice(-500),
         },SERVICE);
         if(version===null)return false;

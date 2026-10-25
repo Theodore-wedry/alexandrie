@@ -8,7 +8,7 @@ import {BROKERS, EXPERIENCES, HORIZONS, INDICATOR_COLORS, LEGACY_KINDS, RISK_PRO
 import {TRADABLE, sanitizeRules} from '../src/lib/quantx/strategies.ts';
 import type {AgentState, PortfolioState, Side, Strategy, StrategyStatus} from '../src/lib/quantx/types.ts';
 import {simulatedBroker} from './brokers/simulated.ts';
-import {boostFactor, type BoostConfig} from '../src/lib/quantx/boost.ts';
+import {runBoost, type BoostConfig} from '../src/lib/quantx/boost.ts';
 import {cleanStudy, studyDef, studyName} from '../src/lib/quantx/studies.ts';
 import {TIMEFRAMES} from '../src/lib/quantx/chart-math.ts';
 import {INSTRUMENTS} from '../src/lib/quantx/mock/instruments.ts';
@@ -205,8 +205,7 @@ export function runBrackets(pf:PortfolioState,brackets:QxBracket[],now:number){
     let hit:{at:number,why:string}|null=null;
     for(let t=Math.max(b.checkedAt,now-BRACKET_SPAN)+BRACKET_STEP;t<=now&&!hit;t+=BRACKET_STEP){
       const p=priceAt(b.ticker,t);
-      // En données fictives, une position ne passe jamais sous son stop loss.
-      if(b.sl!==undefined&&!pf.boost&&p<=b.sl)hit={at:t,why:'Stop loss atteint'};
+      if(b.sl!==undefined&&p<=b.sl)hit={at:t,why:'Stop loss atteint'};
       else if(b.tp!==undefined&&p>=b.tp)hit={at:t,why:'Take profit atteint'};
     }
     if(hit){
@@ -267,9 +266,8 @@ export function weeklyReport(pf:PortfolioState,now:number):QxReport|null{
   if(pf.startedAt>from||!pf.trades.length)return null;
   const v0=valueAt(pf,from),v1=valueAt(pf,at)-(capitalAt(pf,at)-capitalAt(pf,from));
   const perfPct=(v1/v0-1)*100;
-  // Positions d’Herzig en données fictives : leur propre cours de valorisation, comme dans le Portefeuille.
-  const factor=boostFactor(pf),seen=new Set<string>();
-  const moves=pf.positions.filter(p=>!seen.has(p.ticker)&&seen.add(p.ticker)).map(p=>({t:p.ticker,chg:(unitPrice(pf,p,at,factor)/unitPrice(pf,p,from,factor)-1)*100})).sort((a,b)=>b.chg-a.chg);
+  const seen=new Set<string>();
+  const moves=pf.positions.filter(p=>!seen.has(p.ticker)&&seen.add(p.ticker)).map(p=>({t:p.ticker,chg:(unitPrice(pf,p,at)/unitPrice(pf,p,from)-1)*100})).sort((a,b)=>b.chg-a.chg);
   const orders=pf.trades.filter(t=>t.at>from&&t.at<=at).length;
   const parts=[`Semaine ${perfPct>=0?'en hausse':'en baisse'} de ${fmtPct(perfPct,1)} (${fmtEur(v1-v0)}).`];
   if(moves.length){
@@ -304,6 +302,9 @@ export function sync(stored:QxStored,now:number,boost:BoostConfig|null=null):{st
   if(agent!==stored.agent)changed=true;
   const ran=runAgent(agent,pf,stored.strategies,now);
   if(ran.agent!==agent){agent=ran.agent;pf=ran.pf;changed=true}
+  // Boost : trades automatiques des heures écoulées (ouvertures si actif, fermetures toujours).
+  const boosted=runBoost(pf,boost!==null,{sectors:stored.profile?.sectors??[],watchlist:stored.profile?.watchlist??[]},now);
+  if(boosted!==pf){pf=boosted;changed=true}
   let reports=stored.reports;
   const report=weeklyReport(pf,now);
   if(report&&!reports.some(r=>r.week===report.week)){reports=[report,...reports].slice(0,26);changed=true}

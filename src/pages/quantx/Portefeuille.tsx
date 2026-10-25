@@ -1,12 +1,12 @@
 import {useMemo, useRef, useState, type PointerEvent} from 'react';
 import {ArrowDownLeft, ArrowUpRight, Clock3, LineChart, PiggyBank} from 'lucide-react';
 import {agentStats} from '../../lib/quantx/agent-engine';
-import {freshBoost} from '../../lib/quantx/boost';
-import {fmtDayTime, fmtEur, fmtNum, fmtPct, fmtQty, fmtSignedEur, fmtTime} from '../../lib/quantx/format';
+import {autoValueAt, freshBoost, seedOf} from '../../lib/quantx/boost';
+import {fmtDayTime, fmtDuration, fmtEur, fmtNum, fmtPct, fmtQty, fmtSignedEur, fmtTime} from '../../lib/quantx/format';
 import {capitalAt, valuation, valueAt} from '../../lib/quantx/ledger';
 import {classOf, useQuotes} from '../../lib/quantx/marketData';
 import {DAY, instrument} from '../../lib/quantx/mock/sim';
-import {holdingLine, shortName} from '../../lib/quantx/display';
+import {holdingLine, priceOf, shortName} from '../../lib/quantx/display';
 import {qx} from '../../lib/quantx/qx-client';
 import type {QxState} from '../../lib/quantx/model';
 import type {Trade} from '../../lib/quantx/types';
@@ -39,7 +39,9 @@ export function Portefeuille({nav,state}:{nav:(p:string)=>void,state:QxState}){
   const history=[
     ...pf.trades.map(t=>({kind:'trade' as const,at:t.at,t})),
     ...(pf.deposits??[]).map(d=>({kind:'deposit' as const,at:d.at,d})),
+    ...(pf.auto?.closed??[]).map(o=>({kind:'auto' as const,at:o.closeAt,o})),
   ].sort((a,b)=>b.at-a.at);
+  const seed=seedOf(pf),autoOpen=[...(pf.auto?.open??[])].sort((a,b)=>a.closeAt-b.closeAt);
   const active=state.strategies.filter(s=>s.status==='active');
   const plan=state.plans.find(p=>p.status==='actif');
 
@@ -66,13 +68,21 @@ export function Portefeuille({nav,state}:{nav:(p:string)=>void,state:QxState}){
 
     <div className="qx-cols">
       <section aria-label="Positions" className="qx-card qx-col-main" style={{gap:0}}>
-        <div className="qx-card-head" style={{marginBottom:12}}><h2 className="md">Positions</h2><span>{v.rows.length} actif{v.rows.length>1?'s':''} · liquidités {fmtEur(v.cash)}</span></div>
+        <div className="qx-card-head" style={{marginBottom:12}}><h2 className="md">Positions</h2><span>{v.rows.length+autoOpen.length} position{v.rows.length+autoOpen.length>1?'s':''} · liquidités {fmtEur(v.cash)}</span></div>
         {v.rows.map(r=><button key={r.ticker} className="qx-pos" onClick={()=>open(r.ticker)}>
           <AssetLogo symbol={r.ticker} size={44}/>
           <div><b>{instrument(r.ticker).name}</b><small>{holdingLine(r.ticker,r.qty)}</small>{r.reason&&<small className="reason">Herzig : {r.reason}</small>}</div>
           <div><b>{fmtEur(r.valueEur)}</b><Delta value={r.pnlPct} amount={r.pnlEur}/></div>
         </button>)}
-        {!v.rows.length&&<p className="qx-empty">Aucune position pour l’instant. Achète un actif depuis son graphique, lance une stratégie ou laisse Herzig te proposer un plan.</p>}
+        {autoOpen.length>0&&<div className="qx-auto">
+          <div className="qx-auto-head"><b>Positions automatiques</b><span className="qx-badge">Données fictives</span><small>une par heure, revendue 6 h après</small></div>
+          {autoOpen.map(o=>{const val=autoValueAt(seed,o,now),pnl=val-o.sizeEur;return <button key={o.n} className="qx-pos" onClick={()=>open(o.ticker)}>
+            <AssetLogo symbol={o.ticker} size={44}/>
+            <div><b>{instrument(o.ticker).name}</b><small>Ouverte à {fmtTime(o.openAt)} · revente dans {fmtDuration(o.closeAt-now)}</small></div>
+            <div><b>{fmtEur(val)}</b><Delta value={pnl/o.sizeEur*100} amount={pnl}/></div>
+          </button>})}
+        </div>}
+        {!v.rows.length&&!autoOpen.length&&<p className="qx-empty">Aucune position pour l’instant. Achète un actif depuis son graphique, lance une stratégie ou laisse Herzig te proposer un plan.</p>}
       </section>
 
       <div className="qx-col-side">
@@ -98,7 +108,11 @@ export function Portefeuille({nav,state}:{nav:(p:string)=>void,state:QxState}){
 
     <section aria-label="Historique des ordres" className="qx-card" style={{marginTop:24}}>
       <div className="qx-card-head"><h2 className="md">Historique</h2>{history.length>6&&<button className="qx-link" onClick={()=>setAllHistory(x=>!x)}>{allHistory?'Voir moins':`Tout voir (${history.length})`}</button>}</div>
-      {(allHistory?history:history.slice(0,6)).map(h=>h.kind==='trade'?<div key={h.t.id} className="qx-order">
+      {(allHistory?history:history.slice(0,6)).map(h=>h.kind==='auto'?<div key={`a${h.o.n}`} className="qx-order">
+        <AssetLogo symbol={h.o.ticker} size={40}/>
+        <div><b>Trade automatique · {shortName(h.o.ticker)}</b><small>{when(h.o.openAt,now)} → {fmtTime(h.o.closeAt)} · {priceOf(h.o.ticker,h.o.entry)} → {priceOf(h.o.ticker,h.o.exit)} · données fictives</small></div>
+        <strong className={h.o.pnlEur>=0?'qx-delta up':'qx-delta down'}>{fmtSignedEur(h.o.pnlEur)}</strong>
+      </div>:h.kind==='trade'?<div key={h.t.id} className="qx-order">
         <AssetLogo symbol={h.t.ticker} size={40}/>
         <div><b>{h.t.side==='achat'?'Achat':'Vente'} · {fmtQty(h.t.qty)} {shortName(h.t.ticker)}</b><small>{when(h.at,now)} · {SOURCE[h.t.source]}{h.t.pnlEur!==undefined?` · ${fmtSignedEur(h.t.pnlEur)} réalisé`:''}</small></div>
         <strong>{h.t.side==='achat'?'−':'+'}{fmtEur(h.t.side==='achat'?h.t.valueEur+h.t.feeEur:h.t.valueEur-h.t.feeEur)}</strong>

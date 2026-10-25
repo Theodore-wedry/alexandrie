@@ -172,7 +172,7 @@ export async function herzigContext(stored:QxStored,screen:HerzigScreen,chart:Ch
   if(pf){
     const v=valuation(pf,now);
     lines.push(`Portefeuille démo : valeur ${fmtEur(v.value)}, liquidités ${fmtEur(v.cash)}, capital apporté ${fmtEur(v.capital)}, performance ${pct(v.pnlPct)}.`);
-    if(pf.boost)lines.push('Les positions sont valorisées en données fictives (affiché ainsi dans le Portefeuille) : si on te le demande, dis-le clairement.');
+    if(pf.auto?.open.length||pf.boost)lines.push(`Positions automatiques en données fictives (une par heure, revendue 6 h après, affichées ainsi dans le Portefeuille) : ${pf.auto?.open.length??0} ouverte(s), ${fmtEur(v.autoValue)} engagés. Si on te le demande, dis clairement que ce sont des données fictives, pas de vrais gains.`);
     if(v.rows.length)lines.push(`Positions : ${v.rows.map(r=>`${instrument(r.ticker).name} (${r.ticker}) ${fmtNum(r.qty,r.qty%1?4:0)} · ${fmtEur(r.valueEur)} · ${pct(r.pnlPct)}`).join(' ; ')}.`);
   }
   for(const plan of stored.plans.filter(x=>x.status==='actif'))lines.push(`Plan actif « ${plan.title} » : ${plan.slices.map(s=>`${s.pct} % ${s.label}`).join(', ')} ; versement ${fmtEur(plan.monthlyEur,0)} le ${plan.day} du mois ; garde-fou ${plan.guardrailPct} %.`);
