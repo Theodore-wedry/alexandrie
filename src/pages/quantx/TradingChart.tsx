@@ -3,6 +3,7 @@ import {AreaSeries, BarSeries, BaselineSeries, CandlestickSeries, ColorType, Cro
   type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesType, type Time, type UTCTimestamp} from 'lightweight-charts';
 import {Settings2, X as Close} from 'lucide-react';
 import {fmtCompact, fmtEur, fmtNum, fmtPct, fmtQty} from '../../lib/quantx/format';
+import {priceOf} from '../../lib/quantx/display';
 import {instrument} from '../../lib/quantx/mock/sim';
 import type {ChartPoint, Drawing} from '../../lib/quantx/model';
 import {computeStudy, studyDef, studyName, UP, DOWN, type Out} from '../../lib/quantx/studies';
@@ -50,7 +51,7 @@ function segDist(px:number,py:number,ax:number,ay:number,bx:number,by:number){
 
 type Drag={which:'sl'|'tp',price:number};
 
-export function TradingChart({candles,ticker,tf,type,studies,signals,tool,onToolDone,drawings,onDrawings,onStudyEdit,onStudyRemove,position=null,onLevels,onPreview,readOnly=false}:ChartEngineProps){
+export function TradingChart({candles,ticker,tf,type,studies,signals,tool,onToolDone,drawings,onDrawings,onStudyEdit,onStudyRemove,position=null,onLevels,onPreview,quote=null,live=false,readOnly=false}:ChartEngineProps){
   const host=useRef<HTMLDivElement>(null),svgRef=useRef<SVGSVGElement>(null);
   type Bound={id:string,series:ISeriesApi<SeriesType>[],hist?:ISeriesApi<'Histogram'>};
   const api=useRef<{chart:IChartApi,main:ISeriesApi<SeriesType>,bound:Bound[],markers:ISeriesMarkersPluginApi<Time>}|null>(null);
@@ -79,6 +80,7 @@ export function TradingChart({candles,ticker,tf,type,studies,signals,tool,onTool
     });
     const main=addMain(chart,type);
     main.setData(mainData(candles,type));
+    shape.current={first:candles[0].t,len:candles.length};
     if(type==='baseline')(main as ISeriesApi<'Baseline'>).applyOptions({baseValue:{type:'price',price:candles[Math.max(0,candles.length-130)].c}});
     const quiet={priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false};
     const bound:Bound[]=[];
@@ -136,10 +138,15 @@ export function TradingChart({candles,ticker,tf,type,studies,signals,tool,onTool
     return()=>{for(const l of levels)try{a.main.removePriceLine(l)}catch{}};
   },[calc,structure]);
 
-  // Cotation en direct : la dernière bougie suit le prix sans tout redessiner.
+  // Cotation en direct : la dernière bougie suit le prix sans tout redessiner ; si la série a changé (vrais cours arrivés), tout est rechargé.
+  const shape=useRef({first:candles[0]?.t,len:candles.length});
   useEffect(()=>{
     const a=api.current;if(!a||!candles.length)return;
-    try{const d=mainData(candles.slice(-2),type);a.main.update(d[d.length-1] as never)}catch{}
+    const prev=shape.current;shape.current={first:candles[0].t,len:candles.length};
+    try{
+      if(prev.first!==candles[0].t||Math.abs(prev.len-candles.length)>1)a.main.setData(mainData(candles,type));
+      else{const d=mainData(candles.slice(-2),type);a.main.update(d[d.length-1] as never)}
+    }catch{a.main.setData(mainData(candles,type))}
   },[candles,type]);
 
   /* ───────── Coordonnées ───────── */
@@ -281,12 +288,14 @@ export function TradingChart({candles,ticker,tf,type,studies,signals,tool,onTool
   };
   const renderPosition=()=>{
     if(!position)return null;
+    // Étiquettes gardées dans le graphique (collées au bord) quand le niveau est hors champ : les poignées restent atteignables.
+    const pin=(y:number)=>Math.min(Math.max(y,12),H-12);
     const yE=Y(position.entry),pnl=position.pnlAt(last),col=pnl>=0?UP:DOWN;
     const lines=(['sl','tp'] as const).map(w=>{const price=drag?.which===w?drag.price:position[w];return price===undefined?null:{w,price}}).filter(Boolean) as {w:'sl'|'tp',price:number}[];
     const tag=`Position · ${fmtQty(position.qty)} · ${pnl>=0?'+':'−'}${fmtEur(Math.abs(pnl))}`,tw=tag.length*6.2+16;
     return <g className="qx-pos-lines">
       <line x1={0} x2={W} y1={yE} y2={yE} stroke={C.entry} strokeWidth={1} strokeDasharray="2 3"/>
-      <g transform={`translate(8,${yE-11})`}>
+      <g transform={`translate(${Math.round(Math.max(8,W*.36))},${pin(yE)-11})`}>
         <rect width={tw} height={22} rx={11} fill="#1E1E21" stroke={col} strokeOpacity={.7}/>
         <text x={10} y={15} fill={col} fontSize={11} fontWeight={600}>{tag}</text>
         {!readOnly&&position.sl===undefined&&!(drag?.which==='sl')&&<g className="qx-handle" transform={`translate(${tw+6},0)`} onPointerDown={e=>startDrag('sl',e)}>
@@ -298,7 +307,7 @@ export function TradingChart({candles,ticker,tf,type,studies,signals,tool,onTool
         return <g key={w}>
           <line x1={0} x2={W} y1={y} y2={y} stroke={c} strokeWidth={dragging?2:1.5} strokeDasharray="6 4"/>
           {!readOnly&&<line className="qx-handle-line" x1={0} x2={W} y1={y} y2={y} stroke="transparent" strokeWidth={12} onPointerDown={e=>startDrag(w,e)}/>}
-          <g transform={`translate(${Math.max(8,W-tw2-46)},${y-11})`}>
+          <g transform={`translate(${Math.max(8,W-tw2-46)},${pin(y)-11})`}>
             <rect className={readOnly?'':'qx-handle'} width={tw2} height={22} rx={11} fill="#1E1E21" stroke={c} onPointerDown={e=>startDrag(w,e)}/>
             <text x={10} y={15} fill={c} fontSize={11} fontWeight={600} style={{pointerEvents:'none'}}>{t}</text>
             {!readOnly&&!dragging&&<g className="qx-handle" transform={`translate(${tw2+6},0)`} onPointerDown={e=>{e.stopPropagation();onLevels?.({sl:w==='sl'?null:position.sl??null,tp:w==='tp'?null:position.tp??null})}}>
@@ -323,6 +332,10 @@ export function TradingChart({candles,ticker,tf,type,studies,signals,tool,onTool
     <div className="qx-watermark" aria-hidden="true">{inst.label} · {tf}</div>
     <div ref={host} className="qx-chart-canvas" role="img" aria-label={`Graphique ${inst.name}, unité ${tf}`}/>
     {x&&<div className="qx-ohlc" aria-live="off">
+      {(()=>{const q=quote??{price:candles[candles.length-1].c,change:0,changePct:0};const up=q.change>=0;
+        return <div className="qx-chart-quote"><strong>{priceOf(ticker,q.price)}</strong>
+          {quote&&<span className={up?'up':'down'}>{up?'+':'−'}{fmtP(Math.abs(q.change))} ({fmtPct(q.changePct)}) aujourd’hui</span>}
+          <small className={live?'live':''}>{live?'Temps réel · Binance':'Cours simulé'}</small></div>})()}
       <div><b>{inst.name} · {tf} · {cur}</b>
         <span>O <span className={dir}>{fmtP(x.o)}</span></span><span>H <span className={dir}>{fmtP(x.h)}</span></span>
         <span>B <span className={dir}>{fmtP(x.l)}</span></span><span>C <span className={dir}>{fmtP(x.c)}</span></span>

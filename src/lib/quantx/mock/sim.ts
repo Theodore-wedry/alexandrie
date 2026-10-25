@@ -1,5 +1,6 @@
 import {INSTRUMENTS, SIM} from './instruments.ts';
 import {isEarlyClose, isHoliday} from '../calendar.ts';
+import {liveBars, liveDaily, livePrice, liveQuote} from '../live.ts';
 import type {Candle, History, Instrument, KeyFigures, MarketId, MarketPhase, MarketStatus, Quote, Range} from '../types.ts';
 
 /**
@@ -8,6 +9,7 @@ import type {Candle, History, Instrument, KeyFigures, MarketId, MarketPhase, Mar
  * Chaque séance relie la clôture de la veille à celle du jour par un pont brownien minute par minute ;
  * les rendements quotidiens mêlent un facteur de marché commun (les indices et leurs valeurs bougent ensemble),
  * une part propre à l’actif, des tendances de quelques semaines et, de temps en temps, une séance agitée.
+ * Exception : BTC, ETH et SOL prennent leurs vrais cours Binance dès qu’ils sont chargés (live.ts).
  */
 export const DAY=86_400_000;
 export const MIN=60_000;
@@ -160,6 +162,8 @@ function intraday(ticker:string,day:number):Intraday{
 
 /** Cours d’un actif à un instant donné. */
 export function priceAt(ticker:string,t:number){
+  // Cryptos : vrai cours Binance quand il est chargé (live.ts).
+  const live=livePrice(ticker,t);if(live!==null)return live;
   const m=instrument(ticker).market,{day,minute}=local(m,t);
   if(!isTrading(m,day))return closeOf(ticker,day);
   const {L}=intraday(ticker,day),i=Math.min(1439,Math.floor(minute)),f=minute-i;
@@ -170,6 +174,7 @@ export function priceAt(ticker:string,t:number){
 export const toEur=(value:number,currency:'EUR'|'USD',t:number)=>currency==='EUR'?value:value/priceAt('EURUSD',t);
 
 export function quoteAt(ticker:string,t:number):Quote{
+  const live=liveQuote(ticker,t);if(live)return live;
   const m=instrument(ticker).market,sd=sessionDay(m,t),{day,minute}=local(m,t);
   const prevClose=closeOf(ticker,prevTrading(m,sd)),price=priceAt(ticker,t);
   const {L,V}=intraday(ticker,sd),s0=firstMinute(m);
@@ -184,6 +189,7 @@ export function quoteAt(ticker:string,t:number):Quote{
 
 /** Bougies de `barMin` minutes entre deux instants ; `partial` garde la bougie en cours de formation. */
 export function bars(ticker:string,from:number,to:number,barMin:number,partial=false):Candle[]{
+  const live=liveBars(ticker,from,to,barMin);if(live)return partial?live:live.filter(c=>c.t+barMin*60e3<=to);
   const m=instrument(ticker).market,out:Candle[]=[];
   const a=local(m,from).day,b=local(m,to).day;
   for(let day=a;day<=b;day++){
@@ -204,6 +210,7 @@ export function bars(ticker:string,from:number,to:number,barMin:number,partial=f
 
 /** Bougies quotidiennes : `count` séances jusqu’à celle de l’instant `to` (en cours comprise). */
 export function dailyBars(ticker:string,count:number,to:number):Candle[]{
+  const live=liveDaily(ticker,count,to);if(live)return live;
   const m=instrument(ticker).market,days:number[]=[];
   for(let d=sessionDay(m,to);days.length<count;d=prevTrading(m,d))days.unshift(d);
   const current=days.at(-1)!,p=SIM[ticker];

@@ -3,10 +3,11 @@ import {candlesFor, type Timeframe} from './chart-math';
 import {INSTRUMENTS} from './mock/instruments';
 import {DAY, bars, dailyBars, instrument, local, quoteAt, sessionDay, statusOf, utcOf} from './mock/sim';
 import {newsAt} from './news';
+import {onLive, refreshLive} from './live';
 import type {Candle, Instrument, MarketStatus, NewsItem, Quote} from './types';
 
 /**
- * Service unique des données de marché de QuantX. Aujourd’hui : simulation déterministe calculée dans le navigateur (mock/sim.ts).
+ * Service unique des données de marché de QuantX. Cryptos : vrais cours Binance (live.ts) ; actions et indices : simulation déterministe (mock/sim.ts).
  * Pour de vraies données, remplacer le corps de ces fonctions par des appels API (ou un flux WebSocket pour `startLive`) :
  * les écrans n’utilisent que ces signatures.
  */
@@ -29,11 +30,12 @@ export function searchAssets(q:string,limit=8){
 
 const quotesStore=createStore<Record<string,Quote>>({});
 let users=0,timer:ReturnType<typeof setInterval>|undefined;
-function tick(){const now=Date.now();quotesStore.set(Object.fromEntries(INSTRUMENTS.map(i=>[i.ticker,quoteAt(i.ticker,now)])))}
-/** Démarre le flux de cotations (une mise à jour toutes les 2 s) ; renvoie la fonction d’arrêt. Partagé entre composants. */
+let stopLive:(()=>void)|undefined;
+function tick(){const now=Date.now();quotesStore.set(Object.fromEntries(INSTRUMENTS.map(i=>[i.ticker,quoteAt(i.ticker,now)])));void refreshLive().catch(()=>{})}
+/** Démarre le flux de cotations (une mise à jour toutes les 2 s, vrais cours crypto toutes les 15 s) ; renvoie la fonction d’arrêt. Partagé entre composants. */
 export function startLive(){
-  if(users++===0){tick();timer=setInterval(tick,2000)}
-  return()=>{if(--users===0){clearInterval(timer);timer=undefined}};
+  if(users++===0){tick();timer=setInterval(tick,2000);stopLive=onLive(()=>{const now=Date.now();quotesStore.set(Object.fromEntries(INSTRUMENTS.map(i=>[i.ticker,quoteAt(i.ticker,now)])))})}
+  return()=>{if(--users===0){clearInterval(timer);timer=undefined;stopLive?.()}};
 }
 export const useQuotes=()=>useStore(quotesStore);
 export const currentQuotes=()=>quotesStore.get();

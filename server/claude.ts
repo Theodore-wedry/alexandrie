@@ -9,6 +9,7 @@ import {createStore} from './store.ts';
 import {sdkClient} from './llm.ts';
 import {pricingFrom} from './openmind-pricing.ts';
 import {quantxAccountsFrom, quantxBoostFrom} from './quantx-access.ts';
+import {refreshLive} from '../src/lib/quantx/live.ts';
 import {createSupabase, supabaseConfigFrom} from './supabase.ts';
 import {createDataStore} from './supabase-store.ts';
 import {createSupabaseAdmin} from './admin-supabase.ts';
@@ -63,6 +64,7 @@ export function claudeApi():Plugin{
       quantx:()=>quantxAccountsFrom(read),
       // Données fictives des positions d’Herzig (QUANTX_BOOST, coupé par défaut).
       quantxBoost:()=>quantxBoostFrom(read),
+      marketFeed:()=>refreshLive(),
       // Logos des actifs sans fichier fourni : clé du fournisseur (LOGO_DEV_KEY), lue par le serveur seulement.
       logoKey:()=>read('LOGO_DEV_KEY'),
     });

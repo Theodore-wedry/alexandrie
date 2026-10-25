@@ -59,6 +59,8 @@ export type ApiDeps={store:Store,auth:AuthEnv,apiKey:()=>string,client:(key:stri
   quantx?:()=>string[],
   /** Données fictives des positions d’Herzig (QUANTX_BOOST), null : coupé. */
   quantxBoost?:()=>QuantXBoost|null,
+  /** Vrais cours des cryptos (Binance, src/lib/quantx/live.ts) rafraîchis avant chaque lecture QuantX ; absent : cours simulés (tests). */
+  marketFeed?:()=>Promise<void>,
   /** Clé du fournisseur de logos (LOGO_DEV_KEY) et requêtes vers lui (remplaçables dans les tests). */
   logoKey?:()=>string,logoFetch?:typeof fetch,
   /** Tarifs d’OpenMind ; absent : aucun compte concerné. */
@@ -294,6 +296,7 @@ export function createApi(deps:ApiDeps){
   /** Herzig : consignes et contexte construits ici à partir des données du serveur, outils de l’écran demandé. */
   async function herzigFor(user:QxUser,body:ChatBody){
     const q=body.quantx??{},screen=(SCREENS as unknown[]).includes(q.screen)?q.screen as HerzigScreen:'herzig';
+    await deps.marketFeed?.().catch(()=>undefined);
     const t=now().getTime(),boost=boostOf(user),synced=sync(await quantxStore.load(user.id),t,boost).stored;
     // Herzig lit les mêmes chiffres que le Portefeuille.
     const stored={...synced,portfolio:synced.portfolio&&withBoost(synced.portfolio,boost)},cash=stored.portfolio?.cash??CAPITAL;
@@ -322,6 +325,8 @@ export function createApi(deps:ApiDeps){
       res.end(l.body);return true;
     }
     const user=await quantxUser(req,res);
+    // Cours à jour avant tout calcul (ordres, stops, valorisation) ; en cas d’échec, le dernier cours connu ou la simulation.
+    await deps.marketFeed?.().catch(()=>undefined);
     const done=async(change?:(s:QxStored,t:number)=>QxStored|Promise<QxStored>,extra:Record<string,unknown>={})=>(send(res,200,{state:await quantxMutate(user,change),...extra}),true);
     const body=async()=>method==='GET'||method==='DELETE'?{}:await readBody(req) as Record<string,unknown>;
     const item=/^\/api\/quantx\/(strategies|indicators|alerts|plans|accounts|threads)\/([A-Za-z0-9-]{1,64})$/.exec(url);

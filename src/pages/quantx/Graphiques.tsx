@@ -13,6 +13,7 @@ import {instrument, priceAt, toEur} from '../../lib/quantx/mock/sim';
 import {INSTRUMENTS} from '../../lib/quantx/mock/instruments';
 import type {AlertKind, Drawing, HerzigAction, QxIndicator, QxState} from '../../lib/quantx/model';
 import {currentQx, qx} from '../../lib/quantx/qx-client';
+import {isLive, liveVersion, loadLive, onLive, type Interval} from '../../lib/quantx/live';
 import {priceOf} from '../../lib/quantx/display';
 import {CATEGORIES, STUDIES, STUDY_COLORS, studyDef, studyName, type StudyInstance} from '../../lib/quantx/studies';
 import {alertLabel} from './QuantX';
@@ -36,6 +37,8 @@ const ALERT_KINDS:{id:AlertKind,label:string}[]=[{id:'rsi_below',label:'RSI 14 s
 /** Préférences d’affichage gardées dans ce navigateur (unité, type, onglets, panneau d’Herzig) : de simples conforts. */
 function local<T>(key:string,fallback:T):T{try{const v=localStorage.getItem(`qx-${key}`);return v?JSON.parse(v) as T:fallback}catch{return fallback}}
 function keep(key:string,value:unknown){try{localStorage.setItem(`qx-${key}`,JSON.stringify(value))}catch{}}
+/** Série Binance de chaque unité (la semaine se construit depuis les jours). */
+const INTERVAL_OF:Record<Timeframe,Interval>={'1m':'1m','5m':'5m','15m':'15m','30m':'30m','1H':'1h','2H':'2h','4H':'4h','1J':'1d','1S':'1d'};
 const known=(t:string|null)=>!!t&&INSTRUMENTS.some(i=>i.ticker===t);
 
 /** Indicateur de « Mes indicateurs » posé sur le graphique. */
@@ -82,8 +85,13 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
   useEffect(()=>{if(!big)return;const key=(e:KeyboardEvent)=>{if(e.key==='Escape')setBig(false)};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[big]);
   // Nouvelles bougies : toutes les 20 s en unités de minutes, toutes les 2 min sinon.
   useEffect(()=>{const t=setInterval(()=>setTick(x=>x+1),['1J','1S'].includes(tf)?120_000:20_000);return()=>clearInterval(t)},[tf]);
-  const candles=useMemo(()=>candlesFor(ticker,tf,Date.now()),[ticker,tf,tick]);
-  const splitCandles=useMemo(()=>split?candlesFor(split,tf,Date.now()):[],[split,tf,tick]);
+  // Cryptos : vraies bougies Binance de l’unité affichée, redessinées à chaque nouvelle série reçue.
+  const [liveV,setLiveV]=useState(liveVersion());
+  useEffect(()=>onLive(()=>setLiveV(liveVersion())),[]);
+  useEffect(()=>{for(const t of [ticker,split])if(t&&isLive(t))void loadLive(t,INTERVAL_OF[tf]).catch(()=>{})},[ticker,split,tf,tick]);
+  const candles=useMemo(()=>candlesFor(ticker,tf,Date.now()),[ticker,tf,tick,liveV]);
+  const splitCandles=useMemo(()=>split?candlesFor(split,tf,Date.now()):[],[split,tf,tick,liveV]);
+  const real=(t:string)=>isLive(t)&&quotes[t]!==undefined&&liveV>0;
 
   /* ───────── Graphique enregistré par actif (indicateurs et tracés), côté serveur ───────── */
   const [studies,setStudies]=useState<StudyInstance[]>(()=>state.layouts[ticker]?.studies??[]);
@@ -222,19 +230,19 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
           </div>
           <div className="qx-chart-area">
             <div className={split?'qx-split':'qx-single'}>
-              <TradingChart key={`${ticker}-${tf}-${fit}`} candles={candles} ticker={ticker} tf={tf} studies={studies} type={type}
+              <TradingChart key={`${ticker}-${tf}-${fit}-${real(ticker)?'r':'s'}`} candles={candles} quote={quotes[ticker]} live={real(ticker)} ticker={ticker} tf={tf} studies={studies} type={type}
                 tool={tool} onToolDone={()=>setTool('cross')} drawings={drawings} onDrawings={saveDrawings} signals={strategySignals}
                 onStudyEdit={setEditing} onStudyRemove={removeStudy} position={position} onLevels={l=>void setLevels(l)} onPreview={setPreview}/>
               {split&&<div className="qx-split-second">
                 <select className="qx-split-pick" aria-label="Actif du second graphique" value={split} onChange={e=>setSplit(e.target.value)}>
                   {[...new Set([...shownTabs,split,'BTC','NVDA','CAC40','SPX','ETH'])].filter(t=>t!==ticker).map(t=><option key={t} value={t}>{instrument(t).name}</option>)}
                 </select>
-                <TradingChart key={`${split}-${tf}-${fit}`} candles={splitCandles} ticker={split} tf={tf} type={type} studies={state.layouts[split]?.studies??[]}
+                <TradingChart key={`${split}-${tf}-${fit}-${real(split)?'r':'s'}`} candles={splitCandles} quote={quotes[split]} live={real(split)} ticker={split} tf={tf} type={type} studies={state.layouts[split]?.studies??[]}
                   tool="cross" onToolDone={()=>{}} drawings={state.layouts[split]?.drawings??[]} onDrawings={()=>{}} signals={[]} readOnly/>
               </div>}
             </div>
             <div className="qx-attrib">
-              <span>{strategy?<span className="qx-signals-note">Signaux de « {strategy.name} » sur son test de 6 mois : flèche verte = achat, rouge = vente.</span>:`${inst.name} · cotation en ${inst.currency==='USD'?'dollars ($)':'euros (€)'} · cours simulés de démonstration`}</span>
+              <span>{strategy?<span className="qx-signals-note">Signaux de « {strategy.name} » sur son test de 6 mois : flèche verte = achat, rouge = vente.</span>:`${inst.name} · cotation en ${inst.currency==='USD'?'dollars ($)':'euros (€)'} · ${real(ticker)?'vrais cours Binance (BTC/USDT…), positions en démo':'cours simulés de démonstration'}`}</span>
               <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">Charting by TradingView</a>
             </div>
           </div>

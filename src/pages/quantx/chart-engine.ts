@@ -1,7 +1,7 @@
 import type {Timeframe} from '../../lib/quantx/chart-math';
 import type {Drawing} from '../../lib/quantx/model';
 import type {StudyInstance} from '../../lib/quantx/studies';
-import type {Candle} from '../../lib/quantx/types';
+import type {Candle, Quote} from '../../lib/quantx/types';
 
 /**
  * Contrat du moteur de graphique de QuantX. L’écran Graphiques ne parle qu’à ce contrat :
@@ -29,6 +29,8 @@ export type ChartEngineProps={
   onLevels?:(levels:{sl:number|null,tp:number|null})=>void,
   /** Niveau en cours de glisser (null à la fin), pour l’afficher en direct ailleurs. */
   onPreview?:(drag:{which:'sl'|'tp',price:number}|null)=>void,
+  /** Cotation affichée en haut du graphique ; `live` : vrai cours (sinon cours simulé). */
+  quote?:Quote|null,live?:boolean,
   /** Second graphique de la grille : affichage seul. */
   readOnly?:boolean,
 };
