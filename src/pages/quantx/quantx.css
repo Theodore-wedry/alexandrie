@@ -180,10 +180,14 @@
 .qx-hero>p{margin:0;font-size:15px;font-weight:500}
 .qx-hero>p em{color:var(--qx-muted);font-weight:400;font-style:normal}
 .qx-curve{margin-top:20px;position:relative}
-.qx-curve svg{display:block;width:100%;height:150px;overflow:visible}
+.qx-curve-box{position:relative;width:100%;touch-action:pan-y}
+.qx-curve svg{display:block;width:100%;height:170px;overflow:visible}
+.qx-curve-base{font-size:11px;fill:var(--qx-faint);font-family:Geist,system-ui,sans-serif}
 .qx-curve-tip{position:absolute;top:-8px;transform:translateX(-50%);background:var(--qx-raised);border:1px solid var(--qx-line-2);border-radius:10px;padding:6px 10px;font-size:12px;white-space:nowrap;pointer-events:none}
 .qx-curve-tip b{display:block;font-size:13px;font-weight:600}
-.qx-curve-tip span{color:var(--qx-muted)}
+.qx-curve-tip span{display:block;color:var(--qx-muted)}
+.qx-curve-tip .qx-delta.up{color:var(--qx-up)}.qx-curve-tip .qx-delta.down{color:var(--qx-down)}
+.qx-curve-tip em{display:block;margin-top:2px;font-style:normal;color:var(--qx-text-2)}
 .qx-periods{display:flex;justify-content:flex-end;margin-top:10px}
 .qx-periods .qx-pills>button{min-width:44px}
 .qx-actions{display:flex;flex-wrap:wrap;gap:20px}

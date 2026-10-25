@@ -1,4 +1,4 @@
-import {useMemo, useRef, useState, type PointerEvent} from 'react';
+import {useEffect, useMemo, useRef, useState, type PointerEvent} from 'react';
 import {ArrowDownLeft, ArrowUpRight, Clock3, LineChart, PiggyBank} from 'lucide-react';
 import {agentStats} from '../../lib/quantx/agent-engine';
 import {autoValueAt, freshBoost, seedOf} from '../../lib/quantx/boost';
@@ -52,6 +52,7 @@ export function Portefeuille({nav,state}:{nav:(p:string)=>void,state:QxState}){
         <div className="qx-hero">
           <span>Portefeuille démo · EUR{pf.boost?' · données fictives':''}</span>
           <strong>{whole}<small>,{cents}</small></strong>
+          <p className={v.dayPnl>=0?'qx-delta up':'qx-delta down'}>{fmtSignedEur(v.dayPnl)} ({fmtPct(v.dayPct)}) <em>aujourd’hui</em></p>
           <p className={v.pnl>=0?'qx-delta up':'qx-delta down'}>{fmtSignedEur(v.pnl)} ({fmtPct(v.pnlPct)}) <em>depuis le début</em></p>
         </div>
         <div className="qx-actions" aria-label="Actions rapides" role="group">
@@ -150,42 +151,78 @@ function when(t:number,now:number){
   return d===0?`Aujourd’hui ${fmtTime(t)}`:d===1?`Hier ${fmtTime(t)}`:dayFmt.format(t);
 }
 
-/** Courbe de la valeur du portefeuille (versements retirés : elle montre la performance, pas les apports). */
+/** Pas des points selon la période : 5 min sur un jour, une heure sur une semaine, un jour au-delà (aucun lissage). */
+const stepFor=(span:number)=>span<=DAY*1.01?300_000:span<=7*DAY*1.01?3_600_000:DAY;
+type Mark={t:number,v:number,text:string,up:boolean};
+
+/**
+ * Courbe de la valeur du portefeuille (versements retirés : elle montre la performance, pas les apports), au-dessus (vert)
+ * ou au-dessous (rouge) du capital de départ, avec réticule précis et marqueurs des ordres.
+ */
 function Curve({state,period,now,value}:{state:QxState,period:Period,now:number,value:number}){
   const pf=state.portfolio;
   const slot=Math.floor(now/60_000);
-  const points=useMemo(()=>{
-    const from=Math.max(pf.startedAt,period==='Tout'?pf.startedAt:now-SPAN[period]),span=Math.max(now-from,60_000),n=90;
-    return Array.from({length:n},(_,i)=>{const t=from+span*i/(n-1);return {t,v:valueAt(pf,t)-(capitalAt(pf,t)-pf.initial)}});
+  const perf=(t:number)=>valueAt(pf,t)-(capitalAt(pf,t)-pf.initial);
+  const {points,marks}=useMemo(()=>{
+    const from=Math.max(pf.startedAt,period==='Tout'?pf.startedAt:now-SPAN[period]),span=Math.max(now-from,60_000),step=stepFor(span);
+    const ts:number[]=[];for(let t=Math.ceil(from/step)*step;t<now;t+=step)ts.push(t);
+    if(!ts.length||ts[0]>from)ts.unshift(from);
+    const points=ts.map(t=>({t,v:perf(t)}));
+    // Ordres sur la période ; trades automatiques seulement sur un jour ou une semaine (sinon trop nombreux).
+    const fine=span<=7*DAY*1.01,marks:Mark[]=[
+      ...pf.trades.filter(t=>t.at>=from).map(t=>({t:t.at,text:`${t.side==='achat'?'Achat':'Vente'} · ${fmtQty(t.qty)} ${shortName(t.ticker)}${t.pnlEur!==undefined?` · ${fmtSignedEur(t.pnlEur)}`:''}`,up:t.side==='achat'||(t.pnlEur??0)>=0})),
+      ...(fine?(pf.auto?.closed??[]).concat(pf.auto?.open??[]).flatMap(o=>[
+        ...(o.openAt>=from?[{t:o.openAt,text:`Ouverture auto · ${shortName(o.ticker)} · ${fmtEur(o.sizeEur,0)}`,up:true}]:[]),
+        ...(o.closeAt>=from&&o.closeAt<=now?[{t:o.closeAt,text:`Clôture auto · ${shortName(o.ticker)} · ${fmtSignedEur(o.pnlEur)}`,up:o.pnlEur>=0}]:[]),
+      ]):[]),
+    ].map(m=>({...m,v:perf(m.t)}));
+    return {points,marks};
   },[pf,period,slot]);
-  points[points.length-1]={t:now,v:value-(capitalAt(pf,now)-pf.initial)};
+  const all=[...points,{t:now,v:value-(capitalAt(pf,now)-pf.initial)}];
+  const box=useRef<HTMLDivElement>(null);
+  const [W,setW]=useState(1000);
+  useEffect(()=>{const el=box.current;if(!el)return;const ro=new ResizeObserver(([e])=>setW(Math.max(200,e.contentRect.width)));ro.observe(el);return()=>ro.disconnect()},[]);
   const [hover,setHover]=useState<number|null>(null);
-  const box=useRef<SVGSVGElement>(null);
-  const W=1136,H=150,lo=Math.min(...points.map(p=>p.v)),hi=Math.max(...points.map(p=>p.v)),pad=(hi-lo)*.12||Math.max(1,hi*.002);
-  const x=(i:number)=>i/(points.length-1)*W,y=(v:number)=>H-((v-lo+pad)/(hi-lo+2*pad))*H;
-  const d=smooth(points.map((p,i)=>[x(i),y(p.v)]));
-  const move=(e:PointerEvent<SVGSVGElement>)=>{const r=box.current!.getBoundingClientRect();setHover(Math.max(0,Math.min(points.length-1,Math.round((e.clientX-r.left)/r.width*(points.length-1)))))};
-  const h=hover!==null?points[hover]:null,first=points[0].v;
-  const label=`Valeur du portefeuille, ${period==='Tout'?'depuis le début':`sur ${period}`} : ${fmtPct((points[points.length-1].v/first-1)*100)}`;
+  const H=170,t0=all[0].t,t1=all[all.length-1].t,base=pf.initial;
+  const vals=all.map(p=>p.v),lo=Math.min(base,...vals),hi=Math.max(base,...vals),pad=(hi-lo)*.12||Math.max(1,hi*.002);
+  const x=(t:number)=>(t-t0)/Math.max(1,t1-t0)*W,y=(v:number)=>H-((v-lo+pad)/(hi-lo+2*pad))*H,yb=y(base);
+  const line=all.map((p,i)=>`${i?'L':'M'}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' ');
+  const area=`${line} L${x(t1).toFixed(1)} ${yb.toFixed(1)} L${x(t0).toFixed(1)} ${yb.toFixed(1)} Z`;
+  const move=(e:PointerEvent<HTMLDivElement>)=>{
+    const r=box.current!.getBoundingClientRect(),t=t0+(e.clientX-r.left)/r.width*(t1-t0);
+    let best=0;for(let i=1;i<all.length;i++)if(Math.abs(all[i].t-t)<Math.abs(all[best].t-t))best=i;
+    setHover(best);
+  };
+  const h=hover!==null?all[hover]:null,first=all[0].v;
+  const mark=h?marks.find(m=>Math.abs(x(m.t)-x(h.t))<8):null;
+  const id=`qx-c${period}`;
+  const label=`Valeur du portefeuille, ${period==='Tout'?'depuis le début':`sur ${period}`} : ${fmtPct((all[all.length-1].v/first-1)*100)}`;
   return <section aria-label="Évolution" className="qx-curve">
-    <svg ref={box} role="img" aria-label={label} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onPointerMove={move} onPointerLeave={()=>setHover(null)}>
-      <line x1="0" y1={y(first)} x2={W} y2={y(first)} stroke="rgba(255,255,255,0.08)" strokeDasharray="4 6" vectorEffect="non-scaling-stroke"/>
-      <path d={d} fill="none" stroke="var(--qx-text)" strokeWidth="2.5" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
-      {h&&<line x1={x(hover!)} x2={x(hover!)} y1="0" y2={H} stroke="rgba(255,255,255,0.25)" strokeDasharray="3 4" vectorEffect="non-scaling-stroke"/>}
-    </svg>
-    {h&&<div className="qx-curve-tip" style={{left:`${hover!/(points.length-1)*100}%`}}><b>{fmtEur(h.v)}</b><span>{fmtDayTime(h.t)}</span></div>}
+    <div ref={box} className="qx-curve-box" onPointerMove={move} onPointerLeave={()=>setHover(null)}>
+      <svg role="img" aria-label={label} width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
+        <defs>
+          <clipPath id={`${id}-up`}><rect x={0} y={-10} width={W} height={Math.max(0,yb+10)}/></clipPath>
+          <clipPath id={`${id}-down`}><rect x={0} y={yb} width={W} height={Math.max(0,H-yb+10)}/></clipPath>
+        </defs>
+        <line x1={0} x2={W} y1={yb} y2={yb} stroke="rgba(255,255,255,0.22)" strokeDasharray="4 5"/>
+        <text x={W-4} y={yb-6} textAnchor="end" className="qx-curve-base">Capital de départ · {fmtEur(base,0)}</text>
+        {(['up','down'] as const).map(side=><g key={side} clipPath={`url(#${id}-${side})`}>
+          <path d={area} fill={side==='up'?'var(--qx-up)':'var(--qx-down)'} fillOpacity={.1}/>
+          <path d={line} fill="none" stroke={side==='up'?'var(--qx-up)':'var(--qx-down)'} strokeWidth={2} strokeLinejoin="round"/>
+        </g>)}
+        {marks.map((m,k)=><circle key={k} cx={x(m.t)} cy={y(m.v)} r={3.2} fill="var(--qx-card)" stroke={m.up?'var(--qx-up)':'var(--qx-down)'} strokeWidth={1.6}/>)}
+        {h&&<><line x1={x(h.t)} x2={x(h.t)} y1={0} y2={H} stroke="rgba(255,255,255,0.3)" strokeDasharray="3 4"/>
+          <line x1={0} x2={W} y1={y(h.v)} y2={y(h.v)} stroke="rgba(255,255,255,0.12)" strokeDasharray="3 4"/>
+          <circle cx={x(h.t)} cy={y(h.v)} r={4.5} fill={h.v>=base?'var(--qx-up)':'var(--qx-down)'} stroke="var(--qx-card)" strokeWidth={2}/></>}
+      </svg>
+      {h&&<div className="qx-curve-tip" style={{left:Math.min(Math.max(x(h.t),90),W-90)}}>
+        <b>{fmtEur(h.v)}</b>
+        <span>{fmtDayTime(h.t)}</span>
+        <span className={h.v-first>=0?'qx-delta up':'qx-delta down'}>{fmtSignedEur(h.v-first)} ({fmtPct((h.v/first-1)*100)}) sur la période</span>
+        {mark&&<em>{mark.text}</em>}
+      </div>}
+    </div>
   </section>;
-}
-
-/** Courbe lissée (Catmull-Rom convertie en courbes de Bézier). */
-function smooth(p:number[][]){
-  if(p.length<2)return '';
-  let d=`M${p[0][0].toFixed(1)} ${p[0][1].toFixed(1)}`;
-  for(let i=0;i<p.length-1;i++){
-    const a=p[i-1]??p[i],b=p[i],c=p[i+1],e=p[i+2]??c;
-    d+=` C${(b[0]+(c[0]-a[0])/6).toFixed(1)} ${(b[1]+(c[1]-a[1])/6).toFixed(1)}, ${(c[0]-(e[0]-b[0])/6).toFixed(1)} ${(c[1]-(e[1]-b[1])/6).toFixed(1)}, ${c[0].toFixed(1)} ${c[1].toFixed(1)}`;
-  }
-  return d;
 }
 
 /** Carte de la stratégie en marche avec l’agent : rendement, nombre d’ordres, réussite, dernière décision. */
