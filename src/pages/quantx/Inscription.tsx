@@ -1,9 +1,9 @@
 import {useState, type FormEvent} from 'react';
 import {Check} from 'lucide-react';
 import {useAccount} from '../../lib/account';
-import {EXPERIENCES, HORIZONS, RISK_PROFILES, SECTORS, START_BANDS, type RiskProfile} from '../../lib/quantx/model';
+import {CAPITAL_DEFAULT, EXPERIENCES, HORIZONS, RISK_PROFILES, SECTORS, bandOf, type RiskProfile} from '../../lib/quantx/model';
 import {qx} from '../../lib/quantx/qx-client';
-import {HerzigMark, HerzigName, Wordmark} from './ui';
+import {CapitalPicker, HerzigMark, HerzigName, Wordmark} from './ui';
 
 const PERKS=['Un plan construit pour toi, selon tes goûts et ton budget','Herzig prend les positions en démo et t’explique pourquoi','Un compte rendu clair chaque lundi'];
 
@@ -14,7 +14,7 @@ const PERKS=['Un plan construit pour toi, selon tes goûts et ton budget','Herzi
 export function Inscription({nav}:{nav:(p:string)=>void}){
   const account=useAccount().user;
   const [first,...rest]=(account?.name??'').trim().split(/\s+/);
-  const [f,setF]=useState({firstName:first??'',lastName:rest.join(' '),sectors:['Tech'] as string[],risk:'equilibre' as RiskProfile,startBand:START_BANDS[1] as string,monthly:'',horizon:'5 ans',experience:'Un peu',ack:false});
+  const [f,setF]=useState({firstName:first??'',lastName:rest.join(' '),sectors:['Tech'] as string[],risk:'equilibre' as RiskProfile,startCapital:CAPITAL_DEFAULT,monthly:'',horizon:'5 ans',experience:'Un peu',ack:false});
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const set=<K extends keyof typeof f>(k:K,v:(typeof f)[K])=>setF(x=>({...x,[k]:v}));
   const ready=f.firstName.trim()!==''&&f.sectors.length>0&&f.ack;
@@ -25,7 +25,7 @@ export function Inscription({nav}:{nav:(p:string)=>void}){
     if(!ready||busy)return;
     setBusy(true);setError('');
     try{
-      await qx.saveProfile({firstName:f.firstName.trim(),lastName:f.lastName.trim(),sectors:f.sectors,risk:f.risk,startBand:f.startBand,monthly:Number(f.monthly)||0,horizon:f.horizon,experience:f.experience,ack:f.ack});
+      await qx.saveProfile({firstName:f.firstName.trim(),lastName:f.lastName.trim(),sectors:f.sectors,risk:f.risk,startBand:bandOf(f.startCapital),startCapital:f.startCapital,monthly:Number(f.monthly)||0,horizon:f.horizon,experience:f.experience,ack:f.ack});
       nav('/quantx/herzig');
     }catch(err){setError(err instanceof Error?err.message:String(err));setBusy(false)}
   };
@@ -70,10 +70,9 @@ export function Inscription({nav}:{nav:(p:string)=>void}){
 
       <section aria-label="Ton budget">
         <div className="qx-step"><span>4</span><h2>Ton budget</h2></div>
-        <div className="qx-field">Pour démarrer
-          <div role="radiogroup" aria-label="Montant de départ" className="qx-choices">
-            {START_BANDS.map(b=><button key={b} type="button" role="radio" aria-checked={f.startBand===b} className={`qx-choice ${f.startBand===b?'on':''}`} onClick={()=>set('startBand',b)}>{b}</button>)}
-          </div>
+        <div className="qx-field">Avec combien veux-tu commencer ?
+          <p>Ton compte démo démarre avec ce montant, en argent fictif : de 1 000 € à 100 000 €.</p>
+          <CapitalPicker value={f.startCapital} onChange={v=>set('startCapital',v)}/>
         </div>
         <div className="qx-grid2">
           <label className="qx-field">Chaque mois (facultatif)

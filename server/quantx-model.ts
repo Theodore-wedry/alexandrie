@@ -1,9 +1,9 @@
 import {freshAgent, runAgent} from '../src/lib/quantx/agent-engine.ts';
 import {backtest} from '../src/lib/quantx/backtest.ts';
 import {fmtEur, fmtPct} from '../src/lib/quantx/format.ts';
-import {apply, capitalAt, fresh, roundQty, unitPrice, valueAt} from '../src/lib/quantx/ledger.ts';
+import {apply, capitalAt, fresh, roundQty, unitPrice, valuation, valueAt} from '../src/lib/quantx/ledger.ts';
 import {DAY, instrument, local, priceAt, toEur, utcOf} from '../src/lib/quantx/mock/sim.ts';
-import {BROKERS, EXPERIENCES, HORIZONS, INDICATOR_COLORS, LEGACY_KINDS, RISK_PROFILES, SECTORS, START_BANDS, type AlertKind, type BrokerId, type ChartLayout, type ChartPoint, type Drawing, type HerzigScreen, type QxBracket,
+import {BROKERS, CAPITAL_DEFAULT, CAPITAL_MAX, CAPITAL_MIN, CAPITAL_STEP, EXPERIENCES, HORIZONS, INDICATOR_COLORS, bandOf, LEGACY_KINDS, RISK_PROFILES, SECTORS, START_BANDS, type AlertKind, type BrokerId, type ChartLayout, type ChartPoint, type Drawing, type HerzigScreen, type QxBracket,
   type PlanProposal, type QxAlert, type QxIndicator, type QxMessage, type QxPlan, type QxProfile, type QxReport, type QxState, type RiskProfile} from '../src/lib/quantx/model.ts';
 import {TRADABLE, sanitizeRules} from '../src/lib/quantx/strategies.ts';
 import type {AgentState, PortfolioState, Side, Strategy, StrategyStatus} from '../src/lib/quantx/types.ts';
@@ -38,14 +38,29 @@ export const tickers=(v:unknown,max:number)=>[...new Set((Array.isArray(v)?v:[])
 
 /* ───────── Validation ───────── */
 
+/** Capital de départ : 1 000 € à 100 000 €, arrondi au millier ; refusé au-delà (pas seulement borné). */
+export function cleanCapital(v:unknown){
+  const n=Number(typeof v==='string'?v.replace(/[\s\u00A0\u202F]/g,''):v);
+  if(!Number.isFinite(n))fail('Indique le capital de départ.');
+  if(n>CAPITAL_MAX)fail('Le capital de départ est de 100 000 € au maximum.');
+  if(n<CAPITAL_MIN)fail('Le capital de départ est d’au moins 1 000 €.');
+  return Math.round(n/CAPITAL_STEP)*CAPITAL_STEP;
+}
+/** Profil enregistré ; un compte démo encore vierge (aucun ordre, versement ni trade automatique) repart du capital choisi. */
+export function applyProfile(s:QxStored,input:unknown,now:number):QxStored{
+  const profile=cleanProfile(input,s.profile,now),pf=s.portfolio;
+  const untouched=!pf||(!pf.trades.length&&!pf.positions.length&&!(pf.deposits??[]).length&&!pf.auto?.closed.length&&!pf.auto?.open.length);
+  return {...s,profile,...(untouched&&(!pf||pf.initial!==profile.startCapital)?{portfolio:fresh(now,profile.startCapital)}:{})};
+}
 export function cleanProfile(input:unknown,prev:QxProfile|null,now:number):QxProfile{
   const o=obj(input);
   const firstName=str(o.firstName,60)||fail('Indique ton prénom.');
   const sectors=[...new Set((Array.isArray(o.sectors)?o.sectors:[]).filter(s=>(SECTORS as readonly string[]).includes(s as string)) as string[])];
   if(!sectors.length)fail('Choisis au moins un secteur.');
   if(o.ack!==true&&!prev?.ackAt)fail('Coche la case « version test » pour continuer.');
+  const startCapital=o.startCapital===undefined||o.startCapital===null?prev?.startCapital??CAPITAL_DEFAULT:cleanCapital(o.startCapital);
   return {firstName,lastName:str(o.lastName,60),sectors,risk:oneOf(o.risk,RISK_PROFILES.map(r=>r.id),'equilibre'),
-    startBand:oneOf(o.startBand,START_BANDS,START_BANDS[1]),monthly:Math.round(num(o.monthly,0,100_000,0)),
+    startBand:o.startCapital!==undefined?bandOf(startCapital):oneOf(o.startBand,START_BANDS,prev?.startBand??START_BANDS[1]),startCapital,monthly:Math.round(num(o.monthly,0,100_000,0)),
     horizon:oneOf(o.horizon,HORIZONS,'5 ans'),experience:oneOf(o.experience,EXPERIENCES,'Un peu'),
     watchlist:prev?.watchlist??['NVDA','AAPL','BTC','ETH','AIR.PA'],ackAt:prev?.ackAt||now,created:prev?.created||now,updated:now};
 }
@@ -235,15 +250,26 @@ export function runBrackets(pf:PortfolioState,brackets:QxBracket[],now:number){
 /** Moyens de paiement de démonstration affichés dans l’interface : aucun paiement, aucun vrai numéro. Retrait : cartes seulement. */
 export const PAY_METHODS={visa:'Visa •••• 222',mastercard:'Mastercard •••• 4821',applepay:'Apple Pay',googlepay:'Google Pay'} as const;
 const CARDS=['visa','mastercard'] as const;
-/** Ajout ou retrait d’argent fictif : un versement positif ou négatif, retiré de la courbe de performance. */
-export function cashMove(pf:PortfolioState,input:unknown,now:number):PortfolioState{
+/**
+ * Ajout ou retrait d’argent fictif : un versement positif ou négatif, retiré de la courbe de performance.
+ * Cartes de démonstration réservées à l’administrateur ; les autres comptes saisissent un montant, solde total plafonné à 100 000 €.
+ */
+export const CASH_CAP=100_000;
+export function cashMove(pf:PortfolioState,input:unknown,now:number,admin=false):PortfolioState{
   const o=obj(input);
   const out=oneOf(o.direction,['ajout','retrait'] as const,'ajout')==='retrait';
-  const method=out?oneOf(o.method,CARDS,'visa'):oneOf(o.method,Object.keys(PAY_METHODS) as (keyof typeof PAY_METHODS)[],'visa');
   const amount=Math.round(num(o.amount,0,100_000,0)*100)/100;
   if(amount<1)fail('Indique un montant d’au moins 1 €.');
   if(out&&amount>pf.cash+1e-9)fail(`Tu ne peux retirer que tes liquidités : ${fmtEur(pf.cash)}.`);
-  const label=`${out?'Retrait':'Ajout'} · ${PAY_METHODS[method]}`;
+  let label:string;
+  if(admin){
+    const method=out?oneOf(o.method,CARDS,'visa'):oneOf(o.method,Object.keys(PAY_METHODS) as (keyof typeof PAY_METHODS)[],'visa');
+    label=`${out?'Retrait':'Ajout'} · ${PAY_METHODS[method]}`;
+  }else{
+    const room=Math.max(0,CASH_CAP-valuation(pf,now).value);
+    if(!out&&amount>room+1e-6)fail(room<1?'Ton solde démo a atteint le plafond de 100 000 €.':`Ton solde démo est plafonné à 100 000 € : tu peux encore ajouter ${fmtEur(Math.floor(room*100)/100)}.`);
+    label=`${out?'Retrait':'Ajout'} d’argent démo`;
+  }
   return {...pf,cash:Math.round((pf.cash+(out?-amount:amount))*100)/100,deposits:[...(pf.deposits??[]),{at:now,amount:out?-amount:amount,label}]};
 }
 

@@ -3,10 +3,10 @@ import {ArrowLeft, Check} from 'lucide-react';
 import {fmtDay, fmtEur, fmtPlainPct, fmtQty} from '../../lib/quantx/format';
 import {instrument} from '../../lib/quantx/mock/sim';
 import {shortName} from '../../lib/quantx/display';
-import {BROKERS, RISK_PROFILES, START_BANDS, scenarios, type PlanProposal, type QxMessage, type QxState} from '../../lib/quantx/model';
+import {BROKERS, CAPITAL_DEFAULT, RISK_PROFILES, bandOf, scenarios, type PlanProposal, type QxMessage, type QxState} from '../../lib/quantx/model';
 import {qx} from '../../lib/quantx/qx-client';
 import {HerzigChat, useHerzig, type HerzigConversation} from './HerzigChat';
-import {AssetLogo, Delta, Disclaimer, HerzigMark, HerzigName} from './ui';
+import {AssetLogo, CapitalPicker, Delta, Disclaimer, HerzigMark, HerzigName} from './ui';
 
 const SLICE_COLORS=['var(--qx-up)','var(--qx-c1)','var(--qx-c2)','var(--qx-c3)','var(--qx-c5)','var(--qx-cash)'];
 const monthDay=new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'short',timeZone:'Europe/Paris'});
@@ -87,21 +87,21 @@ function Questions({state,chat,onError}:{state:QxState,chat:HerzigConversation,o
   const [name,setName]=useState({first:p?.firstName??'',last:p?.lastName??''});
   const [apps,setApps]=useState<BrokerId[]>(state.accounts.map(a=>a.provider));
   const [none,setNone]=useState(false);
-  const [band,setBand]=useState(p?.startBand??START_BANDS[1]);
+  const [capital,setCapital]=useState(p?.startCapital??CAPITAL_DEFAULT);
   const [job,setJob]=useState('');
-  const ok=[name.first.trim()!=='',apps.length>0||none,band!=='',job.trim()!==''][step];
+  const ok=[name.first.trim()!=='',apps.length>0||none,capital>=1_000&&capital<=100_000,job.trim()!==''][step];
   const toggle=(id:BrokerId)=>{setNone(false);setApps(x=>x.includes(id)?x.filter(y=>y!==id):[...x,id])};
 
   const finish=async()=>{
     setBusy(true);onError('');
     try{
-      if(p)await qx.saveProfile({firstName:name.first.trim(),lastName:name.last.trim(),sectors:p.sectors,risk:p.risk,startBand:band,monthly:p.monthly,horizon:p.horizon,experience:p.experience,ack:true});
+      if(p)await qx.saveProfile({firstName:name.first.trim(),lastName:name.last.trim(),sectors:p.sectors,risk:p.risk,startBand:bandOf(capital),startCapital:capital,monthly:p.monthly,horizon:p.horizon,experience:p.experience,ack:true});
       const linked=state.accounts.map(a=>a.provider);
       for(const id of linked.filter(x=>!apps.includes(x)))await qx.disconnect(id);
       for(const id of apps.filter(x=>!linked.includes(x)))await qx.connect(id);
       if(!apps.length)await qx.viaApp();
       const names=apps.map(id=>BROKERS.find(b=>b.id===id)!.name).join(', ');
-      void chat.send(`Je m’appelle ${[name.first.trim(),name.last.trim()].filter(Boolean).join(' ')}.\n${apps.length?`J’utilise ${names}.`:'Je n’utilise aucune appli : je passe par QuantX.'}\nJe veux investir : ${band}.\nMon travail : ${job.trim()}.`);
+      void chat.send(`Je m’appelle ${[name.first.trim(),name.last.trim()].filter(Boolean).join(' ')}.\n${apps.length?`J’utilise ${names}.`:'Je n’utilise aucune appli : je passe par QuantX.'}\nJe commence avec ${capital.toLocaleString('fr-FR')} € (compte démo).\nMon travail : ${job.trim()}.`);
     }catch(e){onError(e instanceof Error?e.message:String(e));setBusy(false)}
   };
   const next=()=>{if(!ok||busy)return;if(step<3)setStep(step+1);else void finish()};
@@ -134,12 +134,10 @@ function Questions({state,chat,onError}:{state:QxState,chat:HerzigConversation,o
       </div>
     </section>}
 
-    {step===2&&<section aria-label="Montant">
-      <h2>Combien veux-tu investir ?</h2>
-      <p>Pour démarrer. En démo, Herzig travaille avec 10 000 € fictifs quoi qu’il arrive.</p>
-      <div role="radiogroup" aria-label="Montant de départ" className="qx-choices">
-        {START_BANDS.map(x=><button key={x} type="button" role="radio" aria-checked={band===x} className={`qx-choice ${band===x?'on':''}`} onClick={()=>setBand(x)}>{x}</button>)}
-      </div>
+    {step===2&&<section aria-label="Capital de départ">
+      <h2>Avec combien veux-tu commencer ?</h2>
+      <p>Ton compte démo démarre avec ce montant, en argent fictif. Tu pourras repartir de zéro plus tard.</p>
+      <CapitalPicker value={capital} onChange={setCapital}/>
     </section>}
 
     {step===3&&<section aria-label="Ton travail">

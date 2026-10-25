@@ -11,7 +11,7 @@ import {supabaseQuantX} from './quantx-store.ts';
 import {simulatedBroker} from './brokers/simulated.ts';
 import {actionBlock, herzigAction, HERZIG_TOOLS} from './herzig.ts';
 import {quantxBoostFor, quantxBoostFrom} from './quantx-access.ts';
-import {cleanLayout, cleanPlan, cleanProfile, cleanStrategy, emptyStored, guardStrategy, putLayout, executePlan, withBoost, manualOrder, nextMonthly, runBrackets, sync, weeklyReport} from './quantx-model.ts';
+import {applyProfile, cashMove, cleanCapital, cleanLayout, cleanPlan, cleanProfile, cleanStrategy, emptyStored, guardStrategy, putLayout, executePlan, withBoost, manualOrder, nextMonthly, runBrackets, sync, weeklyReport} from './quantx-model.ts';
 import {apply, fresh} from '../src/lib/quantx/ledger.ts';
 import {DAY, priceAt} from '../src/lib/quantx/mock/sim.ts';
 import {scenarios} from '../src/lib/quantx/model.ts';
@@ -320,4 +320,26 @@ test('Stratégies : nom de 3 à 40 caractères, unique ; 2 au plus en Gratuit (r
   guardStrategy([a,b],c,false);
   guardStrategy([a,b],{...a,status:'active'},true);
   guardStrategy([a],c,true);
+});
+
+test('Capital de départ : 1 000 à 100 000 €, refus au-delà ; un compte démo vierge repart de ce capital', ()=>{
+  const now=Date.UTC(2026,9,20,12),base={firstName:'Léa',sectors:['Tech'],ack:true};
+  assert.throws(()=>cleanCapital(100_001),/100 000 € au maximum/);
+  assert.throws(()=>cleanCapital(500),/au moins 1 000/);
+  assert.equal(cleanCapital('25 400'),25_000);
+  assert.throws(()=>applyProfile(emptyStored(),{...base,startCapital:250_000},now),/100 000 € au maximum/);
+  const s=applyProfile(emptyStored(),{...base,startCapital:50_000},now);
+  assert.equal(s.profile?.startCapital,50_000);assert.equal(s.portfolio?.initial,50_000);assert.equal(s.portfolio?.cash,50_000);
+  // Compte déjà utilisé : le capital change dans le profil, pas le portefeuille.
+  const used={...s,portfolio:manualOrder(s.portfolio!,{ticker:'NVDA',side:'achat',qty:1},now)};
+  assert.equal(applyProfile(used,{...base,startCapital:5_000},now+1).portfolio?.initial,50_000);
+});
+
+test('Ajouter / Retirer : cartes réservées à l’administrateur, solde total plafonné à 100 000 € pour les autres', ()=>{
+  const now=Date.UTC(2026,9,20,12),pf=fresh(now,90_000);
+  const user=cashMove(pf,{direction:'ajout',amount:5_000,method:'visa'},now,false);
+  assert.equal(user.deposits?.at(-1)?.label,'Ajout d’argent démo','aucune carte pour un compte normal');
+  assert.throws(()=>cashMove(user,{direction:'ajout',amount:6_000},now,false),/plafonné à 100 000 €/);
+  assert.equal(cashMove(pf,{direction:'ajout',amount:50_000,method:'mastercard'},now,true).deposits?.at(-1)?.label,'Ajout · Mastercard •••• 4821','administrateur : cartes, sans plafond');
+  assert.equal(cashMove(user,{direction:'retrait',amount:1_000},now,false).deposits?.at(-1)?.label,'Retrait d’argent démo');
 });

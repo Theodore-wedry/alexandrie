@@ -1,4 +1,4 @@
-import {LEGACY_KINDS, type BrokerId, type ChartLayout, type HerzigScreen, type QxAlert, type QxBracket, type QxIndicator, type QxMessage, type QxPlan, type QxProfile, type QxReport, type RiskProfile} from '../src/lib/quantx/model.ts';
+import {CAPITAL_DEFAULT, LEGACY_KINDS, bandOf, type BrokerId, type ChartLayout, type HerzigScreen, type QxAlert, type QxBracket, type QxIndicator, type QxMessage, type QxPlan, type QxProfile, type QxReport, type RiskProfile} from '../src/lib/quantx/model.ts';
 import {freshAgent} from '../src/lib/quantx/agent-engine.ts';
 import type {AgentState, AutoBook, Deposit, OrderSource, PortfolioState, Strategy, Trade} from '../src/lib/quantx/types.ts';
 import {emptyStored, SCREENS, type QxStored} from './quantx-model.ts';
@@ -52,9 +52,9 @@ type OrderRow={id:string,at:string,ticker:string,side:'achat'|'vente',qty:number
 type IndicatorRow={id:string,name:string,kind:QxIndicator['kind'],period:number,color:string,created_at:string};
 type AlertRow={id:string,ticker:string,kind:QxAlert['kind'],value:number,timeframe:string,created_at:string,triggered_at:string|null};
 
-const profileRow=(userId:string,p:QxProfile)=>({user_id:userId,first_name:p.firstName,last_name:p.lastName,sectors:p.sectors,risk:p.risk,start_band:p.startBand,monthly_eur:p.monthly,
+const profileRow=(userId:string,p:QxProfile)=>({user_id:userId,first_name:p.firstName,last_name:p.lastName,sectors:p.sectors,risk:p.risk,start_band:String(p.startCapital),monthly_eur:p.monthly,
   horizon:p.horizon,experience:p.experience,watchlist:p.watchlist,ack_at:iso(p.ackAt),created_at:iso(p.created)});
-const fromProfile=(r:ProfileRow):QxProfile=>({firstName:r.first_name,lastName:r.last_name,sectors:r.sectors??[],risk:r.risk,startBand:r.start_band,monthly:r.monthly_eur,horizon:r.horizon,
+const fromProfile=(r:ProfileRow):QxProfile=>({firstName:r.first_name,lastName:r.last_name,sectors:r.sectors??[],risk:r.risk,...(/^\d+$/.test(r.start_band)?{startCapital:Number(r.start_band),startBand:bandOf(Number(r.start_band))}:{startCapital:CAPITAL_DEFAULT,startBand:r.start_band}),monthly:r.monthly_eur,horizon:r.horizon,
   experience:r.experience,watchlist:r.watchlist??[],ackAt:ms(r.ack_at),created:ms(r.created_at),updated:ms(r.updated_at)});
 const fromOrder=(r:OrderRow):Trade=>({id:r.id,at:ms(r.at),ticker:r.ticker,side:r.side,qty:Number(r.qty),price:Number(r.price),currency:r.currency,valueEur:Number(r.value_eur),feeEur:Number(r.fee_eur),
   ...(r.pnl_eur!==null?{pnlEur:Number(r.pnl_eur)}:{}),source:r.source,...(r.reason?{reason:r.reason}:{}),...(r.strategy_id?{strategy:r.strategy_id}:{})});

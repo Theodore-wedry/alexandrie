@@ -5,6 +5,8 @@ import {useQuotes} from '../../lib/quantx/marketData';
 import {instrument, toEur} from '../../lib/quantx/mock/sim';
 import {priceOf, tickerLine} from '../../lib/quantx/display';
 import {qx, useQx} from '../../lib/quantx/qx-client';
+import {useAccount} from '../../lib/account';
+import {valuation} from '../../lib/quantx/ledger';
 import type {Side} from '../../lib/quantx/types';
 import {AssetLogo, Pills, Sheet} from './ui';
 
@@ -64,9 +66,13 @@ const METHODS=[
 const groupDigits=(raw:string)=>{const [int,dec]=raw.split(/[.,]/);const g=int.replace(/\B(?=(\d{3})+(?!\d))/g,'\u00A0');return dec===undefined?g:`${g},${dec}`};
 export const payLogo=(id:string)=>`/logos/pay/${id}.svg`;
 
-/** Ajouter ou retirer de l’argent fictif : aucun paiement, aucun vrai numéro. */
+/**
+ * Ajouter ou retirer de l’argent fictif : aucun paiement, aucun vrai numéro. Cartes de démonstration : compte administrateur seulement
+ * (le serveur vérifie le rôle) ; les autres comptes saisissent un montant, solde total plafonné à 100 000 €.
+ */
 export function CashSheet({direction:initial,onClose,onDone}:{direction:'ajout'|'retrait',onClose:()=>void,onDone?:(msg:string)=>void}){
-  const state=useQx();
+  const state=useQx(),admin=useAccount().user?.role==='admin';
+  const room=state?Math.max(0,100_000-valuation(state.portfolio,Date.now()).value):0;
   const [direction,setDirection]=useState(initial);
   const [amount,setAmount]=useState('');
   const [method,setMethod]=useState<string>('visa');
@@ -79,7 +85,7 @@ export function CashSheet({direction:initial,onClose,onDone}:{direction:'ajout'|
     e.preventDefault();
     if(n<1||busy)return;
     setBusy(true);setError('');
-    try{await qx.cash(direction,n,chosen.id);onDone?.(`${out?'Retrait':'Ajout'} de ${fmtEur(n)} · ${chosen.name} ${chosen.card?chosen.detail:''}`.trim());onClose()}
+    try{await qx.cash(direction,n,admin?chosen.id:'');onDone?.(admin?`${out?'Retrait':'Ajout'} de ${fmtEur(n)} · ${chosen.name} ${chosen.card?chosen.detail:''}`.trim():`${out?'Retrait':'Ajout'} de ${fmtEur(n)} (argent démo).`);onClose()}
     catch(err){setError(err instanceof Error?err.message:String(err));setBusy(false)}
   };
   return <Sheet title={out?'Retirer':'Ajouter de l’argent'} onClose={onClose}>
@@ -89,17 +95,17 @@ export function CashSheet({direction:initial,onClose,onDone}:{direction:'ajout'|
         <input inputMode="decimal" value={groupDigits(amount)} placeholder="0" autoFocus aria-label="Montant en euros" style={{width:`${Math.max(1,groupDigits(amount).length)+.3}ch`}}
           onChange={e=>setAmount(e.target.value.replace(/[^0-9.,]/g,'').replace(/^([^.,]*[.,]\d{0,2}).*$/,'$1').slice(0,9))}/><span>€</span>
       </label>
-      <p className="qx-amount-sub">{out?`Disponible : ${fmtEur(cash)}`:`Solde : ${fmtEur(cash)}`}</p>
+      <p className="qx-amount-sub">{out?`Disponible : ${fmtEur(cash)}`:admin?`Solde : ${fmtEur(cash)}`:`Tu peux encore ajouter ${fmtEur(Math.floor(room))} (solde total plafonné à 100 000 €)`}</p>
       <div className="qx-chips">{(out?[50,100,500]:[50,100,500,1000]).map(v=><button key={v} type="button" className={n===v?'on':''} onClick={()=>setAmount(String(v))}>{fmtEur(v,0)}</button>)}
         {out&&<button type="button" className={n===cash?'on':''} onClick={()=>setAmount(String(Math.floor(cash*100)/100))}>Tout</button>}</div>
-      <div role="radiogroup" aria-label={out?'Vers':'Depuis'} className="qx-methods">
+      {admin&&<div role="radiogroup" aria-label={out?'Vers':'Depuis'} className="qx-methods">
         <span>{out?'Vers':'Depuis'}</span>
         {list.map(m=><button key={m.id} type="button" role="radio" aria-checked={chosen.id===m.id} className={chosen.id===m.id?'on':''} onClick={()=>setMethod(m.id)}>
           <img src={payLogo(m.id)} width={40} height={26} alt=""/><b>{m.name}</b><small>{m.detail}</small><i aria-hidden="true"/>
         </button>)}
-      </div>
+      </div>}
       {error&&<p className="qx-error" role="alert">{error}</p>}
-      <button type="submit" className={`qx-submit ${out?'light':''}`} disabled={n<1||busy||(out&&n>cash)}>
+      <button type="submit" className={`qx-submit ${out?'light':''}`} disabled={n<1||busy||(out&&n>cash)||(!out&&!admin&&n>room+1e-6)}>
         {busy?'Envoi…':n>=1?`${out?'Retirer':'Ajouter'} ${fmtEur(n)}`:out?'Retirer':'Ajouter'}</button>
       <p className="qx-note" style={{textAlign:'center'}}>Démo · aucun paiement réel</p>
     </form>

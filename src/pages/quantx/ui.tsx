@@ -83,3 +83,20 @@ export function useNow(every=30_000){
 
 /** Première lettre en capitale (« jeu. 14:30 » → « Jeu. 14:30 »). */
 export const capital=(s:string)=>s.charAt(0).toLocaleUpperCase('fr')+s.slice(1);
+
+/** Saisie du capital de départ : curseur, champ numérique (espaces entre les milliers) et raccourcis, de 1 000 à 100 000 €. */
+export function CapitalPicker({value,onChange}:{value:number,onChange:(v:number)=>void}){
+  const [text,setText]=useState<string|null>(null);
+  const fmt=(n:number)=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'\u00A0');
+  const commit=(raw:string)=>{const n=Number(raw.replace(/\D/g,''));if(n)onChange(Math.min(100_000,Math.max(1_000,Math.round(n/1_000)*1_000)));setText(null)};
+  const typed=text!==null?Number(text.replace(/\D/g,'')):value,over=typed>100_000;
+  return <div className="qx-capital">
+    <label className="qx-amount"><input inputMode="numeric" aria-label="Capital de départ en euros" value={text??fmt(value)} style={{width:`${Math.max(1,(text??fmt(value)).length)+.3}ch`}}
+      onChange={e=>setText(fmt(Number(e.target.value.replace(/\D/g,'').slice(0,7))||0))} onBlur={e=>commit(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();commit(e.currentTarget.value)}}}/><span>€</span></label>
+    {over&&<p className="qx-error" role="alert">100 000 € au maximum.</p>}
+    <input type="range" className="qx-range" min={1_000} max={100_000} step={1_000} value={value} aria-label="Capital de départ" onChange={e=>{setText(null);onChange(Number(e.target.value))}}
+      style={{['--p' as string]:`${(value-1_000)/990}%`}}/>
+    <div className="qx-range-ends" aria-hidden="true"><span>1 000 €</span><span>100 000 €</span></div>
+    <div className="qx-chips">{[5_000,10_000,50_000,100_000].map(v=><button key={v} type="button" className={value===v?'on':''} onClick={()=>{setText(null);onChange(v)}}>{fmt(v)} €</button>)}</div>
+  </div>;
+}

@@ -658,3 +658,10 @@
 .qx-auto-head>small{font-size:12px;color:var(--qx-faint)}
 .quantx .qx-auto-head .qx-badge{display:inline-block}
 .qx-strat-new{display:inline-flex;align-items:center;justify-content:center;gap:8px;margin-bottom:14px;width:100%}
+.qx-capital{display:flex;flex-direction:column;align-items:stretch;gap:10px;margin-top:8px}
+.qx-capital .qx-amount{justify-content:center}
+.qx-range{-webkit-appearance:none;appearance:none;width:100%;height:6px;border-radius:999px;background:linear-gradient(to right,var(--qx-up) var(--p),var(--qx-raised) var(--p));outline:none;cursor:pointer}
+.qx-range::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:999px;background:var(--qx-text);border:3px solid var(--qx-up)}
+.qx-range::-moz-range-thumb{width:18px;height:18px;border-radius:999px;background:var(--qx-text);border:3px solid var(--qx-up)}
+.qx-range:focus-visible{box-shadow:0 0 0 3px var(--qx-up-bg)}
+.qx-range-ends{display:flex;justify-content:space-between;font-size:12px;color:var(--qx-faint)}

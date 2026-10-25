@@ -14,10 +14,15 @@ export const RISK_PROFILES:{id:RiskProfile,label:string,desc:string,level:number
 ];
 export const SECTORS=['Tech','Crypto','Luxe','Énergie','Santé','Industrie','Banques','Immobilier','ETF Monde'] as const;
 export const START_BANDS=['Moins de 1 000 €','1 000 – 5 000 €','5 000 – 20 000 €','Plus de 20 000 €'] as const;
+/** Capital de départ du compte démo, choisi à l’inscription : de 1 000 € à 100 000 €, par paliers de 1 000 € (argent fictif). */
+export const CAPITAL_MIN=1_000,CAPITAL_MAX=100_000,CAPITAL_STEP=1_000,CAPITAL_DEFAULT=10_000;
+export const CAPITAL_SHORTCUTS=[5_000,10_000,50_000,100_000] as const;
+/** Tranche d’anciens profils correspondant à un capital (gardée pour l’affichage et la compatibilité). */
+export const bandOf=(capital:number)=>capital<5_000?START_BANDS[1]:capital<20_000?START_BANDS[2]:START_BANDS[3];
 export const HORIZONS=['1 an','3 ans','5 ans','10 ans +'] as const;
 export const EXPERIENCES=['Jamais','Un peu','Souvent'] as const;
 
-export type QxProfile={firstName:string,lastName:string,sectors:string[],risk:RiskProfile,startBand:string,monthly:number,horizon:string,experience:string,
+export type QxProfile={firstName:string,lastName:string,sectors:string[],risk:RiskProfile,startBand:string,/** Capital de départ du compte démo (€). */startCapital:number,monthly:number,horizon:string,experience:string,
   watchlist:string[],/** Case « version test » cochée. */ackAt:number,created:number,updated:number};
 
 /**
@@ -96,7 +101,7 @@ export type QxState={
   plans:QxPlan[],
   reports:QxReport[],
   threads:Record<HerzigScreen,QxMessage[]>,
-  /** « QuantX » choisi chez Herzig (compte démo de 10 000 €) plutôt que des comptes reliés. */
+  /** « QuantX » choisi chez Herzig (compte démo au capital choisi) plutôt que des comptes reliés. */
   viaApp:boolean,
 };
 

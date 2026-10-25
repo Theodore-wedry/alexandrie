@@ -121,29 +121,29 @@ export function Portefeuille({nav,state}:{nav:(p:string)=>void,state:QxState}){
         {h.d.label.startsWith('Versement programmé')
           ?<><span className="qx-deposit" aria-hidden="true"><PiggyBank size={18}/></span>
             <div><b>Versement programmé</b><small>{when(h.at,now)} · {h.d.label.replace('Versement programmé · ','')}</small></div></>
-          :<><img className="qx-pay-logo" src={payLogo(methodOf(h.d.label))} width={40} height={26} alt=""/>
-            <div><b>{h.d.amount<0?'Retrait':'Ajout d’argent'}</b><small>{when(h.at,now)} · {h.d.label.replace(/^(Ajout|Retrait) · /,'').replace(/^(Ajout depuis|Retrait vers) la carte/,'Visa')}</small></div></>}
+          :<>{methodOf(h.d.label)?<img className="qx-pay-logo" src={payLogo(methodOf(h.d.label)!)} width={40} height={26} alt=""/>:<span className="qx-deposit" aria-hidden="true">{h.d.amount<0?<ArrowUpRight size={18}/>:<ArrowDownLeft size={18}/>}</span>}
+            <div><b>{h.d.amount<0?'Retrait':'Ajout d’argent'}</b><small>{when(h.at,now)} · {h.d.label.replace(/^(Ajout|Retrait) · /,'').replace(/^(Ajout depuis|Retrait vers) la carte/,'Visa').replace(/^(Ajout|Retrait) d’argent démo$/,'Argent démo')}</small></div></>}
         <strong>{h.d.amount<0?'−':'+'}{fmtEur(Math.abs(h.d.amount))}</strong>
       </div>)}
       {!history.length&&<p className="qx-empty">Aucun ordre pour l’instant.</p>}
     </section>
 
-    <div className="qx-reset"><button className="qx-link" onClick={()=>setConfirmReset(true)}>Repartir de 10 000 € (portefeuille démo)</button></div>
+    <div className="qx-reset"><button className="qx-link" onClick={()=>setConfirmReset(true)}>Repartir de {fmtEur(state.profile?.startCapital??10_000,0)} (portefeuille démo)</button></div>
     <Disclaimer>{pf.boost?'Version test · données fictives · pas un conseil en investissement':undefined}</Disclaimer>
 
     {cashSheet&&<CashSheet direction={cashSheet} onClose={()=>setCashSheet(null)} onDone={setNotice}/>}
     {confirmReset&&<Sheet title="Repartir de zéro ?" onClose={()=>setConfirmReset(false)}>
-      <p className="qx-note" style={{fontSize:14,color:'var(--qx-soft)'}}>Le portefeuille démo revient à 10 000 € de liquidités. Les positions, l’historique et les comptes rendus sont effacés ; les stratégies actives et le plan sont mis en pause. Ton profil est conservé.</p>
+      <p className="qx-note" style={{fontSize:14,color:'var(--qx-soft)'}}>Le portefeuille démo revient à {fmtEur(state.profile?.startCapital??10_000,0)} de liquidités. Les positions, l’historique et les comptes rendus sont effacés ; les stratégies actives et le plan sont mis en pause. Ton profil est conservé.</p>
       <div className="qx-sheet-actions" style={{marginTop:18}}>
         <button className="qx-btn ghost" onClick={()=>setConfirmReset(false)}>Annuler</button>
-        <button className="qx-btn light" onClick={()=>{void qx.reset().then(()=>{setConfirmReset(false);setNotice('Portefeuille démo remis à 10 000 €.')},e=>setNotice(e.message))}}>Repartir de zéro</button>
+        <button className="qx-btn light" onClick={()=>{void qx.reset().then(()=>{setConfirmReset(false);setNotice(`Portefeuille démo remis à ${fmtEur(state.profile?.startCapital??10_000,0)}.`)},e=>setNotice(e.message))}}>Repartir de zéro</button>
       </div>
     </Sheet>}
   </main>;
 }
 
 /** Moyen de paiement d’un ajout ou d’un retrait, d’après son libellé (anciens libellés : carte Visa). */
-const methodOf=(label:string)=>/Mastercard/.test(label)?'mastercard':/Apple Pay/.test(label)?'applepay':/Google Pay/.test(label)?'googlepay':'visa';
+const methodOf=(label:string)=>/argent démo/.test(label)?null:/Mastercard/.test(label)?'mastercard':/Apple Pay/.test(label)?'applepay':/Google Pay/.test(label)?'googlepay':'visa';
 
 const dayFmt=new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'short',timeZone:'Europe/Paris'});
 function when(t:number,now:number){
