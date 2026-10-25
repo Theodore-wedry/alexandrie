@@ -202,21 +202,21 @@ export function TypedCode({built}:{built:number}){
   })}</pre>;
 }
 
-/* ——— Alexandrie 1 : propulsé par les meilleures IA ——— */
+/* ——— Alex 1 : propulsé par les meilleures IA ——— */
 const PROVIDERS:[SimpleIcon,string][]=[[siClaude,'Claude'],[siOpenai,'ChatGPT'],[siGooglegemini,'Gemini'],[siMistralai,'Mistral'],[siMeta,'Llama'],[siPerplexity,'Perplexity']];
 
-function AikidaOrbit(){
+function AlexOrbit(){
   const n=PROVIDERS.length;
-  return <div className="aikida-orbit" aria-label="Alexandrie 1 relié aux meilleurs modèles d’IA">
-    <svg className="aikida-links" viewBox="-200 -150 400 300" aria-hidden="true">
+  return <div className="alex-orbit" aria-label="Alex 1 relié aux meilleurs modèles d’IA">
+    <svg className="alex-links" viewBox="-200 -150 400 300" aria-hidden="true">
       {PROVIDERS.map((_,i)=>{const a=-Math.PI/2+i/n*Math.PI*2,x=Math.cos(a)*165,y=Math.sin(a)*112;
         const d=`M0 0 Q${x*.35} ${y*.9} ${x} ${y}`;
-        return <g key={i}><path d={d} className="aikida-link"/><path d={d} className="aikida-pulse" pathLength={100} style={{animationDelay:`${i*.45}s`}}/></g>})}
+        return <g key={i}><path d={d} className="alex-link"/><path d={d} className="alex-pulse" pathLength={100} style={{animationDelay:`${i*.45}s`}}/></g>})}
     </svg>
-    <div className="aikida-core"><InfinityLoader size={124} rest={3.4} label="Logo Alexandrie"/></div>
+    <div className="alex-core"><InfinityLoader size={124} rest={3.4} label="Logo Alexandrie"/></div>
     {PROVIDERS.map(([icon,name],i)=>{const a=-Math.PI/2+i/n*Math.PI*2;
-      return <div key={name} className="aikida-node" style={{left:`${50+Math.cos(a)*41}%`,top:`${50+Math.sin(a)*37}%`,animationDelay:`${i*.12}s`}}>
-        <span className="aikida-node-logo"><svg viewBox="0 0 24 24" width="20" height="20" fill={icon.hex==='191919'||icon.hex==='412991'?'currentColor':`#${icon.hex}`} role="img" aria-label={name}><path d={icon.path}/></svg></span>
+      return <div key={name} className="alex-node" style={{left:`${50+Math.cos(a)*41}%`,top:`${50+Math.sin(a)*37}%`,animationDelay:`${i*.12}s`}}>
+        <span className="alex-node-logo"><svg viewBox="0 0 24 24" width="20" height="20" fill={icon.hex==='191919'||icon.hex==='412991'?'currentColor':`#${icon.hex}`} role="img" aria-label={name}><path d={icon.path}/></svg></span>
         <small>{name}</small>
       </div>})}
   </div>;
@@ -230,9 +230,9 @@ const MODES=[
 
 /* ——— Nos modèles ——— */
 const MODELS=[
-  {name:'Alexandrie 1 Ultra',tag:'Le plus puissant',text:'Pour tes défis les plus difficiles : raisonnement long, analyses complexes, gros documents.',Icon:Gem,plan:'Avec MAX'},
-  {name:'Alexandrie 1',tag:'Le plus polyvalent',text:'Pour le travail complexe et les tâches quotidiennes. Le meilleur équilibre entre vitesse et profondeur.',Icon:Layers,plan:'Dès l’offre Gratuite'},
-  {name:'Alexandrie 1 Flash',tag:'Le plus rapide',text:'Des réponses quasi instantanées pour les questions simples et les tâches courtes.',Icon:Zap,plan:'Dès l’offre Gratuite'},
+  {name:'Alex 1 Max',tag:'Le plus puissant',text:'Pour tes défis les plus difficiles : raisonnement long, analyses complexes, gros documents.',Icon:Gem,plan:'Avec MAX'},
+  {name:'Alex 1',tag:'Le plus polyvalent',text:'Pour le travail complexe et les tâches quotidiennes. Le meilleur équilibre entre vitesse et profondeur.',Icon:Layers,plan:'Dès l’offre Gratuite'},
+  {name:'Alex 1 Flash',tag:'Le plus rapide',text:'Des réponses quasi instantanées pour les questions simples et les tâches courtes.',Icon:Zap,plan:'Dès l’offre Gratuite'},
 ];
 export function ModelsSection(){
   const stage=useRef<HTMLDivElement>(null);
@@ -241,10 +241,10 @@ export function ModelsSection(){
     <div className="lp-models-stage" ref={stage}>
       <div className="lp-models-hero">
         
-        <h2>ALEXANDRIE 1</h2>
+        <h2>ALEX 1</h2>
         <p>Pour chaque question, il choisit la meilleure IA et combine leurs forces en une seule réponse.</p>
       </div>
-      <AikidaOrbit/>
+      <AlexOrbit/>
       <div className="lp-models-steps">
         <span><Search size={15}/>Choisit le meilleur modèle</span>
         <span><GitMerge size={15}/>Combine leurs forces</span>

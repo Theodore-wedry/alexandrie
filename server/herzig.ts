@@ -8,6 +8,7 @@ import {describeRules} from '../src/lib/quantx/agent-engine.ts';
 import {TRADABLE, sanitizeRules} from '../src/lib/quantx/strategies.ts';
 import {cleanPlan, tickers, type QxStored} from './quantx-model.ts';
 import {simulatedBroker} from './brokers/simulated.ts';
+import {CREATOR_PROMPT} from './creator.ts';
 
 /**
  * Herzig, le trader de QuantX : consignes, outils (appels structurés, validés ici) et contexte.
@@ -154,4 +155,4 @@ export async function herzigContext(stored:QxStored,screen:HerzigScreen,chart:Ch
   return lines.join('\n');
 }
 
-export const herzigSystem=(screen:HerzigScreen,context:string)=>`${COMMON}\n\n${SCREEN_PROMPTS[screen]}\n\n${context}`;
+export const herzigSystem=(screen:HerzigScreen,context:string)=>`${COMMON}\n\n${CREATOR_PROMPT}\n\n${SCREEN_PROMPTS[screen]}\n\n${context}`;

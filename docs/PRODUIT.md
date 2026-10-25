@@ -7,7 +7,7 @@ Ce qu'on construit, pour qui, et les décisions déjà prises. À lire avant tou
 
 Une IA façon JARVIS, en français, avec un vrai univers de marque. D'abord pour Théodore et ses amis, puis ouverte à plus de monde. Projet solo, fait aussi pour le plaisir : la qualité de la direction artistique compte autant que les fonctionnalités.
 
-Le nom du modèle affiché est une couche de marque (« Alexandrie 1 », ids `aikida-1-*`) au-dessus des modèles Claude d'Anthropic. Règle non négociable : on ne prétend jamais avoir entraîné son propre modèle ; si un utilisateur demande quel modèle tourne derrière, l'IA répond honnêtement (obligation de transparence RGPD et crédibilité).
+Le nom du modèle affiché est une couche de marque (« Alex 1 », ids `aikida-1-*` gardés tels quels) au-dessus des modèles Claude d'Anthropic. Règle non négociable : on ne prétend jamais avoir entraîné son propre modèle ; si un utilisateur demande quel modèle tourne derrière, l'IA répond honnêtement (obligation de transparence RGPD et crédibilité).
 
 ## Les trois produits
 
@@ -27,7 +27,7 @@ Noms inspirés de la série *Stalk* (France TV Slash). Une future version porter
 | `gratuit` | Gratuit | 0 € | 5 | 0 | effort Faible et Moyen |
 | `rat` | BASIC | 2 € | 50 | 5 | OpenMind, mémoire, projets, skills/plugins |
 | `ramses` | PRO | 20 € | 250 (5×) | 25 | file prioritaire, export, gros documents |
-| `max` | MAX | 99 € | 1 000 (20×) | 100 | Lux (+ cloud), Alexandrie 1 Ultra |
+| `max` | MAX | 99 € | 1 000 (20×) | 100 | Lux (+ cloud), Alex 1 Max |
 
 OpenMind mode Normal : 2 € en paiement unique pour les comptes listés dans `OPENMIND_PRICING_ACCOUNTS` (aujourd'hui `wedrytheo` seulement, pour tester). ALMA gratuit.
 
@@ -37,7 +37,7 @@ OpenMind mode Normal : 2 € en paiement unique pour les comptes listés dans `O
 2. **Quota gratuit.** Le code et le réglage serveur par défaut disent 5 messages/jour ; le README et des décisions antérieures disent 4.
 3. **ALMA pour tous le 25/10.** La vidéo l'annonce, mais `codeMode()` (`server/api.ts`) le réserve encore à l'admin. Il faut l'ouvrir avec un quota propre (4 requêtes gratuites évoquées ; attention : en mode guidé chaque « c'est fait » consomme une requête, un quota par session serait plus juste).
 4. **Paiement.** Stripe n'est pas branché (`BILLING_ENABLED=false`) ; l'offre est encore stockée dans le navigateur ; le webhook `checkout.session.completed` qui débloquerait automatiquement OpenMind Normal reste à écrire.
-5. **Promesses de la page Offres.** Certaines fonctions listées n'existent pas encore (Lux, Alexandrie 1 Ultra, stockage en Go, file prioritaire, support < 24 h). Avant d'encaisser de l'argent, soit les construire, soit les marquer « bientôt ».
+5. **Promesses de la page Offres.** Certaines fonctions listées n'existent pas encore (Lux, Alex 1 Max, stockage en Go, file prioritaire, support < 24 h). Avant d'encaisser de l'argent, soit les construire, soit les marquer « bientôt ».
 
 ## Prochaines fonctionnalités prévues
 

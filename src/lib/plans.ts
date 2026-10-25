@@ -16,7 +16,7 @@ export type Entitlements={
   memory:boolean,
   /** Projets pour organiser les conversations. */
   projects:boolean,
-  /** Accès au modèle Alexandrie 1 Ultra. */
+  /** Accès au modèle Alex 1 Max. */
   ultra:boolean,
   /** Stockage de fichiers, en Go. */
   storageGb:number,
@@ -67,7 +67,7 @@ export const PLANS:Record<PlanId,Plan>={
   },
   max:{
     id:'max',name:'MAX',price:99,tagline:'L’expérience complète',badge:'MAX',highlight:'accent',stripePriceId:null,
-    features:['Tout PRO','20× plus d’utilisation','Alexandrie 1 Ultra, notre modèle le plus puissant','Accès à Lux, ton agent 24 h/24','Lux dans le cloud : il continue même ordinateur éteint','Tâches Lux planifiées, chaque jour ou chaque semaine','Personnalisation de Lux (nom et apparence)','100 Go de stockage','Avant-première sur les nouveaux modèles','Support direct en moins de 24 h'],
+    features:['Tout PRO','20× plus d’utilisation','Alex 1 Max, notre modèle le plus puissant','Accès à Lux, ton agent 24 h/24','Lux dans le cloud : il continue même ordinateur éteint','Tâches Lux planifiées, chaque jour ou chaque semaine','Personnalisation de Lux (nom et apparence)','100 Go de stockage','Avant-première sur les nouveaux modèles','Support direct en moins de 24 h'],
     entitlements:{messagesPerDay:RAT_MESSAGES_PER_DAY*20,openmindProjectsPerMonth:RAT_PROJECTS_PER_MONTH*20,lux:true,luxCloud:true,luxCustomization:true,efforts:ALL_EFFORTS,projects:true,ultra:true,storageGb:100,memory:true,exportConversations:true,extensions:true,largeFiles:true,priorityQueue:true},
   },
 };

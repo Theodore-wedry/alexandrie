@@ -12,9 +12,9 @@ export type Expertise='debutant'|'intermediaire'|'expert';
 export type ModelId='aikida-1-ultra'|'aikida-1'|'aikida-1-flash';
 
 export const MODELS:{id:ModelId,name:string,description:string}[]=[
-  {id:'aikida-1-ultra',name:'Alexandrie 1 Ultra',description:'Pour tes défis les plus difficiles'},
-  {id:'aikida-1',name:'Alexandrie 1',description:'Pour le travail complexe et les tâches quotidiennes'},
-  {id:'aikida-1-flash',name:'Alexandrie 1 Flash',description:'Le plus rapide, pour les réponses simples'},
+  {id:'aikida-1-ultra',name:'Alex 1 Max',description:'Pour tes défis les plus difficiles'},
+  {id:'aikida-1',name:'Alex 1',description:'Pour le travail complexe et les tâches quotidiennes'},
+  {id:'aikida-1-flash',name:'Alex 1 Flash',description:'Le plus rapide, pour les réponses simples'},
 ];
 export const FORMATS=['Listes à puces','Tableaux','Exemples concrets','Étapes numérotées','Résumé au début','Sources et références','Schémas en texte','Emojis'];
 export const EXPERTISE:{id:Expertise,label:string,text:string}[]=[
@@ -22,7 +22,7 @@ export const EXPERTISE:{id:Expertise,label:string,text:string}[]=[
   {id:'intermediaire',label:'Intermédiaire',text:'Des explications claires, quelques termes techniques.'},
   {id:'expert',label:'Expert',text:'Va droit au technique, sans détour.'},
 ];
-export const modelName=(id:ModelId)=>MODELS.find(m=>m.id===id)?.name??'Alexandrie 1';
+export const modelName=(id:ModelId)=>MODELS.find(m=>m.id===id)?.name??'Alex 1';
 
 export type Settings={
   theme:ThemePref,

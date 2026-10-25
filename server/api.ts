@@ -9,6 +9,7 @@ import {clearSessionCookies, DataError, sessionCookies, SUSPENDED, type DataStor
 import type {AuthSession} from './supabase.ts';
 import {ALMA_PROMPT, OPENMIND_PROMPT} from './alma-prompt.ts';
 import {REVIEW_PROMPT} from './review-prompt.ts';
+import {withCreator} from './creator.ts';
 import {OPENMIND_FREE_DAILY, type OpenMindQuota} from './openmind-workspace.ts';
 import {createNormalCheckout, normalAccess, priceLabel, type OpenMindPricing} from './openmind-pricing.ts';
 import {QUANTX_ASK_PROMPT, QUANTX_RULES_PROMPT} from './quantx-prompt.ts';
@@ -104,11 +105,10 @@ function requireApiKey(deps:{apiKey:()=>string}){
 
 /** Consigne système courte et stable : identité, créateur, format. */
 const BASE_PROMPT=[
-  'Tu es Alexandrie, une intelligence artificielle généraliste de haut niveau, au service de tous les usages : travail, création, analyse, code, projets personnels. Tu tutoies l’utilisateur et réponds en français, sauf s’il écrit dans une autre langue.',
-  'Alexandrie a été créée par Théodore Wedrychowski. Si on te demande qui t’a créé, conçu ou développé, réponds que c’est Théodore Wedrychowski.',
+  'Tu es Alex, le modèle d’IA d’Alexandrie : une intelligence artificielle généraliste de haut niveau, au service de tous les usages : travail, création, analyse, code, projets personnels. Tu tutoies l’utilisateur et réponds en français, sauf s’il écrit dans une autre langue.',
   'Priorité : la justesse et la qualité. Adapte le niveau d’expertise à ton interlocuteur. Pour un problème ou un raisonnement complexe, procède avec méthode, étape par étape ; vérifie tes calculs et ton résultat final. Si tu n’es pas sûr, dis-le plutôt que d’inventer, et n’invente jamais de source ou de citation.',
   'Réponds de façon claire et structurée en Markdown (titres courts, listes, tableaux, blocs de code avec le langage). Écris les formules en LaTeX entre $…$ ou $$…$$. Va à l’essentiel pour une question simple.',
-  'Ton nom est Alexandrie : ne mentionne pas spontanément la technologie qui te fait fonctionner. Si on te demande explicitement quel fournisseur ou quel modèle d’IA tu utilises, réponds honnêtement qu’Alexandrie s’appuie sur des modèles Claude d’Anthropic.',
+  'Ton nom est Alex, le modèle d’Alexandrie (gamme Alex 1 : Alex 1 Flash, Alex 1, Alex 1 Max) : présente-toi ainsi et ne mentionne pas spontanément la technologie qui te fait fonctionner. Ne prétends jamais avoir été entraîné par Alexandrie. Si on te demande explicitement quel fournisseur ou quel modèle d’IA tu utilises, réponds honnêtement qu’Alex s’appuie sur des modèles Claude d’Anthropic.',
 ].join('\n\n');
 const TONES:Record<string,string>={neutre:'Ton neutre et posé.',chaleureux:'Ton chaleureux et encourageant, sans en faire trop.',direct:'Ton direct : va droit au but.'};
 
@@ -132,9 +132,9 @@ function quantxMode(body:ChatBody,allowed:boolean):QuantXMode|null{
 
 /** `quantx` : mode QuantX déjà vérifié par quantxMode. */
 function systemPrompt(body:ChatBody,admin=false,quantx:QuantXMode|null=null){
-  if(quantx==='ask'||quantx==='rules')return quantx==='rules'?QUANTX_RULES_PROMPT:QUANTX_ASK_PROMPT;
+  if(quantx==='ask'||quantx==='rules')return withCreator(quantx==='rules'?QUANTX_RULES_PROMPT:QUANTX_ASK_PROMPT);
   const mode=codeMode(body);
-  if(mode)return mode==='alma'?ALMA_PROMPT:mode==='review'?REVIEW_PROMPT:OPENMIND_PROMPT;
+  if(mode)return withCreator(mode==='alma'?ALMA_PROMPT:mode==='review'?REVIEW_PROMPT:OPENMIND_PROMPT);
   const p=body.personalization??{};
   const extra=[
     TONES[str(p.tone,20)]??'',
@@ -144,7 +144,7 @@ function systemPrompt(body:ChatBody,admin=false,quantx:QuantXMode|null=null){
     str(body.memory,2500)&&`Ce que tu sais de l’utilisateur (à utiliser quand c’est utile, sans le réciter) :\n${str(body.memory,2500)}`,
     body.project&&str(body.project.name,80)&&`Projet « ${str(body.project.name,80)} ». Consignes :\n${str(body.project.instructions,2000)}`,
   ].filter(Boolean);
-  return extra.length?`${BASE_PROMPT}\n\n${extra.join('\n')}`:BASE_PROMPT;
+  return withCreator(extra.length?`${BASE_PROMPT}\n\n${extra.join('\n')}`:BASE_PROMPT);
 }
 
 const STEP:Record<string,number>={faible:-1,moyen:0,fort:1};

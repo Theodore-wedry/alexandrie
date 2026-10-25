@@ -1,4 +1,4 @@
-/* Landing v2 : code mis en avant, Lux et sa mascotte, Aikida 1, final, bêta. */
+/* Landing v2 : code mis en avant, Lux et sa mascotte, Alex 1, final, bêta. */
 
 /* En-tête : bouton bêta-testeur */
 .lp-beta{font-size:12px;font-weight:500;padding:9px 14px;border-radius:20px;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--border));color:var(--text);background:color-mix(in srgb,var(--accent) 8%,transparent);white-space:nowrap;transition:background .2s}
@@ -70,7 +70,7 @@
   .lux-note:not(.is-on){display:none}
 }
 
-/* Aikida 1 et nos modèles */
+/* Alex 1 et nos modèles */
 .lp-models{padding:120px 6vw 60px;border-top:1px solid var(--border);text-align:center}
 .lp-models-hero .lp-kicker{display:inline-flex;align-items:center;gap:8px}
 .lp-models-hero h2{font-family:Manrope,Geist,sans-serif;font-size:clamp(64px,10vw,140px);font-weight:600;letter-spacing:-.05em;line-height:1;margin:22px 0 18px}
@@ -121,18 +121,18 @@
 .lp-lux-more-inner{max-width:1000px;margin:40px auto 0;text-align:center}
 .lp-lux-more-inner .lux-highlights{margin-top:0}
 
-/* Aikida 1 : relié aux meilleures IA */
-.aikida-orbit{position:relative;width:min(760px,100%);aspect-ratio:4/3;margin:20px auto 0}
-.aikida-links{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.aikida-link{fill:none;stroke:var(--border);stroke-width:1.2}
-.aikida-pulse{fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round;stroke-dasharray:8 92;stroke-dashoffset:100;animation:aikida-flow 2.7s ease-in-out infinite}
-@keyframes aikida-flow{0%{stroke-dashoffset:-100;opacity:0}15%{opacity:1}70%{opacity:1}100%{stroke-dashoffset:0;opacity:0}}
-.aikida-core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:170px;height:170px;border-radius:50%;background:radial-gradient(circle,var(--bg) 55%,transparent 72%);color:var(--text)}
-.aikida-core .infinity-mark{animation:aikida-breathe 3.2s ease-in-out infinite}
-@keyframes aikida-breathe{50%{transform:scale(1.05);color:var(--accent)}}
-.aikida-node{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:6px;animation:fade-up .6s cubic-bezier(.2,.8,.2,1) both}
-.aikida-node-logo{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;background:var(--bg);border:1px solid var(--border);box-shadow:0 8px 24px #0000000f;color:var(--text)}
-.aikida-node small{font-size:12px;color:var(--muted)}
+/* Alex 1 : relié aux meilleures IA */
+.alex-orbit{position:relative;width:min(760px,100%);aspect-ratio:4/3;margin:20px auto 0}
+.alex-links{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.alex-link{fill:none;stroke:var(--border);stroke-width:1.2}
+.alex-pulse{fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round;stroke-dasharray:8 92;stroke-dashoffset:100;animation:alex-flow 2.7s ease-in-out infinite}
+@keyframes alex-flow{0%{stroke-dashoffset:-100;opacity:0}15%{opacity:1}70%{opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+.alex-core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:170px;height:170px;border-radius:50%;background:radial-gradient(circle,var(--bg) 55%,transparent 72%);color:var(--text)}
+.alex-core .infinity-mark{animation:alex-breathe 3.2s ease-in-out infinite}
+@keyframes alex-breathe{50%{transform:scale(1.05);color:var(--accent)}}
+.alex-node{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:6px;animation:fade-up .6s cubic-bezier(.2,.8,.2,1) both}
+.alex-node-logo{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;background:var(--bg);border:1px solid var(--border);box-shadow:0 8px 24px #0000000f;color:var(--text)}
+.alex-node small{font-size:12px;color:var(--muted)}
 .lp-modes{max-width:1000px;margin:70px auto 0;display:grid;grid-template-columns:1fr 1.4fr;gap:40px;align-items:center;text-align:left;padding:30px;border:1px solid var(--border);border-radius:24px;background:var(--lp-soft,var(--surface))}
 .lp-modes-head h3{font-size:26px;font-weight:500;letter-spacing:-.8px;margin:10px 0 8px}
 .lp-modes-head p{font-size:14px;color:var(--muted)}
@@ -146,7 +146,7 @@
 .lp-modes-efforts small{font-size:12.5px;color:var(--muted);line-height:1.5}
 .lp-models-grid{margin-top:20px}
 .lp-models-note{font-size:11px;color:var(--muted);margin-top:26px}
-@media(max-width:900px){.aikida-orbit{aspect-ratio:1}.aikida-node-logo{width:42px;height:42px}.lp-modes{grid-template-columns:1fr}.lp-modes-efforts{grid-template-columns:1fr}}
+@media(max-width:900px){.alex-orbit{aspect-ratio:1}.alex-node-logo{width:42px;height:42px}.lp-modes{grid-template-columns:1fr}.lp-modes-efforts{grid-template-columns:1fr}}
 
 /* Carrousel de cas d’usage, inspiré de ChatGPT */
 .lp-cases{padding:110px 0 80px;border-top:1px solid var(--border);overflow:hidden}
@@ -280,14 +280,14 @@
   .lp-cases-track{overflow:visible;margin-top:36px;will-change:transform}
 }
 
-/* Aikida 1 : nom, logo et schéma sur un seul écran */
+/* Alex 1 : nom, logo et schéma sur un seul écran */
 .lp-models{padding-top:0}
 .lp-models-stage{min-height:100svh;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:80px 0 30px;box-sizing:border-box}
 .lp-models-hero h2{font-size:clamp(56px,10vh,120px)!important;margin:14px 0 10px!important}
 .lp-models-hero p{font-size:clamp(15px,1.4vw,19px)}
-.lp-models-stage .aikida-orbit{width:min(760px,calc((100svh - 330px)*4/3));margin:10px auto 0}
+.lp-models-stage .alex-orbit{width:min(760px,calc((100svh - 330px)*4/3));margin:10px auto 0}
 .lp-models-stage .lp-models-steps{margin-top:6px}
-.aikida-core{width:180px;height:180px}
+.alex-core{width:180px;height:180px}
 
 /* Priorité sur l’ancienne règle « .code-request pre » (8 px) */
 .lp-code .code-request pre.typed-code{font:21px/1.7 'Geist Mono',monospace;margin:18px 0;white-space:pre;overflow:hidden}

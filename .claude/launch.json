@@ -50,6 +50,75 @@
         "--strictPort"
       ],
       "port": 5185
+    },
+    {
+      "name": "openmind-test",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "SUPABASE_URL=",
+        "SUPABASE_SECRET_KEY=",
+        "ALEXANDRIE_DATA=/private/tmp/claude-501/-Users-theodorewedrychowski-Downloads-ALEXANDRIE-dev/a92e8bc4-227c-44ca-90bf-ae92d905d6c6/scratchpad/om-test.json",
+        "ANTHROPIC_API_KEY=sk-ant-cle-invalide-pour-test",
+        "SCHOOL_EMAIL_DOMAINS=",
+        "npx",
+        "vite",
+        "--port",
+        "5187",
+        "--strictPort"
+      ],
+      "port": 5187
+    },
+    {
+      "name": "quantx-test",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "SUPABASE_URL=",
+        "SUPABASE_SECRET_KEY=",
+        "ALEXANDRIE_DATA=/private/tmp/claude-501/-Users-theodorewedrychowski-Downloads-ALEXANDRIE-dev/f2e3ee2d-e781-4a4a-b533-fd9db05758bf/scratchpad/qx-test.json",
+        "QUANTX_ACCOUNTS=qx-test",
+        "SCHOOL_EMAIL_DOMAINS=",
+        "npx",
+        "vite",
+        "--port",
+        "5189",
+        "--strictPort"
+      ],
+      "port": 5189
+    },
+    {
+      "name": "quantx-verif",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "SUPABASE_URL=",
+        "SUPABASE_SECRET_KEY=",
+        "ALEXANDRIE_DATA=/private/tmp/claude-501/-Users-theodorewedrychowski-Downloads-ALEXANDRIE-dev/0cef0cae-296a-4855-948a-6e69356118fa/scratchpad/qx-verif.json",
+        "QUANTX_ACCOUNTS=qxverif",
+        "SCHOOL_EMAIL_DOMAINS=",
+        "npx",
+        "vite",
+        "--port",
+        "5191",
+        "--strictPort"
+      ],
+      "port": 5191
+    },
+    {
+      "name": "quantx-boost",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "SUPABASE_URL=",
+        "SUPABASE_SECRET_KEY=",
+        "ALEXANDRIE_DATA=/private/tmp/claude-501/-Users-theodorewedrychowski-Downloads-ALEXANDRIE-dev/75c70b42-86f6-441d-98b8-cb04ffab9ec4/scratchpad/qx-boost.json",
+        "QUANTX_ACCOUNTS=qxboost",
+        "QUANTX_BOOST=tous",
+        "SCHOOL_EMAIL_DOMAINS=",
+        "npx",
+        "vite",
+        "--port",
+        "5193",
+        "--strictPort"
+      ],
+      "port": 5193
     }
   ]
 }

@@ -5,7 +5,7 @@ import {openBillingPortal, startCheckout} from '../lib/billing';
 import {Modal} from '../components/Modal';
 
 const FEATURE_ICONS:[RegExp,LucideIcon][]=[
-  [/^Tout /,Layers],[/Ultra/,Gem],[/planifiées/,CalendarClock],[/cloud/i,Cloud],[/stockage/,HardDrive],[/Documents/,FileText],[/^Projets/,FolderKanban],[/Personnalisation de Lux/,Palette],[/Lux/,Monitor],[/OpenMind/,Code2],
+  [/^Tout /,Layers],[/Alex 1 Max/,Gem],[/planifiées/,CalendarClock],[/cloud/i,Cloud],[/stockage/,HardDrive],[/Documents/,FileText],[/^Projets/,FolderKanban],[/Personnalisation de Lux/,Palette],[/Lux/,Monitor],[/OpenMind/,Code2],
   [/utilisation|Usage/i,Gauge],[/effort/i,SlidersHorizontal],[/Mémoire/,BookMarked],[/Skills|Plugins/,Blocks],
   [/Historique/,History],[/File prioritaire/,Zap],[/Fichiers/,FileUp],[/Export/,Download],[/Badge/,BadgeCheck],
   [/Avant-première/,FlaskConical],[/nouveautés/,Rocket],[/Support/,LifeBuoy],[/Alexandrie/,MessageSquare],
@@ -39,7 +39,7 @@ type Cell=boolean|string;
 const COMPARE:{group:string,rows:[string,Cell,Cell,Cell,Cell][]}[]=[
   {group:'Alexandrie',rows:[
     ['Chat Alexandrie',true,true,true,true],
-    ['Modèles','Alexandrie 1, Flash','Alexandrie 1, Flash','Alexandrie 1, Flash','+ Alexandrie 1 Ultra'],
+    ['Modèles','Alex 1, Flash','Alex 1, Flash','Alex 1, Flash','+ Alex 1 Max'],
     ['Utilisation','Découverte','Étendue','5× BASIC','20× BASIC'],
     ['Niveaux d’effort','Faible, Moyen','Tous','Tous','Tous'],
     ['Mémoire personnalisée',false,true,true,true],

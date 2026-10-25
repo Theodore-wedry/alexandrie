@@ -97,7 +97,7 @@ export function Composer(p:Props){
                 {p.alma&&<Check size={17}/>}
               </button></>}
               {(!p.ultraAllowed||!p.allowedEfforts.includes('fort'))&&<><hr/><p className="model-note">
-                {!p.ultraAllowed&&'Alexandrie 1 Ultra est inclus avec l’offre MAX. '}
+                {!p.ultraAllowed&&'Alex 1 Max est inclus avec l’offre MAX. '}
                 {!p.allowedEfforts.includes('fort')&&`L’effort Fort est inclus à partir de l’offre ${p.lockedPlanName}. `}
                 <button onClick={()=>{setMenu(false);p.onLockedModel()}}>Voir les offres</button>
               </p></>}

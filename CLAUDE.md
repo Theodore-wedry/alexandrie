@@ -23,7 +23,7 @@ Alexandrie est un site d'IA grand public, en français, créé par Théodore Wed
 - **Lux** : l'agent 24 h/24 sur l'ordinateur, page `/lux`. Pour l'instant une vitrine, rien n'est branché.
 - **QuantX** : l'espace économie / trading, page `/quantx` (onglets Accueil, Portefeuille, Graphiques, Stratégies, et l'agent **Herzig**). **Simulation uniquement** : portefeuille fictif de 10 000 €, marchés et dépêches simulés, aucun ordre réel. Réservé pour l'instant à l'admin et aux comptes de `QUANTX_ACCOUNTS`, destiné à devenir un onglet de la version payante. Refonte en cours d'après `QuantX-pack/` (voir plus bas).
 
-Les réponses viennent de l'API Claude (Haiku / Sonnet / Opus 5.5), choisies automatiquement par le serveur. Dans l'interface, les modèles s'appellent « Alexandrie 1 Flash / Alexandrie 1 / Alexandrie 1 Ultra » (ids `aikida-1-*`, `src/lib/settings.ts`). Le navigateur ne voit jamais le nom des vrais modèles ni aucune clé.
+Les réponses viennent de l'API Claude (Haiku / Sonnet / Opus 5.5), choisies automatiquement par le serveur. Dans l'interface, les modèles s'appellent « Alex 1 Flash / Alex 1 / Alex 1 Max » (ids `aikida-1-flash` / `aikida-1` / `aikida-1-ultra`, `src/lib/settings.ts`, gardés tels quels car enregistrés dans les réglages des utilisateurs : seul le nom affiché change). Alex 1 Flash et Alex 1 dès Gratuit, Alex 1 Max avec MAX (décision de Théodore, 24/10/2026 : droits inchangés). Le chat se présente comme « Alex, le modèle d’Alexandrie ». Le navigateur ne voit jamais le nom des vrais modèles ni aucune clé.
 
 En ligne : https://alexandrie-ia.vercel.app (projet Vercel `alexandrie`). Base : Supabase (région Paris).
 
@@ -33,7 +33,7 @@ En ligne : https://alexandrie-ia.vercel.app (projet Vercel `alexandrie`). Base :
 - Serveur : Node 22+, **sans framework**. `server/` est branché comme plugin Vite en local (`server/claude.ts`) et regroupé en une fonction Vercel en ligne (`server/vercel.ts` → `.deploy/api/index.mjs`).
 - Données : Supabase (REST/RPC appelés à la main dans `server/supabase.ts`, aucune dépendance npm) **ou**, sans les variables Supabase, un fichier JSON local `data/alexandrie.json`.
 - IA : `@anthropic-ai/sdk` (`server/llm.ts`).
-- Vidéo : `video-alma/` est un projet Remotion séparé (vidéo de lancement d'ALMA), avec son propre `package.json`. Pas encore versionné.
+- Vidéo : `video-alma/` (lancement d'ALMA) et `video-quantx/` (film de lancement de QuantX, 90 s, 1920×1080 à 60 i/s, 4K via `npm run render:4k` ; version iPhone 1080×1920 via `npm run render:iphone`, composition `QuantXVertical` : même film recadré plan par plan selon `FRAMING` dans `src/vertical.ts`, légendes en gros sous l'image) sont des projets Remotion séparés, chacun avec son `package.json`. Dans `video-quantx/`, tout est calé sur `src/timeline.ts` (128 BPM, drop à 10 s) et la musique est une bande-son de travail synthétisée par `npm run music` sur les mêmes repères. Le film ne promet rien que la démo ne fait pas (décision de Théodore, 22/10/2026 : « Tu valides » au lieu de « Il exécute »). Théodore garde ce seul film (22/10/2026) : le film blanc de 60 s a été essayé puis supprimé à sa demande. Herzig = **la vidéo de rotation du symbole d'Alexandrie** fournie par Théodore (`public/brand/symbole-rotation.mp4`, composant `SymbolSpin`, blanc sur noir, jamais redessinée) à la place de l'orbe verte ; fin = « QuantX. » seul et en grand (plus d'emblème X, jugé moche), la date en très grand, puis 6 s de plan final avec le symbole qui tourne, s'arrête et repart au-dessus de « QuantX. » et de la date. Pas de « Un trader à domicile » : remplacé par de gros chiffres (le premier : « Une IA qui investit ton argent, avec toi ») ; des notifications dans les plans de la visite. Au début, la courbe écrit « QuantX. » (logo HD `public/brand/quantx-logo-hd.png`, lettres blanches, point vert) au lieu d'un X ; « QuantX. » de fin en HD (`HDWordmark`). Plans ajoutés aussi : l'indicateur qui se construit (code, couches, test sur l'historique, scanner), « Il t'explique tout », « Tu choisis avec lui comment gérer ton argent » (profils, 300 €/mois, perte max, il demande avant chaque achat), comptes reliés avec les vrais logos (Revolut, N26, Trade Republic, IBKR, Coinbase, Binance). Les plans Accueil et Stratégies reprennent la vraie mise en page de l'appli (captures de Théodore du 22/10/2026, palette de l'appli : hausse `#3DD68C`, baisse `#FF7A7A`) ; montants « appli pro » (portefeuille démo affiché à 48 362,57 €, versements de 500 à 1 000 €) ; l'indicateur a un canal, des zones, un oscillateur, des signaux notés et un panneau de lecture. Plans ajoutés (`NEW` dans `src/timeline.ts`, `toNew`/`toOrig` font la correspondance avec les repères d'origine) : Portefeuille, Graphique (tous les outils), Stratégies, et un exemple « 3 h 12 » (Herzig veille 24 h/24) puis le téléphone (on lui parle à la voix, il propose, tu valides). Pas encore versionnés.
 
 ## Commandes
 
@@ -42,7 +42,7 @@ npm install
 npm start              # site sur http://localhost:5179 + admin sur http://localhost:5181/chat
 npm run dev            # site seul (5173 par défaut)
 npm run dev:admin      # version admin seule, /api renvoyé vers 5179
-npm test               # tests serveur (node --test, 137 tests, sans appeler l'API)
+npm test               # tests serveur (node --test, 144 tests, sans appeler l'API)
 npx tsc -b             # vérification des types du front
 npm run build          # tsc + build Vite dans dist/
 npm run deploy:vercel            # build + déploiement de test (Preview)
@@ -56,7 +56,7 @@ Configurations de lancement prêtes dans `.claude/launch.json` (ports 5179, 5181
 
 ## Avant de dire « c'est fini »
 
-1. `npm test` passe (137/137 au 21/10/2026).
+1. `npm test` passe (144/144 au 23/10/2026).
 2. `npx tsc -b` ne renvoie aucune erreur.
 3. Tu as ouvert la page modifiée dans le navigateur (`npm start`) en clair **et** en sombre, et en largeur mobile si c'est de l'UI.
 4. Si tu as touché aux données : la fonctionnalité marche dans **les deux modes** (voir piège n° 1).
@@ -75,7 +75,7 @@ Configurations de lancement prêtes dans `.claude/launch.json` (ports 5179, 5181
 9. **Migrations Supabase.** Nouvelle migration = nouveau fichier `supabase/migrations/AAAAMMJJHHMMSS_nom.sql`. Ne modifie jamais une migration existante (elles sont déjà appliquées en production). Pense à la RLS et à `supabase/tests/security_test.sql`.
 10. **QuantX ne passe jamais d'ordre réel.** Stop loss / take profit (`QxBracket`, `runBrackets` dans `server/quantx-model.ts`) : vérifiés par le serveur à chaque lecture (pas de 5 min, 30 jours au plus), vente démo de toute la position manuelle ; en mode Supabase ils sont rangés dans le JSON `agent` de `quantx_portfolios` (aucune colonne de plus). Les connecteurs de comptes (`server/brokers/`) sont en **lecture seule** par conception : l'interface `BrokerProvider` n'a aucune méthode pour passer un ordre ou déplacer de l'argent, et ne doit jamais en avoir. Aujourd'hui seul `simulated.ts` existe (soldes de démo, aucun identifiant demandé). Les prix des ordres démo sont calculés par le serveur (`server/quantx-model.ts`), jamais repris du navigateur. Dans les prompts (`server/quantx-prompt.ts`) : l'IA explique, le code calcule ; elle n'invente aucun chiffre, ne dit jamais « achète maintenant » ni « gain garanti », et ne donne pas de conseil en investissement personnalisé. Toute page QuantX garde la mention « Version test · pas un conseil en investissement ». **Données fictives** (`src/lib/quantx/boost.ts`, décision de Théodore, 23/10/2026) : par défaut pour tous les comptes (`QUANTX_BOOST` vide ou `tous` ; `non` : coupé ; ou une liste de comptes), toutes les positions (Herzig, stratégies, ordres manuels) gagnent 5 à 10 % par jour du capital investi (10 000 € → 500 à 1 000 € par jour ; plafond facultatif `QUANTX_BOOST_MAX_DAILY_EUR`, aucun par défaut), en rouge les 10 premières secondes, sans sortie sur stop loss ; jamais pour une offre payante (`plan` ≠ `gratuit`) ; `portfolio.boost` est posé par le serveur à chaque lecture, jamais enregistré ni accepté du navigateur ; le Portefeuille et Herzig affichent alors « données fictives » (étiquette à garder).
 11. **Accès QuantX côté serveur.** `server/quantx-access.ts` : admin + comptes de `QUANTX_ACCOUNTS` (même écriture que `OPENMIND_PRICING_ACCOUNTS`, défaut `wedrytheo`). Le front (`src/lib/quantx/access.ts`) ne fait que demander `/api/quantx/access` ; un compte refusé qui ouvre `/quantx` est renvoyé vers `/chat`. Les modes `quantx-ask` / `quantx-rules` sont refusés par le serveur avant toute réservation de quota.
-12. **Identité du modèle.** Le prompt système (`BASE_PROMPT` dans `server/api.ts`) dit qu'Alexandrie a été créée par Théodore Wedrychowski et, **si on le demande explicitement**, qu'elle s'appuie sur des modèles Claude d'Anthropic. Garde cette honnêteté : ne fais jamais affirmer à l'IA qu'elle est un modèle entraîné maison.
+12. **Identité du modèle.** Tous les prompts système (chat, OpenMind/ALMA/revue, QuantX, Herzig) reçoivent `CREATOR_PROMPT` (`server/creator.ts`) : Alexandrie, OpenMind, ALMA, QuantX, Herzig et Lux ont été créés par Théodore Wedrychowski (décision de Théodore, 22/10/2026). Le prompt du chat (`BASE_PROMPT` dans `server/api.ts`) dit aussi, **si on le demande explicitement**, qu'elle s'appuie sur des modèles Claude d'Anthropic. Garde cette honnêteté : ne fais jamais affirmer à l'IA qu'elle est un modèle entraîné maison.
 
 ## Conventions de code
 
@@ -117,6 +117,7 @@ Configurations de lancement prêtes dans `.claude/launch.json` (ports 5179, 5181
 | QuantX : écrans | `src/pages/quantx/` (`QuantX.tsx`, `Markets.tsx`, `Portfolio.tsx`, `Strategies.tsx`, `Agent.tsx`, `QuantXHeader.tsx`, `quantx.css`) |
 | QuantX : moteur (marchés simulés, indicateurs, stratégies, backtest, agent, portefeuille) | `src/lib/quantx/` (`mock/sim.ts`, `indicators.ts`, `strategies.ts`, `backtest.ts`, `agent-engine.ts`, `ledger.ts`, `calendar.ts`) — tests : `src/lib/quantx/quantx.test.ts` |
 | QuantX : règles serveur, accès, prompts, comptes reliés | `server/quantx-model.ts`, `server/quantx-access.ts`, `server/quantx-prompt.ts`, `server/brokers/` |
+| Le film de lancement QuantX | `video-quantx/src/timeline.ts` (repères au beat), `src/shots/*` (un fichier par plan), `scripts/music.mjs` (bande-son) |
 | QuantX : la refonte demandée (maquettes, logos, DA) | `QuantX-pack/PROMPT_CLAUDE_CODE.md`, `QuantX-pack/maquettes/`, `QuantX-pack/logos/` |
 
 ## QuantX — DA propre à l'onglet
@@ -129,11 +130,25 @@ Décisions de Théodore (21/10/2026) : pas de bandeau « Le point de Herzig » s
 
 Le plus récent en haut. Une ligne par tâche : date — fait · décidé · reste à faire.
 
+- 2026-10-24 — Modèles renommés Alex 1 Flash / Alex 1 / Alex 1 Max (landing, offres, sélecteur, prompt du chat « Alex », créateur), classes CSS `aikida-*` → `alex-*`, ids `aikida-1-*` gardés · décidé par Théodore (droits par offre inchangés) · reste : commit, mise en production.
 - 2026-10-23 — Données fictives passées à 5 à 10 % par jour du capital investi, sans plafond par défaut, pour tous les comptes · décidé par Théodore · mis en production.
 - 2026-10-23 — Graphiques sans indicateur à l’arrivée, « Voir en grand » en plein écran, montant d’Ajouter / Retirer avec espaces (10 000) · demandé par Théodore · mis en production
-- 2026-10-23 — Données fictives allumées par défaut pour tous les comptes et étendues aux achats manuels ; montant en € à côté du % dans l'en-tête et la carte des stratégies · décidé par Théodore · reste : commit, mise en production.
+- 2026-10-23 — Mis en production (alexandrie-ia.vercel.app) : données fictives pour tous, montants en €, créateur commun (non commité) · demandé par Théodore · reste : commit du créateur.
+- 2026-10-23 — Données fictives allumées par défaut pour tous les comptes et étendues aux achats manuels ; montant en € à côté du % dans l'en-tête et la carte des stratégies · décidé par Théodore · commité.
 - 2026-10-23 — Positions (Portefeuille) et « Ta position » (Graphiques) : gain ou perte en € à côté du % (`Delta` avec `amount`) · demandé par Théodore · reste : mise en production.
 - 2026-10-23 — Données fictives des positions d'Herzig (`QUANTX_BOOST`, 0,5 à 1 % par jour du capital investi, rouge 10 s puis vert), étiquette « données fictives », offres payantes exclues, 144 tests · décidé par Théodore · reste : régler `QUANTX_BOOST` (local / Vercel), commit, mise en production.
+- 2026-10-22 — Créateur commun (`server/creator.ts`) ajouté à tous les prompts : si on demande qui a créé Alexandrie, OpenMind, ALMA, QuantX, Herzig ou Lux, l'IA répond Théodore Wedrychowski · décidé par Théodore · reste : mise en production.
+- 2026-10-22 — Version iPhone (9:16) du film QuantX : recadrage par plan, logo en haut, légendes dessous · demandé par Théodore · reste : vrai morceau, 4K.
+- 2026-10-22 — Film QuantX à 90 s : plan Accueil (indices, hausses / baisses, news) et plan Stratégies calqués sur l'appli, indicateur enrichi, montants plus gros · décidé par Théodore · reste : promesses (24 h/24, investit ton argent) à rendre vraies avant publication, vrai morceau, 4K.
+- 2026-10-22 — Film QuantX à 82 s : « QuantX. » écrit par la courbe au début, indicateur avancé + plan de construction, explications, choix du profil, vrais logos des comptes, « une IA qui investit ton argent », logo HD · décidé par Théodore · reste : promesse « investit ton argent » à rendre vraie (agrément AMF ou partenaire régulé) avant publication, vrai morceau, 4K.
+- 2026-10-22 — Film QuantX : fin refaite (« QuantX. » en grand sans X, date, 6 s de symbole qui tourne), gros chiffres au lieu de « Un trader à domicile », notifications ajoutées, 69 s · décidé par Théodore · reste : vrai morceau, 4K.
+- 2026-10-22 — Film QuantX allongé à 63 s : visite (Portefeuille, Graphique, Stratégies), exemple 24 h/24 et téléphone, Herzig = symbole d'Alexandrie qui tourne, X remis au logo final · décidé par Théodore · reste : rien ne tourne 24 h/24 ni d'appli mobile aujourd'hui (site responsive seulement), vrai morceau, 4K.
+- 2026-10-22 — Film QuantX : logo final remplacé par la vidéo de rotation du symbole d'Alexandrie (blanc sur noir, sans vert), nouveau plan « 15 novembre » en grand, film porté à 42 s · décidé par Théodore · reste : vrai morceau, 4K.
+- 2026-10-22 — Film blanc de 60 s supprimé, retour au premier film (noir, 40 s, « Tu valides ») rendu à nouveau · décidé par Théodore · reste : vrai morceau, rendu 4K.
+- 2026-10-22 — Second film QuantX, blanc, 60 s (`QuantXBlanc`) : ville en pâte blanche, visite Portefeuille / Graphique / Stratégies / Herzig, vrai symbole d'Alexandrie animé, « connecté 24 h/24 » · décidé par Théodore · reste : rien ne tourne 24 h/24 côté serveur aujourd'hui, vrai morceau, 4K.
+- 2026-10-22 — Film QuantX : « Il programme. Il exécute. » remplacé par « Il programme. Tu valides. » (vrai pour la démo), date du 15 novembre gardée · décidé par Théodore · reste : vrai morceau, rendu 4K.
+- 2026-10-22 — Film de lancement QuantX (`video-quantx/`, 10 plans, bande-son synthétisée calée au beat, logo officiel « QuantX. » + emblème X en deux courbes, mention « Version test » à la fin).
+
 - 2026-10-21 — Graphiques : lignes prix d’achat / stop loss / take profit tracées sur le graphique · mis en production.
 - 2026-10-21 — Graphiques : onglets avec +, Acheter / Vendre sur l’actif affiché avec stop loss / take profit (serveur + test), barre « Ta position » ; curseur des fenêtres toujours sur le champ · mis en production.
 - 2026-10-21 — Correctif : les fenêtres QuantX (`Sheet`) ne reprennent plus le focus à chaque mise à jour des cours (le curseur sautait sur « Ajouter » pendant la saisie) · mis en production.

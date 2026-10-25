@@ -1,7 +1,7 @@
 import type {Attachment, Effort} from './storage';
 
 /**
- * Réponses de démonstration, en attendant le branchement d’Alexandrie 1.
+ * Réponses de démonstration, en attendant le branchement d’Alex 1.
  * Chaque réponse a un cœur (effort Faible), un complément (Moyen) et un approfondissement (Fort).
  */
 type Answer={core:string,more?:string,deep?:string};

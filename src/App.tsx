@@ -50,7 +50,7 @@ const MAX_FILES=4,MAX_FILE_SIZE=5*1024*1024;
 const TEXT_FILE=/\.(txt|md|csv|json|tex|py|js|ts|java|c|cpp|html|css)$/i;
 const APP_ROUTES=['/work','/lux','/abonnement','/memoire','/skills','/plugins'];
 
-/** Modèle réellement utilisé : Ultra retombe sur Alexandrie 1 si l’offre ne l’inclut pas. */
+/** Modèle réellement utilisé : Alex 1 Max retombe sur Alex 1 si l’offre ne l’inclut pas. */
 const effectiveModel=(model:ModelId|undefined,ultra:boolean):ModelId=>!model||(model==='aikida-1-ultra'&&!ultra)?'aikida-1':model;
 
 /** Instructions du projet de la conversation, jointes aux requêtes. */
