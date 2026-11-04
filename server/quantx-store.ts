@@ -20,7 +20,7 @@ export type QuantXStore={
 /** Indicateurs rangés dans la table d’origine (quatre types, période seule) ; les autres vont dans le JSON de l’agent (Supabase). */
 const inTable=(i:QxIndicator)=>(LEGACY_KINDS as readonly string[]).includes(i.kind)&&!i.params;
 const extra=(s:QxStored)=>JSON.stringify(s.indicators.filter(i=>!inTable(i)));
-const portfolioChanged=(a:QxStored,b:QxStored)=>a.portfolio!==b.portfolio||a.agent!==b.agent||a.viaApp!==b.viaApp||a.brackets!==b.brackets||a.layouts!==b.layouts||extra(a)!==extra(b);
+const portfolioChanged=(a:QxStored,b:QxStored)=>a.portfolio!==b.portfolio||a.agent!==b.agent||a.viaApp!==b.viaApp||a.brackets!==b.brackets||a.layouts!==b.layouts||a.seen!==b.seen||extra(a)!==extra(b);
 
 /* ───────── Mode fichier ───────── */
 
@@ -90,13 +90,13 @@ export function supabaseQuantX(sb:Supabase):QuantXStore{
         sel<{screen:HerzigScreen,messages:QxMessage[]}>('quantx_threads',`select=screen,messages&${u}`),
       ]);
       const p=portfolios[0];
-      // Stop loss / take profit, graphiques et indicateurs de la bibliothèque rangés dans le JSON de l’agent (même ligne, même verrou), sans colonne de plus.
-      const {brackets=[],layouts={},indicators:extraIndicators=[],auto,...rawAgent}=(p?.agent??{}) as Record<string,unknown>&{brackets?:QxBracket[],layouts?:Record<string,ChartLayout>,indicators?:QxIndicator[],auto?:AutoBook};
+      // Stop loss / take profit, graphiques, indicateurs de la bibliothèque et aides vues rangés dans le JSON de l’agent (même ligne, même verrou), sans colonne de plus.
+      const {brackets=[],layouts={},indicators:extraIndicators=[],auto,seen=[],...rawAgent}=(p?.agent??{}) as Record<string,unknown>&{brackets?:QxBracket[],layouts?:Record<string,ChartLayout>,indicators?:QxIndicator[],auto?:AutoBook,seen?:string[]};
       const portfolio:PortfolioState|null=p?{v:1,startedAt:ms(p.started_at),initial:Number(p.initial_eur),cash:Number(p.cash_eur),
         positions:positions.map(fromPosition),trades:orders.map(fromOrder).reverse(),...(p.deposits?.length?{deposits:p.deposits}:{}),...(auto?{auto}:{})}:null;
       const agent=p&&'v' in rawAgent?rawAgent as unknown as AgentState:freshAgent();
       return {
-        ...emptyStored(),version:p?.version??0,profile:profiles[0]?fromProfile(profiles[0]):null,portfolio,agent,brackets,layouts,viaApp:p?.via_app??false,
+        ...emptyStored(),version:p?.version??0,profile:profiles[0]?fromProfile(profiles[0]):null,portfolio,agent,brackets,layouts,seen,viaApp:p?.via_app??false,
         strategies:strategies.map(s=>s.data),
         indicators:[...indicators.map(r=>({id:r.id,name:r.name,kind:r.kind,period:r.period,color:r.color,created:ms(r.created_at)})),...extraIndicators].sort((a,b)=>a.created-b.created),
         alerts:alerts.map(r=>({id:r.id,ticker:r.ticker,kind:r.kind,value:Number(r.value),timeframe:r.timeframe,created:ms(r.created_at),...(r.triggered_at?{triggeredAt:ms(r.triggered_at)}:{})})),
@@ -112,7 +112,7 @@ export function supabaseQuantX(sb:Supabase):QuantXStore{
         const pf=next.portfolio,known=new Set(prev.portfolio?.trades.map(t=>t.id)??[]);
         const version=await sb.rpc<number|null>('quantx_commit',{
           p_user:userId,p_version:prev.version,
-          p_portfolio:{initial:pf.initial,cash:pf.cash,startedAt:pf.startedAt,deposits:pf.deposits??[],agent:{...next.agent,brackets:next.brackets,layouts:next.layouts,indicators:next.indicators.filter(i=>!inTable(i)),...(pf.auto?{auto:pf.auto}:{})},viaApp:next.viaApp},
+          p_portfolio:{initial:pf.initial,cash:pf.cash,startedAt:pf.startedAt,deposits:pf.deposits??[],agent:{...next.agent,brackets:next.brackets,layouts:next.layouts,indicators:next.indicators.filter(i=>!inTable(i)),seen:next.seen??[],...(pf.auto?{auto:pf.auto}:{})},viaApp:next.viaApp},
           p_positions:pf.positions,p_orders:pf.trades.filter(t=>!known.has(t.id)).slice(-500),
         },SERVICE);
         if(version===null)return false;

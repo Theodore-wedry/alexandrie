@@ -34,7 +34,7 @@ const TOOLS:{id:Tool|'trash',label:string,icon:typeof Crosshair}[]=[
 ];
 const ALERT_KINDS:{id:AlertKind,label:string}[]=[{id:'rsi_below',label:'RSI 14 sous'},{id:'rsi_above',label:'RSI 14 au-dessus de'},{id:'price_below',label:'Cours sous'},{id:'price_above',label:'Cours au-dessus de'}];
 
-/** Préférences d’affichage gardées dans ce navigateur (unité, type, onglets, panneau d’Herzig) : de simples conforts. */
+/** Préférences d’affichage gardées dans ce navigateur (unité, type, onglets) : de simples conforts. */
 function local<T>(key:string,fallback:T):T{try{const v=localStorage.getItem(`qx-${key}`);return v?JSON.parse(v) as T:fallback}catch{return fallback}}
 function keep(key:string,value:unknown){try{localStorage.setItem(`qx-${key}`,JSON.stringify(value))}catch{}}
 /** Série Binance de chaque unité (la semaine se construit depuis les jours). */
@@ -59,9 +59,16 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
   const [order,setOrder]=useState<'achat'|'vente'|null>(null);
   const [split,setSplit]=useState<string|null>(null);
   const [preview,setPreview]=useState<{which:'sl'|'tp',price:number}|null>(null);
-  // Panneau d’Herzig : ouvert ou replié, retenu pour ce compte dans ce navigateur.
-  const [herzigOpen,setHerzigOpen]=useState(()=>local(`herzig-open-${userId}`,true));
-  useEffect(()=>{keep(`herzig-open-${userId}`,herzigOpen)},[herzigOpen,userId]);
+  // Panneau d’Herzig : toujours fermé en arrivant, le graphique prend toute la largeur.
+  // Le bouton qui l’ouvre pulse tant qu’il n’a jamais servi : retenu par le serveur pour ce compte, ce navigateur en secours.
+  const [herzigOpen,setHerzigOpen]=useState(false);
+  const [herzigSeen,setHerzigSeen]=useState(()=>state.seen?.includes('herzig-graphiques')||local(`herzig-seen-${userId}`,false));
+  const openHerzig=()=>{
+    setHerzigOpen(true);
+    if(herzigSeen)return;
+    setHerzigSeen(true);
+    void qx.seen('herzig-graphiques').catch(()=>keep(`herzig-seen-${userId}`,true));
+  };
 
   // Onglets de graphiques, comme des onglets de navigateur : l’actif ouvert y est toujours.
   const [tabs,setTabs]=useState<string[]>(()=>local<string[]>('tabs',[]).filter(known));
@@ -241,6 +248,9 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
                   tool="cross" onToolDone={()=>{}} drawings={state.layouts[split]?.drawings??[]} onDrawings={()=>{}} signals={[]} readOnly/>
               </div>}
             </div>
+            {!herzigOpen&&<button className={`qx-hz-fab ${herzigSeen?'':'halo'}`} aria-label="Ouvrir Herzig : demande-lui d’analyser ce graphique" onClick={openHerzig}>
+              <HerzigMark size={28}/><span>Herzig</span><span className="qx-hz-tip" role="tooltip">Demande à Herzig d’analyser ce graphique</span>
+            </button>}
             <div className="qx-attrib">
               <span>{strategy?<span className="qx-signals-note">Signaux de « {strategy.name} » sur son test de 6 mois : flèche verte = achat, rouge = vente.</span>:`${inst.name} · cotation en ${inst.currency==='USD'?'dollars ($)':'euros (€)'} · ${real(ticker)?'vrais cours Binance (BTC/USDT…), positions en démo':'cours simulés de démonstration'}`}</span>
               <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">Charting by TradingView</a>
@@ -249,14 +259,15 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
         </div>
       </section>
 
-      {herzigOpen?<aside aria-label="Herzig" className="qx-chat-aside qx-hz-panel">
+      <aside aria-label="Herzig" className={`qx-hz-panel ${herzigOpen?'open':''}`} inert={!herzigOpen} aria-hidden={!herzigOpen}>
+        <div className="qx-hz-inner">
         <div className="qx-chat-head"><HerzigMark size={34}/><div><h2><HerzigName/></h2><small>Indicateurs, alertes, SL / TP</small></div>
-          <button className="qx-hz-fold" aria-label="Replier le panneau d’Herzig" title="Replier" onClick={()=>setHerzigOpen(false)}><ChevronRight size={18}/></button></div>
+          <button className="qx-hz-fold" aria-label="Fermer le panneau d’Herzig" title="Fermer" onClick={()=>setHerzigOpen(false)}><ChevronRight size={18}/></button></div>
         <HerzigChat chat={chat} placeholder={`Ex. crée un order block sur ${inst.label}`}
           intro={[{id:'intro-graph',role:'assistant',text:`Je lis le graphique de ${inst.name} (${tf}) avec toi. Je peux créer un indicateur sur mesure (order blocks, FVG, supports et résistances…), poser une alerte ou placer ton stop loss et ton take profit.`}]}
-          suggestions={['Crée un indicateur order block','Affiche les FVG','Que dit le graphique ?',held?'Mets un stop à −3 %':'Alerte si le RSI passe sous 30']}/>
+          suggestions={['Que dit le graphique ?','Crée un indicateur order block','Affiche les FVG',held?'Mets un stop à −3 %':'Alerte si le RSI passe sous 30']}/>
+        </div>
       </aside>
-      :<button className="qx-hz-rail" aria-label="Ouvrir le panneau d’Herzig" title="Ouvrir Herzig" onClick={()=>setHerzigOpen(true)}><HerzigMark size={34}/><span>Herzig</span></button>}
     </div>
     {notice&&<p className="qx-note" role="status" style={{textAlign:'center',marginTop:10,color:'var(--qx-up)'}}>{notice}</p>}
     <Disclaimer/>

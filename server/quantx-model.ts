@@ -23,8 +23,15 @@ const fail=(message:string):never=>{throw new QuantXError(message)};
 
 /** Ce que le serveur garde par utilisateur. `version` : verrou optimiste du portefeuille (deux onglets ouverts). */
 export type QxStored={version:number,profile:QxProfile|null,portfolio:PortfolioState|null,agent:AgentState,strategies:Strategy[],indicators:QxIndicator[],
-  alerts:QxAlert[],brackets:QxBracket[],layouts:Record<string,ChartLayout>,accounts:{provider:BrokerId,connectedAt:number}[],plans:QxPlan[],reports:QxReport[],threads:Partial<Record<HerzigScreen,QxMessage[]>>,viaApp:boolean};
-export const emptyStored=():QxStored=>({version:0,profile:null,portfolio:null,agent:freshAgent(),strategies:[],indicators:[],alerts:[],brackets:[],layouts:{},accounts:[],plans:[],reports:[],threads:{},viaApp:false});
+  alerts:QxAlert[],brackets:QxBracket[],layouts:Record<string,ChartLayout>,accounts:{provider:BrokerId,connectedAt:number}[],plans:QxPlan[],reports:QxReport[],threads:Partial<Record<HerzigScreen,QxMessage[]>>,viaApp:boolean,
+  /** Aides déjà vues (voir SEEN) : par exemple le bouton d’Herzig qui pulse sur Graphiques tant qu’il n’a pas été ouvert. */seen:string[]};
+export const emptyStored=():QxStored=>({version:0,profile:null,portfolio:null,agent:freshAgent(),strategies:[],indicators:[],alerts:[],brackets:[],layouts:{},accounts:[],plans:[],reports:[],threads:{},viaApp:false,seen:[]});
+/** Aides dont le serveur retient qu’elles ont été vues. */
+export const SEEN=['herzig-graphiques'] as const;
+export const markSeen=(s:QxStored,id:unknown):QxStored=>{
+  if(!(SEEN as readonly unknown[]).includes(id))fail('Aide inconnue.');
+  return (s.seen??[]).includes(id as string)?s:{...s,seen:[...(s.seen??[]),id as string]};
+};
 
 export const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const SCREENS:HerzigScreen[]=['herzig','graphiques','strategies'];
@@ -364,5 +371,5 @@ export async function toState(stored:QxStored,now:number,boost:BoostConfig|null=
     return {provider:a.provider,name:meta.name,kind:meta.kind,balanceEur:bal.totalEur,connectedAt:a.connectedAt,simulated:true as const};
   }));
   return {profile:stored.profile,portfolio:withBoost(stored.portfolio??fresh(now),boost),agent:stored.agent,strategies:stored.strategies,indicators:stored.indicators,alerts:stored.alerts,brackets:stored.brackets??[],layouts:stored.layouts??{},
-    accounts,plans:stored.plans,reports:stored.reports,threads:{herzig:stored.threads.herzig??[],graphiques:stored.threads.graphiques??[],strategies:stored.threads.strategies??[]},viaApp:stored.viaApp};
+    accounts,plans:stored.plans,reports:stored.reports,threads:{herzig:stored.threads.herzig??[],graphiques:stored.threads.graphiques??[],strategies:stored.threads.strategies??[]},viaApp:stored.viaApp,seen:stored.seen??[]};
 }

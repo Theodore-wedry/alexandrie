@@ -70,7 +70,7 @@ const profile={firstName:'Théo',lastName:'',sectors:['Tech','Crypto'],risk:'dyn
 test('QuantX : toutes les routes refusées sans accès, ouvertes à l’admin et aux comptes listés', async()=>{
   const t=await setup();
   const student=await t.login('eleve@ecole.fr'),theo=await t.login('wedrytheo@ecole.fr'),admin=await t.login(ADMIN.email);
-  for(const [path,method] of [['/api/quantx/state','GET'],['/api/quantx/profile','PUT'],['/api/quantx/orders','POST'],['/api/quantx/plans','POST'],['/api/quantx/logo/AMZN','GET']] as const){
+  for(const [path,method] of [['/api/quantx/state','GET'],['/api/quantx/profile','PUT'],['/api/quantx/orders','POST'],['/api/quantx/plans','POST'],['/api/quantx/seen','POST'],['/api/quantx/logo/AMZN','GET']] as const){
     const r=await t.call(path,{method,cookie:student,body:method==='GET'?undefined:{}});
     assert.equal(r.status,403,`${method} ${path}`);
   }
@@ -136,6 +136,17 @@ test('QuantX : ajout et retrait d’argent démo, jamais plus que les liquidité
   assert.deepEqual(w.json().state.portfolio.deposits.map((d:{amount:number})=>d.amount),[500,-200]);
   assert.equal((await t.call('/api/quantx/cash',{cookie:admin,body:{direction:'retrait',amount:50_000}})).status,400,'retrait au-delà des liquidités');
   assert.equal((await t.call('/api/quantx/cash',{cookie:admin,body:{direction:'ajout',amount:0}})).status,400);
+  await t.close();
+});
+
+test('QuantX : bouton d’Herzig vu une fois, retenu par le serveur, aides inconnues refusées', async()=>{
+  const t=await setup(),admin=await t.login(ADMIN.email);
+  assert.deepEqual((await t.call('/api/quantx/state',{cookie:admin})).json().state.seen,[]);
+  const r=await t.call('/api/quantx/seen',{cookie:admin,body:{id:'herzig-graphiques'}});
+  assert.equal(r.status,200);
+  assert.deepEqual(r.json().state.seen,['herzig-graphiques']);
+  assert.deepEqual((await t.call('/api/quantx/seen',{cookie:admin,body:{id:'herzig-graphiques'}})).json().state.seen,['herzig-graphiques'],'pas de doublon');
+  assert.equal((await t.call('/api/quantx/seen',{cookie:admin,body:{id:'autre'}})).status,400);
   await t.close();
 });
 
@@ -267,6 +278,9 @@ test('QuantX (Supabase) : verrou optimiste du portefeuille et écriture des seul
   version=null;calls.length=0;
   assert.equal(await qx.save(user,{...next,portfolio:fresh(NOW+1)},next),false,'conflit : rien d’autre n’est écrit');
   assert.equal(calls.length,1);
+  version=1;calls.length=0;
+  assert.equal(await qx.save(user,{...next,seen:['herzig-graphiques']},next),true);
+  assert.deepEqual((calls.find(c=>c.path==='/rest/v1/rpc/quantx_commit')!.body as {p_portfolio:{agent:{seen:string[]}}}).p_portfolio.agent.seen,['herzig-graphiques'],'aide vue rangée dans le JSON de l’agent');
 });
 
 test('QuantX : données fictives pour tous par défaut, coupées par QUANTX_BOOST=non, jamais pour une offre payante', ()=>{

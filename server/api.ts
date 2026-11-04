@@ -18,7 +18,7 @@ import {freshAgent} from '../src/lib/quantx/agent-engine.ts';
 import {CAPITAL, fresh} from '../src/lib/quantx/ledger.ts';
 import {BROKERS, type HerzigScreen} from '../src/lib/quantx/model.ts';
 import {actionBlock, cleanChartView, HERZIG_TOOLS, herzigAction, herzigContext, herzigSystem} from './herzig.ts';
-import {applyProfile, cleanAlert, cleanIndicator, cleanPlan, cleanStrategy, cleanThread, cashMove, cleanBracket, executePlan, guardStrategy, putBracket, cleanLayout, putLayout, id as qxId, manualOrder, nextMonthly, QuantXError, SCREENS, sync, syncAgent, tickers, toState, withBoost, type QxStored} from './quantx-model.ts';
+import {applyProfile, cleanAlert, cleanIndicator, cleanPlan, cleanStrategy, cleanThread, cashMove, cleanBracket, executePlan, guardStrategy, putBracket, cleanLayout, putLayout, id as qxId, manualOrder, markSeen, nextMonthly, QuantXError, SCREENS, sync, syncAgent, tickers, toState, withBoost, type QxStored} from './quantx-model.ts';
 import {fileQuantX} from './quantx-store.ts';
 import {createLogoService} from './quantx-logos.ts';
 import {cleanCode, cleanQty, fileShares, firstNameOf, intentsCsv, makeInvites, publicState, SharesError} from './shares.ts';
@@ -355,6 +355,8 @@ export function createApi(deps:ApiDeps){
     if(url==='/api/quantx/brackets'&&method==='POST'){const b=await body();return done((s,t)=>{const {ticker,bracket}=cleanBracket(b,s.portfolio??fresh(t),t);return {...s,brackets:putBracket(s.brackets,ticker,bracket)}})}
     // Ajout ou retrait d’argent fictif (carte démo) : aucun paiement réel.
     // Cartes de démonstration réservées à l’administrateur (rôle lu par le serveur) ; sinon un montant, solde plafonné à 100 000 €.
+    // Aide vue (bouton d’Herzig sur Graphiques) : retenue par compte, dans les deux modes ; le portefeuille démo porte le JSON (Supabase).
+    if(url==='/api/quantx/seen'&&method==='POST'){const b=await body();return done((s,t)=>({...markSeen(s,b.id),portfolio:s.portfolio??fresh(t)}))}
     if(url==='/api/quantx/cash'&&method==='POST'){const b=await body();return done((s,t)=>({...s,portfolio:cashMove(s.portfolio??fresh(t),b,t,user.admin)}))}
     // Graphique d’un actif : indicateurs affichés et tracés, revalidés et bornés par le serveur.
     const layoutPath=/^\/api\/quantx\/layouts\/([A-Za-z0-9.]{1,16})$/.exec(url);

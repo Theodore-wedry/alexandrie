@@ -38,6 +38,7 @@ export const qx={
   setWatchlist:(tickers:string[])=>call('/watchlist','PUT',{tickers}),
   order:(ticker:string,side:Side,qty:number,levels:{sl?:number,tp?:number}={})=>call('/orders','POST',{ticker,side,qty,...levels}),
   bracket:(ticker:string,sl:number|null,tp:number|null)=>call('/brackets','POST',{ticker,sl,tp}),
+  seen:(id:'herzig-graphiques')=>call('/seen','POST',{id}),
   cash:(direction:'ajout'|'retrait',amount:number,method:string)=>call('/cash','POST',{direction,amount,method}),
   saveStrategy:(id:string,rules:StrategyRules,status:StrategyStatus,prompt?:string)=>call(`/strategies/${id}`,'PUT',{rules,status,prompt}),
   deleteStrategy:(id:string)=>call(`/strategies/${id}`,'DELETE'),

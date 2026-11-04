@@ -7,12 +7,13 @@ import {useQx} from '../../lib/quantx/qx-client';
 import {tickerLine} from '../../lib/quantx/display';
 import {AssetLogo, Delta, HerzigName, Wordmark} from './ui';
 
-export type Section='accueil'|'portefeuille'|'graphiques'|'strategies'|'herzig'|'inscription';
+export type Section='accueil'|'portefeuille'|'graphiques'|'strategies'|'news'|'herzig'|'inscription';
 export const SECTIONS:{id:Section,label:string,path:string}[]=[
   {id:'accueil',label:'Accueil',path:'/quantx'},
   {id:'portefeuille',label:'Portefeuille',path:'/quantx/portefeuille'},
   {id:'graphiques',label:'Graphiques',path:'/quantx/graphiques'},
   {id:'strategies',label:'Stratégies',path:'/quantx/strategies'},
+  {id:'news',label:'News',path:'/quantx/news'},
   {id:'herzig',label:'Herzig',path:'/quantx/herzig'},
 ];
 export type Chrome={sidebarOpen:boolean,openSidebar:()=>void,openMobile:()=>void};

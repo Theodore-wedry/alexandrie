@@ -103,6 +103,8 @@ export type QxState={
   threads:Record<HerzigScreen,QxMessage[]>,
   /** « QuantX » choisi chez Herzig (compte démo au capital choisi) plutôt que des comptes reliés. */
   viaApp:boolean,
+  /** Aides déjà vues, retenues par le serveur (ex. `herzig-graphiques`). */
+  seen:string[],
 };
 
 /** Scénarios affichés sous un plan : hypothèses de rendement annuel fixées par le code, jamais une promesse. */

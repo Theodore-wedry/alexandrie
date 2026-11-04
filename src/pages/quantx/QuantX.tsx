@@ -14,17 +14,18 @@ import {Portefeuille} from './Portefeuille';
 import {Strategies} from './Strategies';
 import {Inscription} from './Inscription';
 import {Herzig} from './Herzig';
+import {News} from './News';
 import './quantx.css';
 
 /** Le graphique (Lightweight Charts) n’est chargé qu’à l’ouverture de l’écran Graphiques. */
 const Graphiques=lazy(()=>import('./Graphiques').then(m=>({default:m.Graphiques})));
 
-/** `/quantx`, `/quantx/portefeuille`, `/quantx/graphiques/NVDA`, `/quantx/strategies`, `/quantx/herzig`, `/quantx/inscription` (ancien : `/quantx/actif/NVDA`). */
+/** `/quantx`, `/quantx/portefeuille`, `/quantx/graphiques/NVDA`, `/quantx/strategies`, `/quantx/news`, `/quantx/herzig`, `/quantx/inscription` (ancien : `/quantx/actif/NVDA`). */
 function parse(route:string):{section:Section,ticker:string|null}{
   const [,,part,arg]=route.split('/');
   const ticker=arg?decodeURIComponent(arg):null;
   if(part==='actif'||part==='graphiques')return {section:'graphiques',ticker};
-  if(part==='portefeuille'||part==='strategies'||part==='herzig'||part==='inscription')return {section:part,ticker:null};
+  if(part==='portefeuille'||part==='strategies'||part==='news'||part==='herzig'||part==='inscription')return {section:part,ticker:null};
   return {section:'accueil',ticker:null};
 }
 
@@ -67,6 +68,7 @@ export function QuantXPage({route,nav,chrome,userId}:{route:string,nav:(path:str
   else if(section==='portefeuille')body=<Portefeuille nav={nav} state={state}/>;
   else if(section==='graphiques')body=<Suspense fallback={<div className="qx-state" role="status">Chargement du graphique…</div>}><Graphiques nav={nav} state={state} ticker={parsed.ticker} route={route}/></Suspense>;
   else if(section==='strategies')body=<Strategies nav={nav} state={state}/>;
+  else if(section==='news')body=<News nav={nav} state={state}/>;
   else if(section==='herzig')body=<Herzig nav={nav} state={state}/>;
   else body=<Accueil nav={nav} state={state}/>;
 
