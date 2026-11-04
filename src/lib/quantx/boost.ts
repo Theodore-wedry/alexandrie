@@ -8,7 +8,7 @@ import type {AutoBook, AutoTrade, PortfolioState} from './types.ts';
  * Règles (décision de Théodore, 25/10/2026) :
  * - une position à chaque heure pile, sur un actif des secteurs choisis à l’inscription (sinon la watchlist) ;
  * - revendue 6 h après son ouverture (donc six positions ouvertes en même temps), taille = capital ÷ 6 ;
- * - un trade perdant par bloc de dix, à une place tirée au sort, coupé à −1 % de sa taille entre 1 et 5 h après l’ouverture ;
+ * - plus aucun trade perdant (décision de Théodore, 04/11/2026) : tous les trades automatiques se ferment en gain ;
  * - gain net du jour (perdants compris) tiré entre 5 et 10 % du capital (10 000 € → 500 à 1 000 € ; 100 000 € → 5 000 à 10 000 €),
  *   réparti entre les trades gagnants qui se ferment ce jour-là ;
  * - de préférence un actif dont le cours a vraiment monté (baissé pour un perdant) sur la fenêtre, pour ne pas contredire les graphiques.
@@ -34,8 +34,8 @@ export const seedOf=(pf:PortfolioState)=>String(pf.startedAt);
 /** Taux du jour (jour de Paris, en jours depuis 1970), dans [5 % ; 10 %]. */
 export const dailyRate=(seed:string,day:number)=>RATE_MIN+(RATE_MAX-RATE_MIN)*rand(`${seed}|${day}`);
 const parisDay=(t:number)=>local('paris',t).day;
-/** Le n-ième trade est-il le perdant de son bloc de dix ? */
-export const isLoser=(seed:string,n:number)=>n%10===Math.floor(rand(`${seed}|bloc|${Math.floor(n/10)}`)*10);
+/** Le n-ième trade est-il perdant ? Jamais depuis le 04/11/2026 (avant : un sur dix). */
+export const isLoser=(_seed:string,_n:number)=>false;
 /** Fermeture prévue : 6 h après l’ouverture, ou entre 1 et 5 h pour un perdant (il atteint −1 % plus tôt). */
 export const closeTimeOf=(seed:string,n:number,openAt:number)=>isLoser(seed,n)?openAt+HOUR+Math.floor(rand(`${seed}|perte|${n}`)*4*60)*60_000:openAt+HOLD;
 

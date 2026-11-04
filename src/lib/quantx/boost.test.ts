@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {HOLD, HOUR, LOSER_PCT, RATE_MAX, RATE_MIN, RED_MS, SLOTS, autoValueAt, candidates, dailyRate, isLoser, runBoost, seedOf} from './boost.ts';
+import {HOLD, HOUR, RATE_MAX, RATE_MIN, RED_MS, SLOTS, autoValueAt, candidates, dailyRate, isLoser, runBoost, seedOf} from './boost.ts';
 import {fresh, valuation, valueAt} from './ledger.ts';
 import {DAY, instrument, local, priceAt} from './mock/sim.ts';
 import type {PortfolioState} from './types.ts';
@@ -23,10 +23,11 @@ test('Une ouverture par heure, six positions au plus, taille = capital ÷ 6, rev
   }
 });
 
-test('Exactement un perdant par bloc de dix, coupé à −1 % de sa taille', ()=>{
-  for(let b=0;b<50;b++){let n=0;for(let i=0;i<10;i++)if(isLoser('graine',b*10+i))n++;assert.equal(n,1)}
+test('Aucun trade perdant : chaque trade automatique se ferme en gain', ()=>{
+  for(let n=0;n<500;n++)assert.equal(isLoser('graine',n),false);
   const pf=run(fresh(T0-1,10_000),T0+3*DAY);
-  for(const o of pf.auto!.closed.filter(x=>x.loser))assert.ok(Math.abs(o.pnlEur+o.sizeEur*LOSER_PCT)<.01);
+  assert.ok(pf.auto!.closed.length>20);
+  for(const o of pf.auto!.closed)assert.ok(o.pnlEur>0&&!o.loser);
 });
 
 test('Gain net du jour (perdants compris) entre 5 et 10 % du capital : 500 à 1 000 € pour 10 000 €', ()=>{
