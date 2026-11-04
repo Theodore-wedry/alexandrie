@@ -1,8 +1,9 @@
-import {useMemo, useState} from 'react';
-import {ArrowRight, X} from 'lucide-react';
+import {useEffect, useMemo, useState} from 'react';
+import {ArrowRight, ArrowUpRight, X} from 'lucide-react';
 import {fmtRelative, fmtTime} from '../../lib/quantx/format';
 import {classOf, news, useQuotes} from '../../lib/quantx/marketData';
 import {instrument} from '../../lib/quantx/mock/sim';
+import {fetchNewsFeed, type NewsFeed} from '../../lib/quantx/news';
 import {priceOf, tickerLine} from '../../lib/quantx/display';
 import type {QxState} from '../../lib/quantx/model';
 import type {NewsItem} from '../../lib/quantx/types';
@@ -14,14 +15,27 @@ const ORDER=['Tech','Crypto','Finance','Énergie','Santé','Luxe','Industrie','A
 const dayLabel=new Intl.DateTimeFormat('fr-FR',{weekday:'long',day:'numeric',month:'long',timeZone:'Europe/Paris'});
 const dayKey=(t:number)=>new Date(t).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'});
 
-/** Onglet News : fil des dépêches (simulées, service `news.ts` à brancher plus tard sur une vraie API), filtres, détail et accès au graphique. */
+/** Vraies actualités demandées au serveur toutes les 5 minutes (il les garde lui-même 5 minutes) ; null tant qu’il n’a pas répondu ou en cas d’échec. */
+function useNewsFeed(){
+  const [feed,setFeed]=useState<NewsFeed|null>(null);
+  useEffect(()=>{
+    let live=true;
+    const load=()=>void fetchNewsFeed().then(f=>{if(live)setFeed(f)},()=>{if(live)setFeed(null)});
+    load();const t=setInterval(load,5*60_000);
+    return()=>{live=false;clearInterval(t)};
+  },[]);
+  return feed;
+}
+
+/** Onglet News : vraies actualités (Marketaux, via le serveur) ou, à défaut, dépêches simulées ; filtres, détail et accès au graphique. */
 export function News({nav,state}:{nav:(p:string)=>void,state:QxState}){
-  const quotes=useQuotes(),now=useNow(30_000);
+  const quotes=useQuotes(),now=useNow(30_000),feed=useNewsFeed();
   const [filter,setFilter]=useState('Tout');
   const [picked,setPicked]=useState<string|null>(null);
   const held=useMemo(()=>[...new Set(state.portfolio.positions.map(p=>p.ticker))],[state.portfolio.positions]);
-  // Recalculé toutes les 30 s : une nouvelle dépêche peut tomber pendant que la page est ouverte.
-  const all=useMemo(()=>news(60),[now]);
+  // Dépêches simulées recalculées toutes les 30 s : une nouvelle peut tomber pendant que la page est ouverte.
+  const real=feed?.source==='marketaux'&&feed.items.length>0;
+  const all=useMemo(()=>real?feed.items:news(60),[real,feed,now]);
   const classes=ORDER.filter(c=>all.some(n=>n.tickers.some(t=>groupOf(t)===c)));
   const items=filter==='Tout'?all:filter==='Mon portefeuille'?all.filter(n=>n.tickers.some(t=>held.includes(t))):all.filter(n=>n.tickers.some(t=>groupOf(t)===filter));
   const selected=items.find(n=>n.id===picked)??null;
@@ -40,7 +54,7 @@ export function News({nav,state}:{nav:(p:string)=>void,state:QxState}){
     <div className="qx-titlebar">
       <div>
         <h1 className="qx-h1">News</h1>
-        <div className="qx-sub">Ce qui fait bouger les marchés, actif par actif</div>
+        <div className="qx-sub">{real?'Actualités en français sur les actifs de QuantX · source Marketaux':feed?.note??'Ce qui fait bouger les marchés, actif par actif · dépêches simulées'}</div>
       </div>
     </div>
     <Pills label="Filtrer les actualités" options={['Tout','Mon portefeuille',...classes]} value={filter} onChange={f=>{setFilter(f);setPicked(null)}} tone="card" className="qx-nw-filters"/>
@@ -53,7 +67,7 @@ export function News({nav,state}:{nav:(p:string)=>void,state:QxState}){
             <button className={`qx-nw-item ${shown?.id===n.id?'on':''}`} aria-expanded={selected?.id===n.id} onClick={()=>setPicked(selected?.id===n.id?null:n.id)}>
               <div className="qx-nw-meta">
                 <span><time dateTime={new Date(n.at).toISOString()}>{fmtTime(n.at)}</time> · {n.source} · {fmtRelative(n.at,now)}</span>
-                <span className="qx-fictif" title="Dépêche de démonstration : elle ne rapporte pas un fait réel">Fictif</span>
+                {!n.real&&<span className="qx-fictif" title="Dépêche de démonstration : elle ne rapporte pas un fait réel">Fictif</span>}
               </div>
               <h3>{n.title}</h3>
               <div className="qx-nw-tickers">{n.tickers.map(t=><span key={t} className="qx-nw-ticker"><AssetLogo symbol={t} size={20}/><b>{instrument(t).label}</b><Delta value={move(n,t)}/></span>)}</div>
@@ -69,7 +83,7 @@ export function News({nav,state}:{nav:(p:string)=>void,state:QxState}){
         <Detail n={shown} move={t=>move(shown,t)} quotes={quotes} chart={chart}/>
       </aside>}
     </div>
-    <Disclaimer>Version test · dépêches simulées · pas un conseil en investissement</Disclaimer>
+    <Disclaimer>{real?'Version test · actualités Marketaux, cours simulés · pas un conseil en investissement':'Version test · dépêches simulées · pas un conseil en investissement'}</Disclaimer>
   </main>;
 }
 
@@ -77,9 +91,10 @@ export function News({nav,state}:{nav:(p:string)=>void,state:QxState}){
 function Detail({n,move,quotes,chart}:{n:NewsItem,move:(t:string)=>number,quotes:ReturnType<typeof useQuotes>,chart:(t:string)=>void}){
   const main=n.tickers[0];
   return <div className="qx-nw-body">
-    <div className="qx-nw-meta"><span>{fmtTime(n.at)} · {n.source}</span><span className={`qx-nw-impact ${n.impact}`}>Impact {n.impact}</span></div>
+    <div className="qx-nw-meta"><span>{fmtTime(n.at)} · {n.source}</span>{!n.real&&<span className={`qx-nw-impact ${n.impact}`}>Impact {n.impact}</span>}</div>
     <h2>{n.title}</h2>
-    <p className="qx-nw-summary">{n.why}</p>
+    {n.why&&<p className="qx-nw-summary">{n.why}</p>}
+    {n.url&&<a className="qx-nw-source" href={n.url} target="_blank" rel="noopener noreferrer">Lire l’article sur {n.source}<ArrowUpRight size={14}/></a>}
     <h3 className="qx-nw-label">Actifs concernés</h3>
     <ul className="qx-nw-assets">
       {n.tickers.map(t=><li key={t}><button onClick={()=>chart(t)} aria-label={`Graphique de ${instrument(t).name}`}>

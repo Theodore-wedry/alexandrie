@@ -56,3 +56,11 @@ export async function getNews(opts:{limit?:number,ticker?:string}={}):Promise<Ne
   await new Promise(r=>setTimeout(r,320));
   return newsAt(Date.now(),opts.limit,opts.ticker);
 }
+
+/** Fil de l’onglet News donné par le serveur : vraies actualités (Marketaux) ou `simulation` (pas de clé, API indisponible). */
+export type NewsFeed={source:'marketaux'|'simulation',items:NewsItem[],note?:string};
+export async function fetchNewsFeed():Promise<NewsFeed>{
+  const r=await fetch('/api/quantx/news',{credentials:'same-origin'});
+  if(!r.ok)throw new Error(`HTTP ${r.status}`);
+  return await r.json() as NewsFeed;
+}

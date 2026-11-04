@@ -697,6 +697,8 @@
 .qx-nw-close{position:absolute;top:14px;right:14px;display:grid}
 .qx-nw-body h2{font-size:20px;line-height:1.35;font-weight:600;margin:10px 0 0;padding-right:28px}
 .qx-nw-summary{font-size:15px;line-height:1.55;color:var(--qx-soft);margin:12px 0 0}
+.qx-nw-source{display:inline-flex;align-items:center;gap:4px;margin-top:10px;font-size:13px;font-weight:600;color:var(--qx-soft)}
+.qx-nw-source:hover{color:var(--qx-text)}
 .qx-nw-impact{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--qx-raised);color:var(--qx-soft)}
 .qx-nw-impact.fort{color:var(--qx-text);background:var(--qx-hover)}
 .qx-nw-body .qx-nw-label{font-size:13px;font-weight:600;color:var(--qx-muted);margin:22px 0 6px}

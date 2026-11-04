@@ -21,6 +21,7 @@ import {actionBlock, cleanChartView, HERZIG_TOOLS, herzigAction, herzigContext, 
 import {applyProfile, cleanAlert, cleanIndicator, cleanPlan, cleanStrategy, cleanThread, cashMove, cleanBracket, executePlan, guardStrategy, putBracket, cleanLayout, putLayout, id as qxId, manualOrder, markSeen, nextMonthly, QuantXError, SCREENS, sync, syncAgent, tickers, toState, withBoost, type QxStored} from './quantx-model.ts';
 import {fileQuantX} from './quantx-store.ts';
 import {createLogoService} from './quantx-logos.ts';
+import {createNewsService} from './quantx-news.ts';
 import {cleanCode, cleanQty, fileShares, firstNameOf, intentsCsv, makeInvites, publicState, SharesError} from './shares.ts';
 import type {Mailer} from './two-factor.ts';
 import {euros} from '../src/lib/shares/config.ts';
@@ -67,6 +68,8 @@ export type ApiDeps={store:Store,auth:AuthEnv,apiKey:()=>string,client:(key:stri
   marketFeed?:()=>Promise<void>,
   /** Clé du fournisseur de logos (LOGO_DEV_KEY) et requêtes vers lui (remplaçables dans les tests). */
   logoKey?:()=>string,logoFetch?:typeof fetch,
+  /** Clé de l’API d’actualités Marketaux (MARKETAUX_API_KEY) et requêtes vers elle (remplaçables dans les tests). */
+  newsKey?:()=>string,newsFetch?:typeof fetch,
   /** Comptes débloqués à la main pour le mode Normal d’OpenMind (en plus de l’offre payante lue côté serveur). */
   openmind?:()=>OpenMindPricing|null,
   /** Envoi d’emails (Resend) pour la confirmation des intentions d’actions ; absent ou null : aucun email. */
@@ -271,6 +274,7 @@ export function createApi(deps:ApiDeps){
   /** Données QuantX : tables quantx_* (Supabase) ou fichier JSON, derrière la même interface. */
   const quantxStore=db?db.quantx:fileQuantX(store);
   const logo=createLogoService({key:()=>deps.logoKey?.()??'',cache:quantxStore.logo,fetchImpl:deps.logoFetch});
+  const newsFeed=createNewsService({key:()=>deps.newsKey?.()??'',fetchImpl:deps.newsFetch,now:()=>now().getTime()});
   const FORBIDDEN_QX='QuantX n’est pas ouvert à ce compte.';
   /** Compte connecté ayant accès à QuantX (identifiant de son profil : interne pour l’administrateur en mode Supabase). */
   type QxUser={id:string,email:string,paying:boolean,admin:boolean};
@@ -329,6 +333,8 @@ export function createApi(deps:ApiDeps){
       res.statusCode=200;res.setHeader('Content-Type',l.type);res.setHeader('Cache-Control','private, max-age=604800');res.setHeader('X-Content-Type-Options','nosniff');
       res.end(l.body);return true;
     }
+    // Vraies actualités (Marketaux), gardées 5 minutes pour tous ; sans clé, le navigateur garde ses dépêches simulées.
+    if(url==='/api/quantx/news'&&method==='GET'){await quantxUser(req,res);return send(res,200,await newsFeed(),{'Cache-Control':'private, max-age=60'}),true}
     const user=await quantxUser(req,res);
     // Cours à jour avant tout calcul (ordres, stops, valorisation) ; en cas d’échec, le dernier cours connu ou la simulation.
     await deps.marketFeed?.().catch(()=>undefined);

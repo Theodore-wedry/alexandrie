@@ -70,7 +70,7 @@ const profile={firstName:'Théo',lastName:'',sectors:['Tech','Crypto'],risk:'dyn
 test('QuantX : toutes les routes refusées sans accès, ouvertes à l’admin et aux comptes listés', async()=>{
   const t=await setup();
   const student=await t.login('eleve@ecole.fr'),theo=await t.login('wedrytheo@ecole.fr'),admin=await t.login(ADMIN.email);
-  for(const [path,method] of [['/api/quantx/state','GET'],['/api/quantx/profile','PUT'],['/api/quantx/orders','POST'],['/api/quantx/plans','POST'],['/api/quantx/seen','POST'],['/api/quantx/logo/AMZN','GET']] as const){
+  for(const [path,method] of [['/api/quantx/state','GET'],['/api/quantx/profile','PUT'],['/api/quantx/orders','POST'],['/api/quantx/plans','POST'],['/api/quantx/seen','POST'],['/api/quantx/news','GET'],['/api/quantx/logo/AMZN','GET']] as const){
     const r=await t.call(path,{method,cookie:student,body:method==='GET'?undefined:{}});
     assert.equal(r.status,403,`${method} ${path}`);
   }
@@ -148,6 +148,16 @@ test('QuantX : bouton d’Herzig vu une fois, retenu par le serveur, aides incon
   assert.deepEqual((await t.call('/api/quantx/seen',{cookie:admin,body:{id:'herzig-graphiques'}})).json().state.seen,['herzig-graphiques'],'pas de doublon');
   assert.equal((await t.call('/api/quantx/seen',{cookie:admin,body:{id:'autre'}})).status,400);
   await t.close();
+});
+
+test('QuantX : route des actualités, simulation sans clé, Marketaux avec', async()=>{
+  const off=await setup(),a0=await off.login(ADMIN.email);
+  assert.deepEqual((await off.call('/api/quantx/news',{cookie:a0})).json(),{source:'simulation',items:[]});
+  await off.close();
+  const on=await setup({newsKey:()=>'k',newsFetch:async()=>new Response(JSON.stringify({data:[{uuid:'u',title:'Nvidia publie',url:'https://exemple.fr/n',source:'exemple.fr',published_at:new Date().toISOString(),entities:[{symbol:'NVDA',country:'us'}]}]}),{status:200})});
+  const a1=await on.login(ADMIN.email),r=(await on.call('/api/quantx/news',{cookie:a1})).json();
+  assert.equal(r.source,'marketaux');assert.deepEqual(r.items[0].tickers,['NVDA']);
+  await on.close();
 });
 
 test('QuantX : plan d’Herzig revalidé puis exécuté en démo, avec la raison de chaque achat', async()=>{

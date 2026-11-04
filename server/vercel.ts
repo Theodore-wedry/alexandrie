@@ -53,6 +53,8 @@ const api=createApi({
       marketFeed:()=>refreshLive(),
   // Logos des actifs sans fichier fourni : clé du fournisseur (LOGO_DEV_KEY), lue par le serveur seulement.
   logoKey:()=>env('LOGO_DEV_KEY'),
+  // Vraies actualités de l’onglet News (Marketaux), lues par le serveur seulement.
+  newsKey:()=>env('MARKETAUX_API_KEY'),
   // Actions Alexandrie : email de confirmation d’une réservation (aucun si Resend n’est pas configuré).
   mailer,
 });
