@@ -207,8 +207,11 @@ export function createTradingTest(deps:TradingDeps){
     const email=clean(body.email,120).toLowerCase();
     if(!EMAIL.test(email))throw new HttpError(400,'email','Adresse email invalide.');
     let existing=await repo.latestByEmail(email);
+    // Une tentative en cours n'est jamais renvoyée à partir du seul email (ça laisserait n'importe qui reprendre
+    // le test ou la tentative de quelqu'un d'autre) : le navigateur garde le nécessaire pour reprendre dans
+    // sessionStorage (voir TradingTest.tsx) ; sans lui, impossible de continuer avant la fin du délai.
     if(existing&&!existing.submitted_at){
-      if(now()<=ms(existing.deadline_at)+GRACE_SECONDS*1000)return payloadFor(existing);
+      if(now()<=ms(existing.deadline_at)+GRACE_SECONDS*1000)throw new HttpError(409,'already','Un test est déjà en cours pour cette adresse.');
       await finalizeExpired(existing);
       existing={...existing,submitted_at:existing.deadline_at,admitted:false};
     }
@@ -306,7 +309,9 @@ export function createTradingTest(deps:TradingDeps){
     if(!EMAIL.test(email))throw new HttpError(400,'email','Adresse email invalide.');
     const row:Candidacy={firstName,lastName,email,link,note,sentAt:iso(now())};
     await repo.update(id,{candidacy:row});
-    confirmCandidacy(email,firstName);
+    // Confirmation envoyée à l'adresse de la tentative elle-même, jamais à l'adresse de contact tapée dans le
+    // formulaire : sinon n'importe qui pourrait se servir de ce formulaire pour faire écrire Alexandrie à un tiers.
+    confirmCandidacy(a.email,firstName);
     return {ok:true};
   }
 

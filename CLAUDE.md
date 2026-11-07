@@ -57,7 +57,7 @@ Configurations de lancement prêtes dans `.claude/launch.json` (ports 5179, 5181
 
 ## Avant de dire « c'est fini »
 
-1. `npm test` passe (181/181 au 07/11/2026).
+1. `npm test` passe (182/182 au 07/11/2026).
 2. `npx tsc -b` ne renvoie aucune erreur.
 3. Tu as ouvert la page modifiée dans le navigateur (`npm start`) en clair **et** en sombre, et en largeur mobile si c'est de l'UI.
 4. Si tu as touché aux données : la fonctionnalité marche dans **les deux modes** (voir piège n° 1).
@@ -156,10 +156,14 @@ trader existant : les deux coexistent, choisis depuis `/rejoindre`.
   Classe A — Trader (global ≥ 80 %, chaque thème ≥ 50 %, ≥ 2 bonnes réponses parmi les 5 coef. 4) ou Classe B — Analyste
   quantitatif (global ≥ 65 %, chaque thème ≥ 40 %) ; sinon non admis, avec un délai de 90 jours avant de repasser (comparé
   à la dernière tentative pour cette adresse, pas de contrainte unique en base).
-- **Une tentative par adresse e-mail** (`startAttempt({email})`, pas de prénom/nom demandé avant le test) ; une tentative
-  non soumise est reprise telle quelle (même mélange) tant que le délai n'est pas dépassé.
+- **Une tentative par adresse e-mail** (`startAttempt({email})`, pas de prénom/nom demandé avant le test). Un test en
+  cours n'est **jamais** repris à partir du seul email (ça laisserait quiconque connaît l'adresse reprendre ou relancer
+  la tentative de quelqu'un d'autre) : la reprise se fait uniquement depuis `sessionStorage` du navigateur qui a
+  commencé ; sans lui, il faut attendre la fin du délai (90 jours si non admis).
 - Admis → formulaire court (prénom, nom, email, lien, phrase libre) enregistré avec la tentative, email de confirmation
-  via Resend comme `/actionnaires`. Page de résultats accessible par lien (`?resultat=ID`), `noindex`.
+  via Resend comme `/actionnaires`, **envoyé à l'adresse de la tentative, jamais à celle tapée dans le formulaire**
+  (sinon le formulaire servirait à faire écrire Alexandrie à n'importe qui). Page de résultats accessible par lien
+  (`?resultat=ID`), `noindex`.
 - Loader signature réutilisé tel quel (`InfinityLoader`, déjà extrait de `/actionnaires`) : pas de nouveau composant
   `BrandLoader` créé, il était déjà partagé.
 - Admin : onglet **Pupitre trading** dans Analyse (`src/admin/trading.tsx`, route `/api/admin/trading` + `/export`),
@@ -173,7 +177,7 @@ trader existant : les deux coexistent, choisis depuis `/rejoindre`.
 
 Le plus récent en haut. Une ligne par tâche : date — fait · décidé · reste à faire.
 
-- 2026-11-07 — Pupitre trading (`/rejoindre/trading`, lien depuis `/rejoindre`) : 20 QCM déterministes (5 thèmes, coef. 1 à 4), chrono global 25 min vérifié serveur, mélange des propositions par graine, 2 classes d'admission (`src/lib/recruitment/trading-grades.ts`), candidature + email de confirmation, page de résultats partageable, onglet admin, 12 tests · décidé : moteur et table dédiés (coexiste avec le Test trader existant, ne le remplace pas), repassage après 90 jours pour un non-admis, soumission refusée (pas pénalisée) après 26 min · reste : appliquer la migration `20261107100000_trading_test.sql` sur Supabase (projet en pause actuellement), mise en production de ce travail (faite dans la foulée avec l'accord de Théodore, voir commit).
+- 2026-11-07 — Pupitre trading (`/rejoindre/trading`, lien depuis `/rejoindre`) : 20 QCM déterministes (5 thèmes, coef. 1 à 4), chrono global 25 min vérifié serveur, mélange des propositions par graine, 2 classes d'admission (`src/lib/recruitment/trading-grades.ts`), candidature + email de confirmation (toujours à l'adresse de la tentative), page de résultats partageable, onglet admin, 13 tests · décidé : moteur et table dédiés (coexiste avec le Test trader existant, ne le remplace pas), repassage après 90 jours pour un non-admis, soumission refusée (pas pénalisée) après 26 min, aucune reprise d'un test en cours à partir du seul email (revue de sécurité automatique après le commit) · reste : appliquer la migration `20261107100000_trading_test.sql` sur Supabase (projet en pause actuellement), déploiement en production bloqué par le mode automatique de l'outil (préversion créée, à promouvoir par Théodore).
 - 2026-11-06 — Test trader (`/recrutement/trader`, choix des tests sur `/rejoindre`) : 7 questions, chrono serveur, Q1/Q2 aléatoires, correction auto + modèle, une tentative par email / IP, invitations côté serveur, 169 tests · décidé par Théodore : le candidat voit son résultat · reste : interface admin (filtre IA / trader, score /100, fiche, création des invitations), appliquer la migration `20261106120000_recruitment_trader.sql` sur Supabase, mise en production.
 
 - 2026-11-06 — QuantX Graphiques en pleine largeur (classe `full` : plus de largeur max de 1 400 px, marges réduites) · demandé par Théodore · reste : mise en production.

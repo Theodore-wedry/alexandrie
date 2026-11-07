@@ -6,11 +6,13 @@ import {createTradingTest, fileTradingRepo, permutation, QUESTIONS, scoreAttempt
 import {verdictOf} from '../src/lib/recruitment/trading-grades.ts';
 import {HttpError} from './api.ts';
 
-function setup(admin=true){
+function setup(admin=true,mails:{to:string,subject:string}[]=[]){
   const clock={t:Date.UTC(2026,10,7,10)};
+  const repo=fileTradingRepo(null);
   const t=createTradingTest({
-    repo:fileTradingRepo(null),now:()=>clock.t,
+    repo,now:()=>clock.t,
     requireAdmin:()=>{if(!admin)throw new HttpError(403,'forbidden','Accès réservé à l’administrateur.')},
+    mailer:()=>({send:async(to,subject)=>{mails.push({to,subject})}}),
   });
   async function call(method:string,url:string,body?:unknown){
     const req=Object.assign(Readable.from(body===undefined?[]:[Buffer.from(JSON.stringify(body))]),{
@@ -21,7 +23,7 @@ function setup(admin=true){
     assert.equal(await t.handle(req,res),true);
     return {status,data:out.startsWith('﻿')?out:JSON.parse(out)};
   }
-  return {clock,call};
+  return {clock,call,repo};
 }
 
 /** Réponses (index affiché 0-3) qui donnent toutes les bonnes réponses, en retrouvant l’index affiché depuis la graine. */
@@ -85,15 +87,15 @@ test('la charge utile envoyée au navigateur ne contient aucune bonne réponse',
   assert.equal(/correct|explanation|explication/i.test(raw),false);
 });
 
-test('une seconde tentative est refusée tant que la précédente n’est pas repassable',async()=>{
+test('un test en cours ne peut pas être repris ni relancé à partir du seul email (quelqu’un d’autre le connaît peut-être)',async()=>{
   const {call}=setup();
   const email='deuxieme@exemple.fr';
-  await call('POST','/api/recrutement/trading/debut',{email});
-  const r=await call('POST','/api/recrutement/trading/debut',{email});
-  assert.equal(r.status,201); // même tentative non soumise : reprise, pas un refus.
-  await call('POST','/api/recrutement/trading/reponses',{attemptId:r.data.attemptId,answers:QUESTIONS.map(()=>0)});
+  const started=await call('POST','/api/recrutement/trading/debut',{email});
   const again=await call('POST','/api/recrutement/trading/debut',{email});
   assert.equal(again.status,409);
+  await call('POST','/api/recrutement/trading/reponses',{attemptId:started.data.attemptId,answers:QUESTIONS.map(()=>0)});
+  const afterSubmit=await call('POST','/api/recrutement/trading/debut',{email});
+  assert.equal(afterSubmit.status,409);
 });
 
 test('une soumission arrivée après 26 minutes est refusée',async()=>{
@@ -126,4 +128,19 @@ test('résultat : non soumis avant la fin, puis verdict et corrigé complet apr�
   const after=await call('GET',`/api/recrutement/trading/resultat?id=${started.data.attemptId}`);
   assert.equal(after.data.done,true);
   assert.equal(after.data.globalPct,r.data.globalPct);
+});
+
+test('la confirmation de candidature part toujours vers l’adresse de la tentative, jamais vers une adresse tapée dans le formulaire',async()=>{
+  const mails:{to:string,subject:string}[]=[];
+  const {call,repo}=setup(true,mails);
+  const email='admise@exemple.fr';
+  const started=await call('POST','/api/recrutement/trading/debut',{email});
+  const attempt=(await repo.byId(started.data.attemptId))!;
+  const answers=QUESTIONS.map((q,i)=>permutation(attempt.seed,i).indexOf(q.correct));
+  const r=await call('POST','/api/recrutement/trading/reponses',{attemptId:started.data.attemptId,answers});
+  assert.equal(r.data.admitted,true);
+  const c=await call('POST','/api/recrutement/trading/candidature',{attemptId:started.data.attemptId,firstName:'Ada',lastName:'Lovelace',email:'autre-adresse@ailleurs.fr',link:'',note:''});
+  assert.equal(c.status,200);
+  assert.equal(mails.length,1);
+  assert.equal(mails[0].to,email);
 });
