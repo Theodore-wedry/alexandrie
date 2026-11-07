@@ -2,7 +2,8 @@
  * Test de recrutement : les 20 questions, dans l’ordre (difficulté croissante), et leurs critères de correction.
  * Fichier serveur uniquement : le navigateur ne reçoit qu’une question à la fois, jamais la liste ni les critères.
  */
-export type RecruitQuestion={level:'facile'|'moyen'|'difficile',text:string,criteria:string};
+/** `level` : difficulté (test IA) ou thème (test trader), affiché dans l’admin. */
+export type RecruitQuestion={level:string,text:string,criteria:string};
 
 export const QUESTIONS:RecruitQuestion[]=[
   {level:'facile',text:'C’est quoi un token d’entrée et un token de sortie ?',

@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {Activity, ArrowLeft, BarChart3, Bot, BriefcaseBusiness, Gem, LayoutDashboard, Lock, Menu, MessageSquareText, Moon, Settings2, ShieldCheck, Sun, UserPlus, Users, Wallet, X} from 'lucide-react';
+import {Activity, ArrowLeft, BarChart3, Bot, BriefcaseBusiness, CandlestickChart, Gem, LayoutDashboard, Lock, Menu, MessageSquareText, Moon, Settings2, ShieldCheck, Sun, UserPlus, Users, Wallet, X} from 'lucide-react';
 import {useAccount} from '../lib/account';
 import {presetRange, type Range} from './api';
 import {AiUsage, BudgetPage, Dashboard} from './insights';
@@ -8,6 +8,7 @@ import {AnalyticsPage, SecurityPage, SettingsPage} from './ops';
 import {RequestsPage} from './requests';
 import {CandidateDetail, RecruitmentPage} from './recruitment';
 import {SharesAdminPage} from './shares';
+import {TradingAdminPage} from './trading';
 import './analyse.css';
 
 /**
@@ -22,6 +23,7 @@ const SECTIONS=[
   {slug:'activite',label:'Activité',icon:Activity,group:'Suivi'},
   {slug:'inscriptions',label:'Inscriptions',icon:UserPlus,group:'Suivi'},
   {slug:'recrutement',label:'Recrutement',icon:BriefcaseBusiness,group:'Équipe'},
+  {slug:'trading',label:'Pupitre trading',icon:CandlestickChart,group:'Équipe'},
   {slug:'actionnaires',label:'Actionnaires',icon:Gem,group:'Équipe'},
   {slug:'ia',label:'Intelligence artificielle',icon:Bot,group:'Ressources'},
   {slug:'budget',label:'Budget',icon:Wallet,group:'Ressources'},
@@ -63,6 +65,7 @@ export function AnalysePage({route,nav,theme,toggleTheme}:{route:string,nav:(pat
   let page;
   if(section==='utilisateurs')page=id?<StudentDetail key={id} id={id} back={()=>go('/analyse/utilisateurs')}/>:<Students range={range} openUser={openUser}/>;
   else if(section==='recrutement')page=id?<CandidateDetail key={id} id={id} back={()=>go('/analyse/recrutement')}/>:<RecruitmentPage openCandidate={cid=>go(`/analyse/recrutement/${encodeURIComponent(cid)}`)}/>;
+  else if(section==='trading')page=<TradingAdminPage/>;
   else if(section==='actionnaires')page=<SharesAdminPage/>;
   else if(section==='requetes')page=<RequestsPage openUser={openUser}/>;
   else if(section==='activite')page=<ActivityPage range={range} setRange={setRange} openUser={openUser}/>;

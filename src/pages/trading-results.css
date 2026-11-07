@@ -1,0 +1,57 @@
+/* Pupitre trading — page de résultats : plein écran, horizontale, une seule vue sans défilement au-dessus de 1100 px.
+   Même thème que /rejoindre (variables --bg/--text/--muted/--border/--accent/--danger de app/tokens → src/style.css). */
+.tt-page{min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:20px 24px 30px;background:var(--bg);color:var(--text)}
+.tt-result{width:min(1080px,100%);display:flex;flex-direction:column;flex:1;animation:fade-up .5s var(--ease-out) both}
+
+.tt-band{display:flex;align-items:center;gap:36px;padding:20px 0}
+.tt-global{display:flex;align-items:baseline;gap:4px;font-family:'Geist Mono',monospace;flex-shrink:0}
+.tt-global strong{font-size:clamp(48px,7vw,76px);font-weight:400;line-height:1;letter-spacing:-3px;font-variant-numeric:tabular-nums}
+.tt-global span{font-size:22px;color:var(--muted)}
+.tt-themes{flex:1;display:flex;gap:18px;min-width:0}
+.tt-theme{flex:1;display:flex;flex-direction:column;gap:7px;min-width:0}
+.tt-theme-label{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tt-theme-bar{height:6px;border-radius:4px;background:color-mix(in srgb,var(--text) 6%,transparent);overflow:hidden}
+.tt-theme-bar i{display:block;height:100%;border-radius:4px;transition:width .7s var(--ease-out)}
+.tt-theme-bar i.is-good{background:var(--accent)}
+.tt-theme-bar i.is-mid{background:var(--muted)}
+.tt-theme-bar i.is-bad{background:var(--danger)}
+.tt-theme-pct{font:11px 'Geist Mono',monospace;color:var(--muted)}
+.tt-theme-chip{margin-left:8px;font:10px 'Geist Mono',monospace;color:var(--muted);padding:2px 7px;border:1px solid var(--border);border-radius:999px}
+
+.tt-verdict{display:flex;align-items:center;gap:16px;padding:18px 20px;border-radius:16px;border:1px solid var(--border);margin-top:4px}
+.tt-verdict>svg{flex-shrink:0;width:38px;height:38px;padding:9px;border-radius:50%;color:#fff}
+.tt-verdict.is-in{border-color:color-mix(in srgb,var(--accent) 45%,var(--border))}
+.tt-verdict.is-in>svg{background:var(--accent)}
+.tt-verdict.is-out{border-color:color-mix(in srgb,var(--danger) 40%,var(--border))}
+.tt-verdict.is-out>svg{background:var(--danger)}
+.tt-verdict h1{font-size:clamp(22px,3vw,30px);font-weight:500;letter-spacing:-.6px;margin:0}
+.tt-verdict h1 span{color:var(--accent)}
+.tt-verdict p{font-size:14px;color:var(--muted);margin:4px 0 0}
+
+.tt-join{max-width:320px;margin:18px 0 0}
+.tt-candidacy{max-width:420px;margin:18px 0 0}
+.tt-detail-toggle{align-self:flex-start;margin:20px 0 0;font-size:13.5px}
+.tt-detail{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:12px;overflow-y:auto}
+.tt-detail li{padding:14px 16px;border-radius:12px;border:1px solid var(--border);font-size:13.5px;line-height:1.5}
+.tt-detail li.is-correct{border-color:color-mix(in srgb,var(--accent) 35%,var(--border))}
+.tt-detail li.is-wrong{border-color:color-mix(in srgb,var(--danger) 30%,var(--border))}
+.tt-detail-q{font-weight:500;margin:0 0 6px}
+.tt-detail-a,.tt-detail-correct{color:var(--muted);margin:0 0 4px}
+.tt-detail-correct{color:var(--accent)}
+.tt-detail-explain{color:var(--muted);margin:6px 0 0;font-size:13px}
+.tt-home{align-self:center;margin-top:18px;font-size:13px}
+
+@media(min-width:1101px){
+  .tt-page{height:100dvh;overflow:hidden}
+  .tt-result{justify-content:center;height:100%}
+  .tt-detail{max-height:28vh}
+}
+@media(max-width:1100px){
+  .tt-band{flex-direction:column;align-items:flex-start;gap:20px}
+  .tt-themes{flex-direction:column;width:100%;gap:14px}
+}
+@media(max-width:600px){
+  .tt-page{padding:16px 16px 24px}
+  .tt-verdict{flex-direction:column;align-items:flex-start;gap:10px}
+  .tt-join,.tt-candidacy{max-width:none;width:100%}
+}

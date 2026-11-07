@@ -12,6 +12,7 @@ import {createSupabase, supabaseConfigFrom} from './supabase.ts';
 import {createDataStore} from './supabase-store.ts';
 import {createSupabaseAdmin} from './admin-supabase.ts';
 import {createRecruitment, fileRecruitRepo, supabaseRecruitRepo} from './recruitment.ts';
+import {createTradingTest, fileTradingRepo, supabaseTradingRepo} from './trading-test.ts';
 import {BANNED_MESSAGE, PROTECTED_MESSAGE, clientIp, createIpBanAdmin, deviceId, supabaseIpBan} from './ip-ban.ts';
 import {createTwoFactor, memoryChallengeStore, needsTwoFactor, resendMailer, supabaseChallengeStore} from './two-factor.ts';
 
@@ -70,6 +71,11 @@ const recruitment=createRecruitment({
   repo:sb?supabaseRecruitRepo(sb):fileRecruitRepo(`${dir}/recruitment.json`),
   apiKey:()=>env('ANTHROPIC_API_KEY'),client:sdkClient,requireAdmin:api.requireAdmin,
 });
+// Pupitre trading (/rejoindre/trading) : moteur déterministe séparé, sans appel au modèle.
+const tradingTest=createTradingTest({
+  repo:sb?supabaseTradingRepo(sb):fileTradingRepo(`${dir}/trading-test.json`),
+  requireAdmin:api.requireAdmin,mailer,
+});
 
 export default async function handler(req:IncomingMessage,res:ServerResponse){
   // La réécriture de vercel.json passe le chemin d’origine dans ?path= : on reconstruit /api/…
@@ -103,7 +109,7 @@ export default async function handler(req:IncomingMessage,res:ServerResponse){
   let held:unknown[]|null=null;const end=res.end.bind(res);
   if(login)res.end=((...args:unknown[])=>{held=args;return res}) as typeof res.end;
   try{
-    if(!await ipBanAdmin.handle(req,res,{ip,device})&&!await recruitment.handle(req,res)&&!await admin.handle(req,res)&&!await api.handle(req,res)){
+    if(!await ipBanAdmin.handle(req,res,{ip,device})&&!await tradingTest.handle(req,res)&&!await recruitment.handle(req,res)&&!await admin.handle(req,res)&&!await api.handle(req,res)){
       res.statusCode=404;res.setHeader('Content-Type','application/json; charset=utf-8');
       res.end(JSON.stringify({error:'Ressource introuvable.',code:'not_found'}));
     }

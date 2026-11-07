@@ -22,6 +22,8 @@
 .qx-main{max-width:1280px;margin:0 auto;padding:32px 32px 64px}
 .qx-main.narrow{max-width:1200px}
 .qx-main.wide{max-width:1400px;padding:20px 24px 24px}
+/* Graphiques : toute la largeur de la fenêtre (demande de Théodore, 06/11/2026). */
+.qx-main.full{max-width:none;padding:12px 16px 8px}
 .qx-state{display:grid;place-items:center;gap:14px;min-height:50vh;color:var(--qx-muted);font-size:15px;text-align:center;padding:24px}
 .qx-disclaimer{margin:48px 0 0;text-align:center;font-size:13px;color:var(--qx-faint)}
 .qx-muted{color:var(--qx-muted)}
@@ -558,6 +560,8 @@
 @container qx (min-width:900px){
   .qx-main.fit{height:100%;min-height:600px;display:flex;flex-direction:column;padding-top:20px;padding-bottom:12px}
   .qx-main.fit>.qx-disclaimer{margin-top:10px}
+  .qx-main.full.fit{padding-top:12px;padding-bottom:6px}
+  .qx-main.full.fit>.qx-disclaimer{margin-top:6px}
   .qx-main.fit>.qx-cols,.qx-main.fit>.qx-chart-layout{flex:1;min-height:0;flex-wrap:nowrap;align-items:stretch}
   .qx-main.fit>.qx-cols{margin-top:20px}
   .qx-main.fit>.qx-h1{font-size:32px}

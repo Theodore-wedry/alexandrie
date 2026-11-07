@@ -14,6 +14,7 @@ import {createSupabase, supabaseConfigFrom} from './supabase.ts';
 import {createDataStore} from './supabase-store.ts';
 import {createSupabaseAdmin} from './admin-supabase.ts';
 import {createRecruitment, fileRecruitRepo, supabaseRecruitRepo} from './recruitment.ts';
+import {createTradingTest, fileTradingRepo, supabaseTradingRepo} from './trading-test.ts';
 import {clientIp, createIpBanAdmin, deviceId} from './ip-ban.ts';
 import {createTwoFactor, memoryChallengeStore, needsTwoFactor, resendMailer, supabaseChallengeStore} from './two-factor.ts';
 
@@ -32,6 +33,7 @@ export function claudeApi():Plugin{
   let admin:{handle:ReturnType<typeof createAdmin>['handle']}|null=null;
   let ipBanAdmin:ReturnType<typeof createIpBanAdmin>|null=null;
   let recruitment:ReturnType<typeof createRecruitment>|null=null;
+  let tradingTest:ReturnType<typeof createTradingTest>|null=null;
   const read=(key:string)=>process.env[key]??env[key]??'';
   const setup=(root:string,mode:string)=>{
     env=loadEnv(mode,root,'');
@@ -86,9 +88,16 @@ export function claudeApi():Plugin{
       apiKey:()=>process.env.ANTHROPIC_API_KEY||loadEnv(mode,root,'').ANTHROPIC_API_KEY||'',
       client:sdkClient,requireAdmin:api.requireAdmin,
     });
+    // Pupitre trading (/rejoindre/trading) : moteur déterministe séparé, sans appel au modèle.
+    tradingTest=createTradingTest({
+      repo:sb?supabaseTradingRepo(sb):fileTradingRepo(resolve(root,read('ALEXANDRIE_TRADING')||'data/trading-test.json')),
+      requireAdmin:api.requireAdmin,mailer,
+    });
   };
   const middleware=async(req:import('node:http').IncomingMessage,res:import('node:http').ServerResponse,next:()=>void)=>{
     if(ipBanAdmin&&(req.url??'').startsWith('/api/admin/ip-bans')&&await ipBanAdmin.handle(req,res,{ip:clientIp(req),device:deviceId(req,res)}))return;
+    // Pupitre trading d'abord : son préfixe /api/recrutement/trading/ est plus spécifique que celui du recrutement existant.
+    if(tradingTest&&await tradingTest.handle(req,res))return;
     if(recruitment&&await recruitment.handle(req,res))return;
     if(admin&&await admin.handle(req,res))return;
     if(!api||!await api.handle(req,res))next();

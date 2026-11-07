@@ -36,6 +36,8 @@ const QuantXPage=lazy(()=>import('./pages/quantx/QuantX').then(m=>({default:m.Qu
 const AnalysePage=lazy(()=>import('./admin/Analyse').then(m=>({default:m.AnalysePage})));
 // Recrutement (/rejoindre) : page publique, chargée à part.
 const RecruitPage=lazy(()=>import('./pages/Recruit').then(m=>({default:m.RecruitPage})));
+// Pupitre trading (/rejoindre/trading) : test de recrutement trader/analyste quant, 20 QCM, moteur séparé.
+const TradingTestPage=lazy(()=>import('./pages/TradingTest').then(m=>({default:m.TradingTestPage})));
 // Actions Alexandrie (/actionnaires) : page privée sur invitation, sans aucun lien depuis le site.
 const SharesPage=lazy(()=>import('./pages/Shares').then(m=>({default:m.SharesPage})));
 import {ExtensionsPage} from './pages/Extensions';
@@ -458,7 +460,9 @@ export function App(){
     :openmindRoute?<Suspense fallback={<div className="module-loading" role="status">Chargement…</div>}><OpenMindApp route={route} nav={nav}/></Suspense>
     :route==='/analyse'||route.startsWith('/analyse/')?<Suspense fallback={null}><AnalysePage route={route} nav={nav} theme={theme} toggleTheme={toggleTheme}/></Suspense>
     :route==='/beta'?<BetaPage nav={nav}/>
-    :route==='/rejoindre'?<Suspense fallback={null}><RecruitPage nav={nav}/></Suspense>
+    :route==='/rejoindre'?<Suspense fallback={null}><RecruitPage key="ia" nav={nav}/></Suspense>
+    :route==='/recrutement/trader'?<Suspense fallback={null}><RecruitPage key="trader" nav={nav} test="trader"/></Suspense>
+    :route==='/rejoindre/trading'?<Suspense fallback={null}><TradingTestPage nav={nav}/></Suspense>
     :route==='/actionnaires'?<Suspense fallback={null}><SharesPage nav={nav}/></Suspense>
     :(route==='/inscription'||route==='/connexion')?<Signup key={route} nav={nav} login={route==='/connexion'}/>
     :LEGAL_ROUTES.includes(route)?<LegalPage route={route} nav={nav} onClear={clearAll}/>

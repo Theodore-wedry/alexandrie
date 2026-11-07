@@ -137,6 +137,40 @@
         "--strictPort"
       ],
       "port": 5195
+    },
+    {
+      "name": "actions-test",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "SUPABASE_URL=",
+        "SUPABASE_SECRET_KEY=",
+        "ALEXANDRIE_DATA=/private/tmp/claude-501/-Users-theodorewedrychowski-Desktop-ALEXANDRIE-dev/fce7bf11-4e81-4450-be5f-c7eab3bf1943/scratchpad/actions-test.json",
+        "SCHOOL_EMAIL_DOMAINS=",
+        "RESEND_API_KEY=",
+        "npx",
+        "vite",
+        "--port",
+        "5197",
+        "--strictPort"
+      ],
+      "port": 5197
+    },
+    {
+      "name": "quantx-news",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "SUPABASE_URL=",
+        "SUPABASE_SECRET_KEY=",
+        "ALEXANDRIE_DATA=/private/tmp/claude-501/-Users-theodorewedrychowski-Desktop-ALEXANDRIE-dev/b275c956-41b8-498d-bb5d-ba4a56a9d47d/scratchpad/qx-news.json",
+        "QUANTX_ACCOUNTS=qxnews",
+        "SCHOOL_EMAIL_DOMAINS=",
+        "npx",
+        "vite",
+        "--port",
+        "5201",
+        "--strictPort"
+      ],
+      "port": 5201
     }
   ]
 }

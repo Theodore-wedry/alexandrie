@@ -628,3 +628,60 @@ begin
   if cardinality(failures) = 0 then raise exception 'TESTS OK : %/%', passed, passed;
   else raise exception 'TESTS EN ÉCHEC (% réussis) : %', passed, array_to_string(failures, ' | '); end if;
 end $$;
+
+-- ══════════ Recrutement (test IA + test trader) ══════════
+-- Aucun accès direct pour anon / authenticated ; une tentative par email et par test ; une tentative publique par IP au test trader.
+do $$
+declare
+  passed int := 0;
+  failures text[] := '{}';
+  c1 uuid := gen_random_uuid();
+begin
+  insert into public.recruitment_candidates (id, first_name, last_name, email, session_token, test)
+    values (c1, 'R', 'T', 'r@test.invalid', 'tok-r1', 'ia');
+  -- R1 : la même adresse peut passer le test trader.
+  begin
+    insert into public.recruitment_candidates (first_name, last_name, email, session_token, test, ip_hash)
+      values ('R', 'T', 'r@test.invalid', 'tok-r2', 'trader', 'iphash-1');
+    passed := passed + 1;
+  exception when unique_violation then failures := array_append(failures, 'R1 email partagé entre tests');
+  end;
+  -- R2 : mais pas deux fois le même test.
+  begin
+    insert into public.recruitment_candidates (first_name, last_name, email, session_token, test)
+      values ('R', 'T', 'r@test.invalid', 'tok-r3', 'trader');
+    failures := array_append(failures, 'R2 deux tentatives trader avec le même email');
+  exception when unique_violation then passed := passed + 1;
+  end;
+  -- R3 : une seule tentative publique par IP au test trader…
+  begin
+    insert into public.recruitment_candidates (first_name, last_name, email, session_token, test, ip_hash)
+      values ('S', 'T', 's@test.invalid', 'tok-r4', 'trader', 'iphash-1');
+    failures := array_append(failures, 'R3 deux tentatives publiques depuis la même IP');
+  exception when unique_violation then passed := passed + 1;
+  end;
+  -- R4 : … sauf sur invitation.
+  begin
+    insert into public.recruitment_candidates (first_name, last_name, email, session_token, test, ip_hash, invite_code)
+      values ('S', 'T', 's@test.invalid', 'tok-r5', 'trader', 'iphash-1', 'invitation-test');
+    passed := passed + 1;
+  exception when unique_violation then failures := array_append(failures, 'R4 invitation bloquée par l''IP');
+  end;
+  -- R5 : aucun accès direct aux tables du recrutement.
+  execute 'set local role anon';
+  begin
+    perform count(*) from public.recruitment_invites;
+    failures := array_append(failures, 'R5 lecture des invitations par anon');
+  exception when insufficient_privilege then passed := passed + 1;
+  end;
+  execute 'reset role';
+  execute 'set local role authenticated';
+  begin
+    perform count(*) from public.recruitment_candidates;
+    failures := array_append(failures, 'R5b lecture des candidats par un utilisateur');
+  exception when insufficient_privilege then passed := passed + 1;
+  end;
+  execute 'reset role';
+  if cardinality(failures) = 0 then raise exception 'TESTS OK : %/%', passed, passed;
+  else raise exception 'TESTS EN ÉCHEC (% réussis) : %', passed, array_to_string(failures, ' | '); end if;
+end $$;

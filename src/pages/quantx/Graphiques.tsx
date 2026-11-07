@@ -177,7 +177,7 @@ export function Graphiques({nav,state,ticker:routeTicker}:{nav:(p:string)=>void,
   const editingStudy=studies.find(s=>s.id===editing);
   const TypeIcon=CHART_TYPES.find(c=>c.id===type)!;
 
-  return <main className="qx-main wide fit">
+  return <main className="qx-main wide full fit">
     <div className="qx-chart-layout">
       <section aria-label={`Graphique ${inst.name}`} className={`qx-chart-card ${big?'big':''}`}>
         <div ref={tabsRef}>

@@ -121,7 +121,7 @@ test('routes admin protégées, entrées refusées',async()=>{
 });
 
 test('indice de suspicion et validation du JSON de correction',()=>{
-  const base:AnswerRow={candidate_id:'c',question_index:0,question_text:'',answer_text:'',sent_at:'',answered_at:'',time_spent_s:30,paste_attempts:0,tab_switches:0,keystrokes:0,max_single_insert:0,score:null,correct_points:[],errors:[],ai_comment:''};
+  const base:AnswerRow={candidate_id:'c',question_index:0,question_text:'',answer_text:'',sent_at:'',answered_at:'',time_spent_s:30,paste_attempts:0,tab_switches:0,keystrokes:0,max_single_insert:0,score:null,correct_points:[],errors:[],ai_comment:'',first_input_ms:null,pasted_chars:0};
   assert.equal(suspicionOf([{...base,answer_text:'abc',keystrokes:3}]).level,'low');
   assert.equal(suspicionOf([{...base,paste_attempts:1,tab_switches:2}]).level,'medium');
   const injected={...base,answer_text:'y'.repeat(400),keystrokes:5,max_single_insert:400,time_spent_s:10};
