@@ -1,0 +1,29 @@
+{
+  "name": "video-quantx",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "music": "node scripts/music.mjs",
+    "stills": "node scripts/stills.mjs",
+    "render": "remotion render src/index.ts QuantX out/quantx-1080p.mp4 --crf=16",
+    "render:4k": "remotion render src/index.ts QuantX out/quantx-4k.mp4 --scale=2 --crf=18",
+    "render:iphone": "remotion render src/index.ts QuantXVertical out/quantx-iphone.mp4 --crf=18",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.532",
+    "@remotion/fonts": "4.0.532",
+    "@remotion/renderer": "4.0.532",
+    "lucide-react": "^0.468.0",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "remotion": "4.0.532"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "5.7"
+  }
+}

@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>QuantX — Graphique Nvidia</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0B0C}
+a{color:#F4F4F5;text-decoration:none}a:hover{color:#FFFFFF}
+</style>
+</helmet>
+<div style="min-height: 1100px; background: #0B0B0C; color: #F4F4F5; font-family: 'Geist', system-ui, sans-serif; font-variant-numeric: tabular-nums">
+
+<header style="border-bottom: 1px solid rgba(255,255,255,0.06)">
+<div style="max-width: 1400px; margin: 0 auto; padding: 16px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 20px">
+<div style="display: flex; align-items: center; gap: 10px; flex: 1 1 160px">
+<span style="font-size: 20px; font-weight: 700; letter-spacing: -0.02em">QuantX<span style="color: #3DD68C">.</span></span>
+<span style="font-size: 12px; font-weight: 500; color: #A1A1AA; border: 1px solid rgba(255,255,255,0.14); padding: 3px 9px; border-radius: 999px">Version test</span>
+</div>
+<nav aria-label="Sections QuantX" style="display: flex; flex-wrap: wrap; gap: 4px; background: #161618; padding: 4px; border-radius: 999px">
+<a href="Accueil.dc.html" style="padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; color: #A1A1AA">Accueil</a>
+<a href="Portefeuille.dc.html" style="padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; color: #A1A1AA">Portefeuille</a>
+<a href="Graphique.dc.html" style="padding: 10px 18px; border-radius: 999px; background: #F4F4F5; color: #0B0B0C; font-size: 14px; font-weight: 600">Graphiques</a>
+<a href="Strategies.dc.html" style="padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; color: #A1A1AA">Stratégies</a>
+<a href="Herzig.dc.html" style="padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; color: #A1A1AA">Herzig<span style="color: #3DD68C">.</span></a>
+</nav>
+<div style="flex: 1 1 160px; display: flex; justify-content: flex-end">
+<a href="Portefeuille.dc.html" aria-label="Mon portefeuille : 10 482,36 euros, plus 4,82 %" style="height: 44px; padding: 0 16px; border-radius: 999px; background: #161618; display: inline-flex; align-items: center; gap: 10px; white-space: nowrap">
+<span style="font-size: 14px; font-weight: 600">10 482,36 €</span>
+<span style="font-size: 13px; font-weight: 500; color: #3DD68C">+4,82 %</span>
+</a>
+</div>
+</div>
+</header>
+
+<main style="max-width: 1400px; margin: 0 auto; padding: 20px 24px 24px; display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch">
+
+<section aria-label="Graphique Nvidia" style="flex: 999 1 720px; min-width: 0; background: #131316; border: 1px solid rgba(255,255,255,0.06); border-radius: 18px; overflow: hidden; display: flex; flex-direction: column">
+
+<div role="toolbar" aria-label="Barre du graphique" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.06)">
+<button type="button" style="height: 36px; padding: 0 12px 0 6px; border: 0; border-radius: 8px; background: transparent; color: #F4F4F5; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px">
+<img src="../logos/nvda.svg" alt="" width="22" height="22" style="border-radius: 999px">NVDA
+<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A1A1AA" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+</button>
+<span aria-hidden="true" style="width: 1px; height: 22px; background: rgba(255,255,255,0.08)"></span>
+<sc-for list="{{tfs}}" as="t" hint-placeholder-count="7">
+<button type="button" onClick="{{t.pick}}" aria-pressed="{{t.on}}" style="height: 32px; min-width: 36px; padding: 0 8px; border: 0; border-radius: 6px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; {{t.style}}">{{t.label}}</button>
+</sc-for>
+<span aria-hidden="true" style="width: 1px; height: 22px; background: rgba(255,255,255,0.08)"></span>
+<button type="button" aria-label="Type de graphique : bougies" style="width: 34px; height: 32px; border: 0; border-radius: 6px; background: transparent; color: #E4E4E7; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 3v4M7 17v4M17 5v3M17 16v3"></path><rect x="5" y="7" width="4" height="10" rx="1"></rect><rect x="15" y="8" width="4" height="8" rx="1"></rect></svg></button>
+<div style="position: relative">
+<button type="button" onClick="{{toggleMenu}}" aria-expanded="{{menuOpen}}" style="height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #E4E4E7; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px"><span style="font-style: italic; font-weight: 700">fx</span>Indicateurs</button>
+<sc-if value="{{showMenu}}" hint-placeholder-val="{{ false }}">
+<div role="menu" style="position: absolute; top: 38px; left: 0; z-index: 5; width: 240px; background: #1E1E21; border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 6px; box-shadow: 0 12px 32px rgba(0,0,0,0.5)">
+<sc-for list="{{menu}}" as="m" hint-placeholder-count="6">
+<button type="button" role="menuitemcheckbox" aria-checked="{{m.on}}" onClick="{{m.pick}}" style="width: 100%; height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: #F4F4F5; font: inherit; font-size: 13px; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 10px">
+<span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 3px; {{m.dot}}"></span><span style="flex: 1">{{m.label}}</span><span style="color: #3DD68C; font-weight: 700">{{m.check}}</span>
+</button>
+</sc-for>
+</div>
+</sc-if>
+</div>
+<button type="button" aria-label="Créer une alerte" style="width: 34px; height: 32px; border: 0; border-radius: 6px; background: transparent; color: #E4E4E7; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"></path><path d="M10 21h4"></path></svg></button>
+<button type="button" aria-label="Rejouer la séance" style="width: 34px; height: 32px; border: 0; border-radius: 6px; background: transparent; color: #E4E4E7; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 3-6.2"></path><path d="M4 4v4h4"></path></svg></button>
+<button type="button" onClick="{{openCreate}}" aria-expanded="{{createOpen}}" style="margin-left: auto; height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: #3DD68C; color: #0B0B0C; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>Créer un indicateur</button>
+</div>
+
+<sc-if value="{{showCreate}}" hint-placeholder-val="{{ false }}">
+<form onSubmit="{{create}}" aria-label="Créer un indicateur" style="margin: 10px; background: #1E1E21; border-radius: 14px; padding: 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #A1A1AA; flex: 1 1 140px">Nom
+<input value="{{fName}}" onChange="{{onName}}" style="height: 38px; padding: 0 10px; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; background: #131316; color: #F4F4F5; font: inherit; font-size: 13px; outline: none">
+</label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #A1A1AA; flex: 1 1 180px">Calcul
+<select value="{{fType}}" onChange="{{onType}}" style="height: 38px; padding: 0 8px; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; background: #131316; color: #F4F4F5; font: inherit; font-size: 13px">
+<option value="ema">Moyenne exponentielle</option>
+<option value="sma">Moyenne simple</option>
+<option value="high">Plus haut sur N bougies</option>
+<option value="low">Plus bas sur N bougies</option>
+</select>
+</label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #A1A1AA; flex: 0 1 100px">Période
+<input type="number" min="2" max="200" value="{{fLen}}" onChange="{{onLen}}" style="height: 38px; padding: 0 10px; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; background: #131316; color: #F4F4F5; font: inherit; font-size: 13px; outline: none">
+</label>
+<div role="radiogroup" aria-label="Couleur" style="display: flex; gap: 6px; align-items: center; height: 38px">
+<sc-for list="{{swatches}}" as="w" hint-placeholder-count="5">
+<button type="button" role="radio" aria-checked="{{w.on}}" aria-label="{{w.name}}" onClick="{{w.pick}}" style="width: 24px; height: 24px; border-radius: 999px; cursor: pointer; {{w.style}}"></button>
+</sc-for>
+</div>
+<button type="submit" style="height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: #F4F4F5; color: #0B0B0C; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer">Ajouter</button>
+<button type="button" onClick="{{openCreate}}" style="height: 38px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: #A1A1AA; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Annuler</button>
+</form>
+</sc-if>
+
+<div style="display: flex; flex: 1; min-height: 0">
+
+<div role="toolbar" aria-label="Outils de tracé" aria-orientation="vertical" style="width: 48px; flex: none; border-right: 1px solid rgba(255,255,255,0.06); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0">
+<sc-for list="{{tools}}" as="t" hint-placeholder-count="9">
+<button type="button" onClick="{{t.pick}}" aria-label="{{t.label}}" aria-pressed="{{t.on}}" style="width: 36px; height: 36px; border: 0; border-radius: 8px; cursor: pointer; display: grid; place-items: center; {{t.style}}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="{{t.icon}}"></path></svg></button>
+</sc-for>
+</div>
+
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+
+<div style="position: relative; height: 460px; margin-right: 72px; cursor: crosshair" onMouseMove="{{onMove}}" onMouseLeave="{{onLeave}}">
+<div aria-hidden="true" style="position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: 84px; font-weight: 700; letter-spacing: -0.03em; color: rgba(255,255,255,0.025)">NVDA · 1J</div>
+<sc-for list="{{grid}}" as="g" hint-placeholder-count="8">
+<div style="position: absolute; left: 0; right: -72px; height: 0; border-top: 1px solid rgba(255,255,255,0.045); pointer-events: none; {{g.top}}"><span style="position: absolute; right: 8px; top: -8px; font-size: 11px; color: #8A8A92">{{g.label}}</span></div>
+</sc-for>
+<sc-for list="{{vgrid}}" as="g" hint-placeholder-count="6">
+<div style="position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid rgba(255,255,255,0.045); pointer-events: none; {{g.left}}"></div>
+</sc-for>
+<sc-if value="{{ind.vol}}" hint-placeholder-val="{{ true }}">
+<sc-for list="{{vols}}" as="v" hint-placeholder-count="120">
+<div style="position: absolute; bottom: 0; pointer-events: none; {{v.style}}"></div>
+</sc-for>
+</sc-if>
+<sc-for list="{{candles}}" as="k" hint-placeholder-count="120">
+<div style="position: absolute; top: 0; bottom: 0; pointer-events: none; {{k.col}}">
+<div style="position: absolute; left: 50%; width: 1px; margin-left: -0.5px; {{k.wick}}"></div>
+<div style="position: absolute; left: 15%; right: 15%; {{k.body}}"></div>
+</div>
+</sc-for>
+<svg aria-hidden="true" viewBox="0 0 1200 460" preserveAspectRatio="none" style="position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none">
+<sc-if value="{{ind.bb}}" hint-placeholder-val="{{ false }}">
+<path d="{{bbUp}}" fill="none" stroke="#2962FF" stroke-width="1" vector-effect="non-scaling-stroke"></path>
+<path d="{{bbMid}}" fill="none" stroke="#FF6D00" stroke-width="1" vector-effect="non-scaling-stroke"></path>
+<path d="{{bbDn}}" fill="none" stroke="#2962FF" stroke-width="1" vector-effect="non-scaling-stroke"></path>
+</sc-if>
+<sc-if value="{{ind.ma50}}" hint-placeholder-val="{{ true }}">
+<path d="{{ma50}}" fill="none" stroke="#F7B955" stroke-width="1.5" vector-effect="non-scaling-stroke"></path>
+</sc-if>
+<sc-if value="{{ind.ma200}}" hint-placeholder-val="{{ false }}">
+<path d="{{ma200}}" fill="none" stroke="#5EC2F2" stroke-width="1.5" vector-effect="non-scaling-stroke"></path>
+</sc-if>
+</svg>
+<sc-for list="{{customs}}" as="cu" hint-placeholder-count="0">
+<svg aria-hidden="true" viewBox="0 0 1200 460" preserveAspectRatio="none" style="position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none"><path d="{{cu.path}}" fill="none" stroke="{{cu.color}}" stroke-width="1.5" vector-effect="non-scaling-stroke"></path></svg>
+</sc-for>
+
+<div style="position: absolute; left: 0; right: 0; height: 0; border-top: 1px dotted rgba(8,153,129,0.8); pointer-events: none; {{lastLine}}"></div>
+<div style="position: absolute; right: -72px; width: 68px; padding: 3px 0; text-align: center; border-radius: 3px; background: #089981; color: #FFFFFF; font-size: 11px; font-weight: 700; transform: translateY(-50%); pointer-events: none; {{lastTop}}">{{lastLabel}}</div>
+
+<sc-if value="{{hovering}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed rgba(255,255,255,0.35); pointer-events: none; {{hx}}"></div>
+<div style="position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed rgba(255,255,255,0.35); pointer-events: none; {{hy}}"></div>
+<div style="position: absolute; right: -72px; width: 68px; padding: 3px 0; text-align: center; border-radius: 3px; background: #3F3F46; color: #FFFFFF; font-size: 11px; font-weight: 600; transform: translateY(-50%); pointer-events: none; {{hy}}">{{hPrice}}</div>
+</sc-if>
+
+<div style="position: absolute; top: 10px; left: 12px; display: flex; flex-direction: column; gap: 4px; pointer-events: none">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; font-size: 13px">
+<span style="font-weight: 600; color: #F4F4F5">NVIDIA Corp · 1J · NASDAQ</span>
+<span style="color: #A1A1AA">O <span style="{{lg.col}}">{{lg.o}}</span></span>
+<span style="color: #A1A1AA">H <span style="{{lg.col}}">{{lg.h}}</span></span>
+<span style="color: #A1A1AA">B <span style="{{lg.col}}">{{lg.l}}</span></span>
+<span style="color: #A1A1AA">C <span style="{{lg.col}}">{{lg.c}}</span></span>
+<span style="{{lg.col}}">{{lg.chg}}</span>
+</div>
+<div style="font-size: 12px; color: #A1A1AA">Vol <span style="color: #E4E4E7">{{lg.v}}</span> · {{lg.date}}</div>
+<sc-for list="{{legend}}" as="li" hint-placeholder-count="2">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #A1A1AA"><span aria-hidden="true" style="width: 10px; height: 2px; {{li.dot}}"></span>{{li.label}} <span style="{{li.col}}">{{li.val}}</span></div>
+</sc-for>
+</div>
+</div>
+
+<div style="position: relative; height: 26px; margin-right: 72px; border-top: 1px solid rgba(255,255,255,0.06)">
+<sc-for list="{{tlabels}}" as="t" hint-placeholder-count="6">
+<span style="position: absolute; top: 6px; transform: translateX(-50%); font-size: 11px; color: #8A8A92; white-space: nowrap; {{t.left}}">{{t.label}}</span>
+</sc-for>
+<sc-if value="{{hovering}}" hint-placeholder-val="{{ false }}">
+<span style="position: absolute; top: 3px; transform: translateX(-50%); padding: 2px 8px; border-radius: 3px; background: #3F3F46; color: #FFFFFF; font-size: 11px; font-weight: 600; white-space: nowrap; {{hx}}">{{lg.date}}</span>
+</sc-if>
+</div>
+
+<sc-if value="{{ind.rsi}}" hint-placeholder-val="{{ true }}">
+<div style="border-top: 1px solid rgba(255,255,255,0.08); position: relative; height: 110px; margin-right: 72px">
+<div style="position: absolute; top: 6px; left: 12px; font-size: 12px; color: #A1A1AA; z-index: 1">RSI 14 <span style="color: #B39DDB">{{rsiVal}}</span></div>
+<div style="position: absolute; left: 0; right: 0; top: 30%; bottom: 30%; background: rgba(126,87,194,0.08); border-top: 1px dashed rgba(255,255,255,0.15); border-bottom: 1px dashed rgba(255,255,255,0.15)"></div>
+<span style="position: absolute; right: -40px; top: 30%; transform: translateY(-50%); font-size: 11px; color: #8A8A92">70</span>
+<span style="position: absolute; right: -40px; top: 70%; transform: translateY(-50%); font-size: 11px; color: #8A8A92">30</span>
+<svg aria-hidden="true" viewBox="0 0 1200 100" preserveAspectRatio="none" style="position: absolute; inset: 0; width: 100%; height: 100%"><path d="{{rsiPath}}" fill="none" stroke="#B39DDB" stroke-width="1.4" vector-effect="non-scaling-stroke"></path></svg>
+<sc-if value="{{hovering}}" hint-placeholder-val="{{ false }}"><div style="position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed rgba(255,255,255,0.25); {{hx}}"></div></sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ind.macd}}" hint-placeholder-val="{{ false }}">
+<div style="border-top: 1px solid rgba(255,255,255,0.08); position: relative; height: 100px; margin-right: 72px">
+<div style="position: absolute; top: 6px; left: 12px; font-size: 12px; color: #A1A1AA; z-index: 1">MACD 12 26 9</div>
+<div style="position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid rgba(255,255,255,0.08)"></div>
+<sc-for list="{{macd}}" as="m" hint-placeholder-count="120"><div style="position: absolute; {{m.style}}"></div></sc-for>
+</div>
+</sc-if>
+</div>
+</div>
+</section>
+
+<aside aria-label="Herzig" style="flex: 1 1 320px; min-width: 0; background: #161618; border-radius: 18px; padding: 18px; display: flex; flex-direction: column; min-height: 640px">
+<div style="display: flex; align-items: center; gap: 10px">
+<span aria-hidden="true" style="width: 34px; height: 34px; border-radius: 999px; background: #F4F4F5; color: #0B0B0C; display: grid; place-items: center; font-size: 16px; font-weight: 700">H<span style="color: #3DD68C">.</span></span>
+<div><h2 style="margin: 0; font-size: 16px; font-weight: 600">Herzig<span style="color: #3DD68C">.</span></h2><div style="font-size: 12px; color: #A1A1AA">Indicateurs, alertes, lecture du graphique</div></div>
+</div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 12px; margin-top: 16px; overflow-y: auto; max-height: 620px">
+<sc-for list="{{msgs}}" as="m" hint-placeholder-count="2">
+<div style="{{m.wrap}}"><div style="max-width: 90%; font-size: 14px; line-height: 1.5; white-space: pre-line; {{m.bubble}}">{{m.text}}</div></div>
+</sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px">
+<sc-for list="{{sugg}}" as="s" hint-placeholder-count="4">
+<button type="button" onClick="{{s.send}}" style="height: 30px; padding: 0 12px; border: 1px solid rgba(255,255,255,0.1); border-radius: 999px; background: transparent; color: #C4C4CA; font: inherit; font-size: 12px; cursor: pointer">{{s.label}}</button>
+</sc-for>
+</div>
+<form onSubmit="{{submit}}" style="display: flex; gap: 8px; margin-top: 10px">
+<label for="ask" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Message à Herzig</label>
+<input id="ask" value="{{draft}}" onChange="{{onDraft}}" placeholder="Ex. ajoute les bandes de Bollinger" style="flex: 1; min-width: 0; height: 42px; padding: 0 14px; border: 0; border-radius: 999px; background: #1E1E21; color: #F4F4F5; font: inherit; font-size: 14px; outline: none">
+<button type="submit" aria-label="Envoyer" style="width: 42px; height: 42px; border: 0; border-radius: 999px; background: #3DD68C; color: #0B0B0C; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
+</form>
+</aside>
+</main>
+<p style="margin: 0 0 32px; text-align: center; font-size: 13px; color: #8A8A92">Version test · données différées · pas un conseil en investissement</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = {
+      tf: '1J', draft: '', hover: null, tool: 'cross', showMenu: false,
+      showCreate: false, fName: 'EMA 21', fType: 'ema', fLen: 21, fColor: '#F472B6', customs: [],
+      ind: { ma50: true, ma200: true, bb: false, rsi: true, macd: false, vol: true },
+      msgs: [
+        { me: true, text: 'Ajoute la MM50, la MM200 et le RSI' },
+        { me: false, text: 'C’est fait. Le cours est au-dessus de ses deux moyennes : tendance haussière.\nLe RSI montre s’il reste de la marge avant la zone de surachat (70).' }
+      ]
+    };
+    this.build();
+  }
+  build() {
+    var seed = 20261020;
+    function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
+    function gauss() { var u = Math.max(rnd(), 1e-9), v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+    var T = 330, c = [], p = 100, vol = 0.018;
+    for (var i = 0; i < T; i++) {
+      var z = gauss();
+      vol = Math.min(0.045, Math.max(0.009, 0.9 * vol + 0.1 * (0.012 + 0.6 * Math.abs(z) * 0.018)));
+      var drift = 0.0011 + (i > 250 && i < 285 ? -0.004 : 0) + (i > 300 ? 0.002 : 0);
+      var o = p * (1 + gauss() * vol * 0.25), cl = o * (1 + drift + z * vol);
+      var h = Math.max(o, cl) * (1 + Math.abs(gauss()) * vol * 0.55), l = Math.min(o, cl) * (1 - Math.abs(gauss()) * vol * 0.55);
+      c.push({ o: o, h: h, l: l, c: cl, v: (0.6 + Math.abs(z) * 0.9 + rnd() * 0.4) });
+      p = cl;
+    }
+    var k = 171.2 / c[T - 1].c;
+    c.forEach(function (x) { x.o *= k; x.h *= k; x.l *= k; x.c *= k; });
+    var d = new Date(2026, 9, 20), dates = [];
+    for (var j = T - 1; j >= 0; j--) { dates[j] = new Date(d); do { d.setDate(d.getDate() - 1); } while (d.getDay() === 0 || d.getDay() === 6); }
+    this.full = c; this.dates = dates; this.N = 120; this.st = T - this.N;
+    var e12 = c[0].c, e26 = c[0].c, sig = 0, g = 0, ls = 0;
+    this.mac = []; this.rsi = [];
+    for (var q = 0; q < T; q++) {
+      e12 += (c[q].c - e12) * 2 / 13; e26 += (c[q].c - e26) * 2 / 27;
+      var m = e12 - e26; sig += (m - sig) * 2 / 10; this.mac.push(m - sig);
+      if (q > 0) { var ch = c[q].c - c[q - 1].c; g = (g * 13 + Math.max(ch, 0)) / 14; ls = (ls * 13 + Math.max(-ch, 0)) / 14; }
+      this.rsi.push(ls === 0 ? 50 : 100 - 100 / (1 + g / ls));
+    }
+  }
+  series(type, len) {
+    var c = this.full, out = [], n = Math.max(2, Math.min(200, len | 0)), e = c[0].c;
+    for (var i = 0; i < c.length; i++) {
+      e += (c[i].c - e) * 2 / (n + 1);
+      if (i < this.st) continue;
+      if (type === 'ema') { out.push(e); continue; }
+      var t = 0, hi = -Infinity, lo = Infinity;
+      for (var j = i - n + 1; j <= i; j++) { t += c[j].c; hi = Math.max(hi, c[j].h); lo = Math.min(lo, c[j].l); }
+      out.push(type === 'sma' ? t / n : type === 'high' ? hi : lo);
+    }
+    return out;
+  }
+  boll() {
+    var c = this.full, up = [], mid = [], dn = [];
+    for (var i = this.st; i < c.length; i++) {
+      var t = 0; for (var j = i - 19; j <= i; j++) t += c[j].c; var m = t / 20, s2 = 0;
+      for (var j2 = i - 19; j2 <= i; j2++) s2 += Math.pow(c[j2].c - m, 2);
+      var sd = Math.sqrt(s2 / 20); up.push(m + 2 * sd); mid.push(m); dn.push(m - 2 * sd);
+    }
+    return { up: up, mid: mid, dn: dn };
+  }
+  addCustom(name, type, len, color) { return this.state.customs.concat([{ id: Date.now(), name: name, type: type, len: len, color: color, on: true }]); }
+  fmt(v) { return v.toFixed(2).replace('.', ','); }
+  renderVals() {
+    var self = this, s = this.state, ind = s.ind, N = this.N, st = this.st;
+    var V = this.full.slice(st), H = 460, W = 1200;
+    var ma50 = this.series('sma', 50), ma200 = this.series('sma', 200), bb = this.boll();
+    var lo = Infinity, hi = -Infinity;
+    V.forEach(function (x) { lo = Math.min(lo, x.l); hi = Math.max(hi, x.h); });
+    if (ind.ma200) ma200.forEach(function (v) { lo = Math.min(lo, v); hi = Math.max(hi, v); });
+    if (ind.bb) { bb.up.forEach(function (v) { hi = Math.max(hi, v); }); bb.dn.forEach(function (v) { lo = Math.min(lo, v); }); }
+    var pad = (hi - lo) * 0.08; lo -= pad * 2.2; hi += pad * 1.6;
+    function y(p) { return (hi - p) / (hi - lo) * H; }
+    function pathOf(arr) { return arr.map(function (v, i) { return (i ? 'L' : 'M') + ((i + 0.5) * W / N).toFixed(1) + ' ' + y(v).toFixed(1); }).join(' '); }
+    var w = 100 / N, UP = '#089981', DN = '#F23645';
+    var candles = V.map(function (x, i) {
+      var col = x.c >= x.o ? UP : DN, top = y(Math.max(x.o, x.c)), bot = y(Math.min(x.o, x.c));
+      return {
+        col: 'left: ' + (i * w).toFixed(3) + '%; width: ' + w.toFixed(3) + '%',
+        wick: 'top: ' + y(x.h).toFixed(1) + 'px; height: ' + Math.max(1, y(x.l) - y(x.h)).toFixed(1) + 'px; background: ' + col,
+        body: 'top: ' + top.toFixed(1) + 'px; height: ' + Math.max(1, bot - top).toFixed(1) + 'px; background: ' + col
+      };
+    });
+    var vmax = 0; V.forEach(function (x) { vmax = Math.max(vmax, x.v); });
+    var vols = V.map(function (x, i) {
+      return { style: 'left: ' + (i * w + w * 0.15).toFixed(3) + '%; width: ' + (w * 0.7).toFixed(3) + '%; height: ' + (x.v / vmax * 70).toFixed(1) + 'px; background: ' + (x.c >= x.o ? 'rgba(8,153,129,0.35)' : 'rgba(242,54,69,0.35)') };
+    });
+    var step = (hi - lo) / 8, nice = Math.pow(10, Math.floor(Math.log10(step))), grid = [];
+    step = Math.ceil(step / nice) * nice;
+    for (var gp = Math.ceil(lo / step) * step; gp < hi; gp += step) grid.push({ top: 'top: ' + (y(gp) / H * 100).toFixed(2) + '%', label: this.fmt(gp) });
+    var MO = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+    var DS = this.dates.slice(st), tl = [], vg = [];
+    for (var di = 1; di < N; di++) {
+      var dd = DS[di], pd = DS[di - 1], lx = 'left: ' + ((di + 0.5) * w).toFixed(2) + '%';
+      if (dd.getMonth() !== pd.getMonth()) { tl.push({ left: lx, label: dd.getMonth() === 0 ? String(dd.getFullYear()) : MO[dd.getMonth()] }); vg.push({ left: lx }); }
+      else if (dd.getDate() >= 14 && pd.getDate() < 14) tl.push({ left: lx, label: String(dd.getDate()) });
+    }
+    var hv = s.hover, hi2 = hv ? hv.i : N - 1, X = V[hi2], prev = hi2 > 0 ? V[hi2 - 1].c : X.o;
+    var chg = X.c - prev, pct = chg / prev * 100, lcol = 'color: ' + (X.c >= X.o ? UP : DN), dX = DS[hi2];
+    var lg = { o: this.fmt(X.o), h: this.fmt(X.h), l: this.fmt(X.l), c: this.fmt(X.c), col: lcol, chg: (chg >= 0 ? '+' : '−') + this.fmt(Math.abs(chg)) + ' (' + (chg >= 0 ? '+' : '−') + this.fmt(Math.abs(pct)) + ' %)', v: (X.v * 98).toFixed(1).replace('.', ',') + ' M', date: dX.getDate() + ' ' + MO[dX.getMonth()] + ' ' + dX.getFullYear() };
+    var legend = [];
+    if (ind.ma50) legend.push({ label: 'MM 50', val: this.fmt(ma50[hi2]), dot: 'background: #F7B955', col: 'color: #F7B955' });
+    if (ind.ma200) legend.push({ label: 'MM 200', val: this.fmt(ma200[hi2]), dot: 'background: #5EC2F2', col: 'color: #5EC2F2' });
+    if (ind.bb) legend.push({ label: 'BB 20 2', val: this.fmt(bb.up[hi2]) + ' · ' + this.fmt(bb.dn[hi2]), dot: 'background: #2962FF', col: 'color: #6E8EFF' });
+    var customsAll = s.customs, customs = [];
+    customsAll.forEach(function (cu) {
+      if (!cu.on) return;
+      var vals = self.series(cu.type, cu.len);
+      customs.push({ color: cu.color, path: vals.map(function (v, i) { return (i ? 'L' : 'M') + ((i + 0.5) * W / N).toFixed(1) + ' ' + Math.max(-20, Math.min(H + 20, y(v))).toFixed(1); }).join(' ') });
+      legend.push({ label: cu.name, val: self.fmt(vals[hi2]), dot: 'background: ' + cu.color, col: 'color: ' + cu.color });
+    });
+    var R = this.rsi.slice(st), M = this.mac.slice(st), mmax = 0;
+    M.forEach(function (v) { mmax = Math.max(mmax, Math.abs(v)); });
+    var macd = M.map(function (v, i) {
+      var hgt = Math.abs(v) / mmax * 42, pos = v >= 0, rising = i > 0 && Math.abs(v) > Math.abs(M[i - 1]);
+      var colr = pos ? (rising ? '#26A69A' : '#B2DFDB') : (rising ? '#FF5252' : '#FFCDD2');
+      return { style: 'left: ' + (i * w + w * 0.15).toFixed(3) + '%; width: ' + (w * 0.7).toFixed(3) + '%; height: ' + hgt.toFixed(1) + 'px; ' + (pos ? 'bottom: 50%' : 'top: 50%') + '; background: ' + colr };
+    });
+    var last = V[N - 1].c;
+    var defs = [['ma50', 'Moyenne mobile 50', '#F7B955'], ['ma200', 'Moyenne mobile 200', '#5EC2F2'], ['bb', 'Bandes de Bollinger', '#2962FF'], ['rsi', 'RSI 14', '#B39DDB'], ['macd', 'MACD', '#26A69A'], ['vol', 'Volume', '#71717A']];
+    var menu = defs.map(function (d) {
+      return { label: d[1], on: ind[d[0]] ? 'true' : 'false', check: ind[d[0]] ? '✓' : '', dot: 'background: ' + d[2], pick: function () { var n = Object.assign({}, self.state.ind); n[d[0]] = !n[d[0]]; self.setState({ ind: n }); } };
+    });
+    customsAll.forEach(function (cu) {
+      menu.push({ label: cu.name + ' (perso)', on: cu.on ? 'true' : 'false', check: cu.on ? '✓' : '', dot: 'background: ' + cu.color, pick: function () { self.setState({ customs: self.state.customs.map(function (x) { return x.id === cu.id ? Object.assign({}, x, { on: !x.on }) : x; }) }); } });
+    });
+    var TOOLS = [
+      ['cross', 'Réticule', 'M12 3v18M3 12h18'], ['trend', 'Ligne de tendance', 'M4 19L20 5'], ['hline', 'Ligne horizontale', 'M3 12h18M6 9v6'],
+      ['ray', 'Demi-droite', 'M4 18L14 8M14 8l6-6'], ['fib', 'Retracement de Fibonacci', 'M3 5h18M3 10h18M3 14h18M3 19h18'], ['brush', 'Pinceau', 'M4 20c3 0 4-2 4-4l9-9-3-3-9 9c-2 0-4 1-4 4'],
+      ['text', 'Texte', 'M5 5h14M12 5v14'], ['ruler', 'Mesure', 'M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2'], ['trash', 'Supprimer les tracés', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13']
+    ];
+    var cols = [['#F472B6', 'Rose'], ['#F7B955', 'Orange'], ['#5EC2F2', 'Bleu'], ['#B39DDB', 'Violet'], ['#F4F4F5', 'Blanc']];
+    var hyPx = hv ? hv.y : 0;
+    return {
+      tfs: ['1m', '5m', '15m', '1H', '4H', '1J', '1S'].map(function (l) { var on = s.tf === l; return { label: l, on: on ? 'true' : 'false', style: on ? 'background: #2A2A2F; color: #F4F4F5' : 'background: transparent; color: #A1A1AA', pick: function () { self.setState({ tf: l }); } }; }),
+      tools: TOOLS.map(function (t) { var on = s.tool === t[0]; return { label: t[1], icon: t[2], on: on ? 'true' : 'false', style: on ? 'background: #2A2A2F; color: #3DD68C' : 'background: transparent; color: #C4C4CA', pick: function () { self.setState({ tool: t[0] }); } }; }),
+      showMenu: s.showMenu, menuOpen: s.showMenu ? 'true' : 'false', toggleMenu: function () { self.setState({ showMenu: !self.state.showMenu }); }, menu: menu,
+      ind: ind, candles: candles, vols: vols, grid: grid, vgrid: vg, tlabels: tl, macd: macd, customs: customs, legend: legend, lg: lg,
+      ma50: pathOf(ma50), ma200: pathOf(ma200), bbUp: pathOf(bb.up), bbMid: pathOf(bb.mid), bbDn: pathOf(bb.dn),
+      rsiPath: R.map(function (v, i) { return (i ? 'L' : 'M') + ((i + 0.5) * W / N).toFixed(1) + ' ' + (100 - v).toFixed(1); }).join(' '),
+      rsiVal: this.fmt(R[hi2]),
+      lastLabel: this.fmt(last), lastTop: 'top: ' + y(last).toFixed(1) + 'px', lastLine: 'top: ' + y(last).toFixed(1) + 'px',
+      hovering: !!hv, hx: 'left: ' + ((hi2 + 0.5) * w).toFixed(3) + '%', hy: 'top: ' + hyPx.toFixed(1) + 'px', hPrice: this.fmt(hi - hyPx / H * (hi - lo)),
+      onMove: function (e) {
+        var r = e.currentTarget.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+        var i = Math.max(0, Math.min(N - 1, Math.floor(fx * N)));
+        self.setState({ hover: { i: i, y: Math.max(0, Math.min(1, fy)) * H } });
+      },
+      onLeave: function () { self.setState({ hover: null }); },
+      showCreate: s.showCreate, createOpen: s.showCreate ? 'true' : 'false',
+      openCreate: function () { self.setState({ showCreate: !self.state.showCreate }); },
+      fName: s.fName, fType: s.fType, fLen: s.fLen,
+      onName: function (e) { self.setState({ fName: e.target.value }); },
+      onType: function (e) { self.setState({ fType: e.target.value }); },
+      onLen: function (e) { self.setState({ fLen: e.target.value }); },
+      swatches: cols.map(function (c) { var on = s.fColor === c[0]; return { name: c[1], on: on ? 'true' : 'false', style: 'background: ' + c[0] + '; border: 2px solid ' + (on ? '#F4F4F5' : 'transparent') + '; box-shadow: inset 0 0 0 2px #1E1E21', pick: function () { self.setState({ fColor: c[0] }); } }; }),
+      create: function (e) {
+        e.preventDefault();
+        var len = parseInt(self.state.fLen, 10) || 21, name = (self.state.fName || '').trim() || ('Indicateur ' + (self.state.customs.length + 1));
+        self.setState({ customs: self.addCustom(name, self.state.fType, len, self.state.fColor), showCreate: false });
+      },
+      msgs: s.msgs.map(function (m) { return { text: m.text, wrap: m.me ? 'display: flex; justify-content: flex-end' : 'display: flex', bubble: m.me ? 'background: #F4F4F5; color: #0B0B0C; padding: 9px 13px; border-radius: 16px 16px 4px 16px' : 'color: #E4E4E7' }; }),
+      sugg: ['Crée un indicateur plus haut 20 bougies', 'Bandes de Bollinger', 'Montre le MACD', 'Alerte si RSI < 30'].map(function (l) { return { label: l, send: function () { self.ask(l); } }; }),
+      draft: s.draft,
+      onDraft: function (e) { self.setState({ draft: e.target.value }); },
+      submit: function (e) { e.preventDefault(); if (self.state.draft.trim()) self.ask(self.state.draft.trim()); }
+    };
+  }
+  ask(text) {
+    var t = text.toLowerCase(), ind = Object.assign({}, this.state.ind), customs = this.state.customs;
+    var off = /(retire|enlève|enleve|cache|supprime)/.test(t), reply;
+    if (/(cr[ée]e|cr[ée]er|invente|nouvel).*(indicateur)|indicateur.*(perso|à moi)/.test(t)) {
+      var m = t.match(/(\d{1,3})/), len = m ? parseInt(m[1], 10) : 21;
+      var type = /plus haut|résistance|resistance/.test(t) ? 'high' : /plus bas|support/.test(t) ? 'low' : /simple/.test(t) ? 'sma' : 'ema';
+      var names = { ema: 'EMA ', sma: 'MM ', high: 'Plus haut ', low: 'Plus bas ' };
+      customs = this.addCustom(names[type] + len, type, len, '#F472B6');
+      reply = 'Indicateur créé : ' + names[type] + len + ', en rose sur le prix.\nTu le retrouves dans le menu Indicateurs, et tu peux l’utiliser comme règle dans une stratégie.';
+    } else if (/alerte/.test(t)) {
+      reply = 'Alerte créée : je te préviens si le RSI 14 de Nvidia passe sous 30 en unité 1J.';
+    } else if (/bollinger/.test(t)) {
+      ind.bb = !off; reply = off ? 'Bandes de Bollinger retirées.' : 'Bandes de Bollinger (20, 2) ajoutées.\nLe prix est dans la moitié haute du canal : mouvement haussier, sans excès pour l’instant.';
+    } else if (/200/.test(t)) {
+      ind.ma200 = !off; reply = off ? 'MM200 retirée.' : 'MM200 affichée en bleu.';
+    } else if (/50|moyenne/.test(t)) {
+      ind.ma50 = !off; reply = off ? 'MM50 retirée.' : 'MM50 affichée en orange.';
+    } else if (/macd/.test(t)) {
+      ind.macd = !off; reply = off ? 'MACD retiré.' : 'MACD (12, 26, 9) ajouté sous le RSI.';
+    } else if (/rsi/.test(t)) {
+      ind.rsi = !off; reply = off ? 'RSI retiré.' : 'RSI 14 affiché sous le graphique.';
+    } else if (/volume/.test(t)) {
+      ind.vol = !off; reply = off ? 'Volume retiré.' : 'Volume affiché en bas du graphique.';
+    } else {
+      reply = 'Je peux ajouter ou retirer MM50, MM200, Bollinger, RSI, MACD, Volume, créer ton propre indicateur ou une alerte.';
+    }
+    this.setState({ ind: ind, customs: customs, draft: '', msgs: this.state.msgs.concat([{ me: true, text: text }, { me: false, text: reply }]) });
+  }
+}
+</script>
+</body>
+</html>

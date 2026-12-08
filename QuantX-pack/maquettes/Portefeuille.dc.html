@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>QuantX — Portefeuille</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0B0C}
+a{color:#F4F4F5;text-decoration:none}a:hover{color:#FFFFFF}
+</style>
+</helmet>
+<div style="min-height: 1700px; background: #0B0B0C; color: #F4F4F5; font-family: 'Geist', system-ui, sans-serif; font-variant-numeric: tabular-nums">
+
+<header style="border-bottom: 1px solid rgba(255,255,255,0.06)">
+<div style="max-width: 1200px; margin: 0 auto; padding: 18px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 24px">
+<div style="display: flex; align-items: center; gap: 10px; flex: 1 1 200px">
+<span style="font-size: 20px; font-weight: 700; letter-spacing: -0.02em">QuantX<span style="color: #3DD68C">.</span></span>
+<span style="font-size: 12px; font-weight: 500; color: #A1A1AA; border: 1px solid rgba(255,255,255,0.14); padding: 3px 9px; border-radius: 999px">Version test</span>
+</div>
+<nav aria-label="Sections QuantX" style="display: flex; flex-wrap: wrap; gap: 4px; background: #161618; padding: 4px; border-radius: 999px">
+<a href="Accueil.dc.html" style="padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; color: #A1A1AA">Accueil</a>
+<a href="Portefeuille.dc.html" style="padding: 10px 18px; border-radius: 999px; background: #F4F4F5; color: #0B0B0C; font-size: 14px; font-weight: 600">Portefeuille</a>
+<a href="Graphique.dc.html" style="padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; color: #A1A1AA">Graphiques</a>
+<a href="Strategies.dc.html" style="padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; color: #A1A1AA">Stratégies</a>
+<a href="Herzig.dc.html" style="padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; color: #A1A1AA">Herzig<span style="color: #3DD68C">.</span></a>
+</nav>
+<div style="flex: 1 1 200px; display: flex; justify-content: flex-end">
+<label style="display: flex; align-items: center; gap: 8px; background: #161618; border-radius: 999px; padding: 0 14px; height: 44px; width: 220px; color: #A1A1AA">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+<input type="search" aria-label="Rechercher un actif" placeholder="Rechercher un actif" style="background: transparent; border: 0; outline: none; color: #F4F4F5; font: inherit; font-size: 14px; width: 100%">
+</label>
+</div>
+</div>
+</header>
+
+<main style="max-width: 1200px; margin: 0 auto; padding: 56px 32px 64px">
+
+<section aria-label="Valeur du portefeuille" style="display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px">
+<div style="font-size: 15px; color: #A1A1AA">Portefeuille · EUR</div>
+<div style="font-size: 72px; font-weight: 600; letter-spacing: -0.035em; line-height: 1">10 482<span style="color: #A1A1AA">,36 €</span></div>
+<div style="font-size: 16px; font-weight: 500; color: #3DD68C">+482,36 € (+4,82 %) <span style="color: #A1A1AA; font-weight: 400">depuis le début</span></div>
+</section>
+
+<section aria-label="Évolution" style="margin-top: 40px">
+<svg role="img" aria-label="Courbe du portefeuille, en hausse de 4,82 %" viewBox="0 0 1136 220" preserveAspectRatio="none" style="display: block; width: 100%; height: 220px">
+<line x1="0" y1="170" x2="1136" y2="170" stroke="rgba(255,255,255,0.08)" stroke-dasharray="4 6"></line>
+<path d="M0 170 C 60 166, 90 180, 140 162 S 230 140, 280 150 S 360 176, 420 140 S 520 110, 580 122 S 660 150, 720 108 S 820 82, 880 90 S 960 60, 1010 52 S 1090 30, 1136 24" fill="none" stroke="#F4F4F5" stroke-width="2.5" stroke-linecap="round"></path>
+<circle cx="1136" cy="24" r="5" fill="#F4F4F5"></circle>
+</svg>
+<div style="display: flex; justify-content: center; gap: 6px; margin-top: 20px">
+<sc-for list="{{periods}}" as="p" hint-placeholder-count="6">
+<button type="button" onClick="{{p.pick}}" style="min-width: 52px; height: 36px; border: 0; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; {{p.style}}">{{p.label}}</button>
+</sc-for>
+</div>
+</section>
+
+<section aria-label="Actions rapides" style="display: flex; justify-content: center; flex-wrap: wrap; gap: 40px; margin-top: 44px">
+<sc-for list="{{actions}}" as="a" hint-placeholder-count="4">
+<a href="{{a.href}}" style="display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 14px; font-weight: 500">
+<span style="width: 56px; height: 56px; border-radius: 999px; background: #1E1E21; display: grid; place-items: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F4F4F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{a.icon}}"></path></svg></span>{{a.label}}</a>
+</sc-for>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; margin-top: 64px; align-items: flex-start">
+<section aria-label="Positions" style="background: #161618; border-radius: 24px; padding: 28px; flex: 999 1 560px; min-width: 0">
+<div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px">
+<h2 style="margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em">Positions</h2>
+<span style="font-size: 14px; color: #A1A1AA">5 actifs</span>
+</div>
+<sc-for list="{{positions}}" as="it" hint-placeholder-count="5">
+<a href="Graphique.dc.html" style="display: flex; align-items: center; gap: 16px; padding: 16px 0; border-top: 1px solid rgba(255,255,255,0.05)">
+<img src="{{it.logo}}" alt="" width="44" height="44" style="flex: none; border-radius: 999px">
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 16px; font-weight: 500">{{it.name}}</div>
+<div style="font-size: 14px; color: #A1A1AA; margin-top: 2px">{{it.qty}}</div>
+</div>
+<div style="text-align: right">
+<div style="font-size: 16px; font-weight: 500">{{it.value}}</div>
+<div style="font-size: 14px; margin-top: 2px; {{it.chgStyle}}">{{it.chg}}</div>
+</div>
+</a>
+</sc-for>
+</section>
+
+<div style="display: flex; flex-direction: column; gap: 24px; flex: 1 1 340px; min-width: 0">
+<a href="Herzig.dc.html" style="display: block; background: #161618; border-radius: 24px; padding: 28px">
+<div style="font-size: 14px; color: #A1A1AA">Herzig · stratégie en marche</div>
+<div style="font-size: 20px; font-weight: 600; margin-top: 10px; letter-spacing: -0.01em">Rebond tech US</div>
+<p style="margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: #A1A1AA">Achète une grande valeur tech quand elle a trop baissé à court terme mais reste en tendance haussière.</p>
+<div style="display: flex; gap: 24px; margin-top: 20px">
+<div><div style="font-size: 13px; color: #A1A1AA">Rendement</div><div style="font-size: 18px; font-weight: 600; color: #3DD68C; margin-top: 4px">+6,1 %</div></div>
+<div><div style="font-size: 13px; color: #A1A1AA">Trades</div><div style="font-size: 18px; font-weight: 600; margin-top: 4px">14</div></div>
+<div><div style="font-size: 13px; color: #A1A1AA">Réussite</div><div style="font-size: 18px; font-weight: 600; margin-top: 4px">64 %</div></div>
+</div>
+<div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.05); font-size: 14px; color: #A1A1AA">14:32 · achat de 3 Nvidia</div>
+</a>
+<section aria-label="Répartition" style="background: #161618; border-radius: 24px; padding: 28px">
+<h2 style="margin: 0 0 18px; font-size: 20px; font-weight: 600; letter-spacing: -0.01em">Répartition</h2>
+<div aria-hidden="true" style="display: flex; height: 10px; border-radius: 999px; overflow: hidden; gap: 3px">
+<span style="width: 48%; background: #F4F4F5"></span><span style="width: 22%; background: #F7931A"></span><span style="width: 12%; background: #7C8CF8"></span><span style="width: 18%; background: #3F3F46"></span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px; margin-top: 20px; font-size: 15px">
+<div style="display: flex; justify-content: space-between"><span style="display: flex; align-items: center; gap: 10px"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 3px; background: #F4F4F5"></span>Actions US</span><span>48 %</span></div>
+<div style="display: flex; justify-content: space-between"><span style="display: flex; align-items: center; gap: 10px"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 3px; background: #F7931A"></span>Crypto</span><span>22 %</span></div>
+<div style="display: flex; justify-content: space-between"><span style="display: flex; align-items: center; gap: 10px"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 3px; background: #7C8CF8"></span>Actions EU</span><span>12 %</span></div>
+<div style="display: flex; justify-content: space-between"><span style="display: flex; align-items: center; gap: 10px"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 3px; background: #3F3F46"></span>Liquidités</span><span>18 %</span></div>
+</div>
+</section>
+</div>
+</div>
+
+<section aria-label="Historique des ordres" style="margin-top: 24px; background: #161618; border-radius: 24px; padding: 28px">
+<h2 style="margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em">Historique</h2>
+<sc-for list="{{orders}}" as="o" hint-placeholder-count="4">
+<div style="display: flex; align-items: center; gap: 16px; padding: 16px 0; border-top: 1px solid rgba(255,255,255,0.05); margin-top: 12px">
+<img src="{{o.logo}}" alt="" width="40" height="40" style="flex: none; border-radius: 999px">
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 15px; font-weight: 500">{{o.title}}</div>
+<div style="font-size: 13px; color: #A1A1AA; margin-top: 2px">{{o.sub}}</div>
+</div>
+<div style="font-size: 15px; font-weight: 500">{{o.amount}}</div>
+</div>
+</sc-for>
+</section>
+
+<p style="margin: 48px 0 0; text-align: center; font-size: 13px; color: #8A8A92">Version test · cours différés de 15 min · pas un conseil en investissement</p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1700}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { period: 'Tout' }; }
+  renderVals() {
+    var self = this;
+    var L = {
+      nvda: '../logos/nvda.svg', aapl: '../logos/aapl.svg', btc: '../logos/btc.svg',
+      eth: '../logos/eth.svg', msft: '../logos/msft.svg', su: '../logos/su.svg',
+      air: '../logos/air.svg', tsla: '../logos/tsla.svg', meta: '../logos/meta.svg',
+      googl: '../logos/googl.svg', sol: '../logos/sol.svg'
+    };
+    var up = 'color: #3DD68C', dn = 'color: #FF7A7A', U = '#3DD68C', D = '#FF7A7A';
+    var sUp = 'M2 22 L12 18 L22 20 L32 12 L42 14 L52 8 L62 9 L70 4';
+    var sDn = 'M2 6 L12 9 L22 7 L32 14 L42 12 L52 18 L62 17 L70 23';
+    function pills(list, key, off) {
+      return list.map(function (l) {
+        var on = self.state[key] === l;
+        var o = {}; o[key] = l;
+        return { label: l, style: on ? 'background: #F4F4F5; color: #0B0B0C' : off, pick: function () { self.setState(o); } };
+      });
+    }
+    return {
+      periods: pills(['1J', '1S', '1M', '3M', '1A', 'Tout'], 'period', 'background: transparent; color: #A1A1AA'),
+      actions: [
+        { label: 'Acheter', href: 'Graphique.dc.html', icon: 'M12 5v14M5 12h14' },
+        { label: 'Vendre', href: 'Graphique.dc.html', icon: 'M5 12h14' },
+        { label: 'Stratégie', href: 'Strategies.dc.html', icon: 'M4 19h16M7 15l4-4 3 3 5-6' },
+        { label: 'Agent', href: 'Herzig.dc.html', icon: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M12 8v4l3 2' }
+      ],
+      positions: [
+        { logo: L.nvda, name: 'Nvidia', qty: '12 actions · NVDA', value: '2 104,80 €', chg: '+8,42 %', chgStyle: up },
+        { logo: L.btc, name: 'Bitcoin', qty: '0,021 BTC', value: '2 256,40 €', chg: '+3,10 %', chgStyle: up },
+        { logo: L.aapl, name: 'Apple', qty: '9 actions · AAPL', value: '1 976,22 €', chg: '−1,24 %', chgStyle: dn },
+        { logo: L.msft, name: 'Microsoft', qty: '2 actions · MSFT', value: '908,60 €', chg: '+2,05 %', chgStyle: up },
+        { logo: L.su, name: 'Schneider Electric', qty: '5 actions · SU', value: '1 215,05 €', chg: '−0,32 %', chgStyle: dn }
+      ],
+      orders: [
+        { logo: L.nvda, title: 'Achat · 3 Nvidia', sub: 'Aujourd’hui 14:32 · par l’agent', amount: '−513,60 €' },
+        { logo: L.msft, title: 'Vente · 2 Microsoft', sub: 'Hier 16:05 · par l’agent', amount: '+856,80 €' },
+        { logo: L.btc, title: 'Achat · 0,021 BTC', sub: '17 oct. · manuel', amount: '−2 188,50 €' },
+        { logo: L.su, title: 'Achat · 5 Schneider Electric', sub: '15 oct. · manuel', amount: '−1 218,90 €' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

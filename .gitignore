@@ -16,3 +16,8 @@ data/
 
 # Cache local de la CLI Supabase
 supabase/.temp/
+
+# Rendus vidéo et archives lourdes (gardés en local, pas sur GitHub)
+video-ycap2/*.mp4
+video-ycap2/dist-snapshot.tgz
+_to_delete/

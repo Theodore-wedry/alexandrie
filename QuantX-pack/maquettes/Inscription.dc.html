@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>QuantX — Inscription</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0B0C}
+a{color:#F4F4F5;text-decoration:none}a:hover{color:#FFFFFF}
+</style>
+</helmet>
+<div style="min-height: 1500px; background: #0B0B0C; color: #F4F4F5; font-family: 'Geist', system-ui, sans-serif; font-variant-numeric: tabular-nums">
+
+<div style="max-width: 1180px; margin: 0 auto; padding: 32px 32px 64px; display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start">
+
+<aside style="flex: 1 1 340px; min-width: 0; padding-top: 24px">
+<span style="font-size: 22px; font-weight: 700; letter-spacing: -0.02em">QuantX<span style="color: #3DD68C">.</span></span>
+<div style="display: flex; align-items: center; gap: 14px; margin-top: 64px">
+<span aria-hidden="true" style="width: 56px; height: 56px; border-radius: 999px; background: #F4F4F5; color: #0B0B0C; display: grid; place-items: center; font-size: 26px; font-weight: 700; letter-spacing: -0.03em">H<span style="color: #3DD68C">.</span></span>
+<div>
+<div style="font-size: 17px; font-weight: 600">Herzig<span style="color: #3DD68C">.</span></div>
+<div style="font-size: 14px; color: #A1A1AA">Ton trader</div>
+</div>
+</div>
+<h1 style="margin: 24px 0 0; font-size: 44px; font-weight: 600; letter-spacing: -0.035em; line-height: 1.08">Un trader qui investit avec toi.</h1>
+<p style="margin: 18px 0 0; font-size: 17px; line-height: 1.55; color: #C4C4CA; max-width: 420px">Dis à Herzig qui tu es et comment tu veux investir. Il construit ton plan, prend les positions et t’explique chaque décision.</p>
+<div style="display: flex; flex-direction: column; gap: 14px; margin-top: 36px">
+<sc-for list="{{perks}}" as="p" hint-placeholder-count="3">
+<div style="display: flex; gap: 12px; align-items: flex-start">
+<span aria-hidden="true" style="width: 24px; height: 24px; flex: none; border-radius: 999px; background: rgba(61,214,140,0.14); display: grid; place-items: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#3DD68C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg></span>
+<span style="font-size: 15px; line-height: 1.5; color: #E4E4E7">{{p}}</span>
+</div>
+</sc-for>
+</div>
+</aside>
+
+<form aria-label="Créer ton compte" style="flex: 999 1 560px; min-width: 0; background: #161618; border-radius: 28px; padding: 36px; display: flex; flex-direction: column; gap: 36px">
+
+<section aria-label="Toi" style="display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: baseline; gap: 12px"><span style="font-size: 13px; color: #8A8A92">1</span><h2 style="margin: 0; font-size: 20px; font-weight: 600">Toi</h2></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px">
+<label style="display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: #A1A1AA">Prénom
+<input value="{{first}}" onChange="{{onFirst}}" autocomplete="given-name" style="height: 48px; padding: 0 16px; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; background: #1E1E21; color: #F4F4F5; font: inherit; font-size: 15px; outline: none">
+</label>
+<label style="display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: #A1A1AA">Nom
+<input value="{{last}}" onChange="{{onLast}}" autocomplete="family-name" style="height: 48px; padding: 0 16px; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; background: #1E1E21; color: #F4F4F5; font: inherit; font-size: 15px; outline: none">
+</label>
+<label style="display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: #A1A1AA">E-mail
+<input type="email" placeholder="toi@exemple.fr" autocomplete="email" style="height: 48px; padding: 0 16px; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; background: #1E1E21; color: #F4F4F5; font: inherit; font-size: 15px; outline: none">
+</label>
+<label style="display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: #A1A1AA">Mot de passe
+<input type="password" autocomplete="new-password" style="height: 48px; padding: 0 16px; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; background: #1E1E21; color: #F4F4F5; font: inherit; font-size: 15px; outline: none">
+</label>
+</div>
+</section>
+
+<section aria-label="Secteurs préférés" style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: baseline; gap: 12px"><span style="font-size: 13px; color: #8A8A92">2</span><h2 style="margin: 0; font-size: 20px; font-weight: 600">Les secteurs que tu préfères</h2></div>
+<p style="margin: 0; font-size: 14px; color: #A1A1AA">Choisis-en autant que tu veux. Herzig s’en sert pour orienter ton plan.</p>
+<div role="group" aria-label="Secteurs" style="display: flex; flex-wrap: wrap; gap: 8px">
+<sc-for list="{{sectors}}" as="s" hint-placeholder-count="9">
+<button type="button" onClick="{{s.toggle}}" aria-pressed="{{s.pressed}}" style="height: 44px; padding: 0 18px; border-radius: 999px; font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; {{s.style}}">{{s.label}}</button>
+</sc-for>
+</div>
+</section>
+
+<section aria-label="Ta façon d’investir" style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: baseline; gap: 12px"><span style="font-size: 13px; color: #8A8A92">3</span><h2 style="margin: 0; font-size: 20px; font-weight: 600">Comment tu veux jouer avec ton argent</h2></div>
+<div role="radiogroup" aria-label="Profil" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px">
+<sc-for list="{{profiles}}" as="p" hint-placeholder-count="4">
+<button type="button" role="radio" aria-checked="{{p.checked}}" onClick="{{p.pick}}" style="padding: 18px; border-radius: 18px; font: inherit; text-align: left; cursor: pointer; color: #F4F4F5; display: flex; flex-direction: column; gap: 8px; {{p.style}}">
+<span style="font-size: 16px; font-weight: 600">{{p.name}}</span>
+<span style="font-size: 14px; line-height: 1.45; color: #C4C4CA">{{p.desc}}</span>
+<span aria-hidden="true" style="display: flex; gap: 3px; margin-top: 4px">
+<sc-for list="{{p.bars}}" as="b" hint-placeholder-count="4"><span style="width: 22px; height: 5px; border-radius: 999px; {{b}}"></span></sc-for>
+</span>
+</button>
+</sc-for>
+</div>
+</section>
+
+<section aria-label="Ton budget" style="display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; align-items: baseline; gap: 12px"><span style="font-size: 13px; color: #8A8A92">4</span><h2 style="margin: 0; font-size: 20px; font-weight: 600">Ton budget</h2></div>
+<div>
+<div style="font-size: 14px; color: #A1A1AA; margin-bottom: 10px">Pour démarrer</div>
+<div role="radiogroup" aria-label="Montant de départ" style="display: flex; flex-wrap: wrap; gap: 8px">
+<sc-for list="{{amounts}}" as="a" hint-placeholder-count="4">
+<button type="button" role="radio" aria-checked="{{a.checked}}" onClick="{{a.pick}}" style="height: 44px; padding: 0 18px; border-radius: 999px; font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; {{a.style}}">{{a.label}}</button>
+</sc-for>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px">
+<label style="display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: #A1A1AA">Chaque mois (facultatif)
+<span style="display: flex; align-items: center; height: 48px; padding: 0 16px; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; background: #1E1E21">
+<input inputmode="numeric" value="{{monthly}}" onChange="{{onMonthly}}" style="flex: 1; min-width: 0; border: 0; background: transparent; color: #F4F4F5; font: inherit; font-size: 15px; outline: none">
+<span style="color: #A1A1AA">€</span>
+</span>
+</label>
+<div style="display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: #A1A1AA">Pour dans
+<div role="radiogroup" aria-label="Horizon" style="display: flex; gap: 6px">
+<sc-for list="{{horizons}}" as="h" hint-placeholder-count="4">
+<button type="button" role="radio" aria-checked="{{h.checked}}" onClick="{{h.pick}}" style="flex: 1; height: 48px; border-radius: 14px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; {{h.style}}">{{h.label}}</button>
+</sc-for>
+</div>
+</div>
+</div>
+</section>
+
+<section aria-label="Ton expérience" style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: baseline; gap: 12px"><span style="font-size: 13px; color: #8A8A92">5</span><h2 style="margin: 0; font-size: 20px; font-weight: 600">Tu as déjà investi ?</h2></div>
+<div role="radiogroup" aria-label="Expérience" style="display: flex; flex-wrap: wrap; gap: 8px">
+<sc-for list="{{exp}}" as="e" hint-placeholder-count="3">
+<button type="button" role="radio" aria-checked="{{e.checked}}" onClick="{{e.pick}}" style="height: 44px; padding: 0 18px; border-radius: 999px; font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; {{e.style}}">{{e.label}}</button>
+</sc-for>
+</div>
+</section>
+
+<div style="display: flex; flex-direction: column; gap: 16px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.06)">
+<label style="display: flex; gap: 12px; align-items: flex-start; font-size: 14px; line-height: 1.5; color: #C4C4CA; cursor: pointer; padding-top: 20px">
+<input type="checkbox" checked="{{ack}}" onChange="{{onAck}}" style="width: 20px; height: 20px; margin: 0; flex: none; accent-color: #3DD68C">
+J’ai compris que QuantX est en version test : Herzig prend les positions en démo, et ses propositions ne sont pas un conseil en investissement.
+</label>
+<a href="{{ctaHref}}" aria-disabled="{{ctaDisabled}}" style="height: 56px; border-radius: 999px; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; {{ctaStyle}}">{{ctaLabel}}</a>
+<div style="text-align: center; font-size: 14px; color: #A1A1AA">Déjà un compte ? <a href="Accueil.dc.html" style="color: #F4F4F5; font-weight: 600">Se connecter</a></div>
+</div>
+</form>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { first: 'Theodore', last: '', sectors: { 'Tech': true, 'Crypto': true }, profile: 'Dynamique', amount: '1 000 – 5 000 €', monthly: '300', horizon: '5 ans', exp: 'Un peu', ack: false };
+  }
+  renderVals() {
+    var self = this, s = this.state;
+    var on = 'border: 1px solid #3DD68C; background: rgba(61,214,140,0.1); color: #F4F4F5';
+    var off = 'border: 1px solid rgba(255,255,255,0.1); background: #1E1E21; color: #E4E4E7';
+    function radio(list, key) {
+      return list.map(function (l) {
+        var o = {}; o[key] = l; var c = s[key] === l;
+        return { label: l, checked: c ? 'true' : 'false', style: c ? on : off, pick: function () { self.setState(o); } };
+      });
+    }
+    var PROF = [
+      ['Prudent', 'Je veux surtout ne pas perdre. Peu de risque, gains modérés.', 1],
+      ['Équilibré', 'Un peu de risque pour un peu plus de rendement.', 2],
+      ['Dynamique', 'J’accepte des baisses passagères pour viser plus haut.', 3],
+      ['Audacieux', 'Je cherche le maximum, même si ça secoue fort.', 4]
+    ];
+    var nSec = Object.keys(s.sectors).filter(function (k) { return s.sectors[k]; }).length;
+    var ready = s.ack && s.first.trim() && nSec > 0;
+    return {
+      perks: ['Un plan construit pour toi, selon tes goûts et ton budget', 'Herzig prend les positions et t’explique pourquoi', 'Un compte rendu clair chaque lundi'],
+      first: s.first, last: s.last, monthly: s.monthly,
+      onFirst: function (e) { self.setState({ first: e.target.value }); },
+      onLast: function (e) { self.setState({ last: e.target.value }); },
+      onMonthly: function (e) { self.setState({ monthly: e.target.value.replace(/[^0-9]/g, '') }); },
+      sectors: ['Tech', 'Crypto', 'Luxe', 'Énergie', 'Santé', 'Industrie', 'Banques', 'Immobilier', 'ETF Monde'].map(function (l) {
+        var c = !!s.sectors[l];
+        return { label: l, pressed: c ? 'true' : 'false', style: c ? on : off, toggle: function () { var x = Object.assign({}, self.state.sectors); x[l] = !x[l]; self.setState({ sectors: x }); } };
+      }),
+      profiles: PROF.map(function (p) {
+        var c = s.profile === p[0], bars = [];
+        for (var i = 1; i <= 4; i++) bars.push('background: ' + (i <= p[2] ? '#3DD68C' : '#3F3F46'));
+        return { name: p[0], desc: p[1], bars: bars, checked: c ? 'true' : 'false', style: c ? 'border: 1px solid #3DD68C; background: rgba(61,214,140,0.08)' : 'border: 1px solid rgba(255,255,255,0.1); background: #1E1E21', pick: function () { self.setState({ profile: p[0] }); } };
+      }),
+      amounts: radio(['Moins de 1 000 €', '1 000 – 5 000 €', '5 000 – 20 000 €', 'Plus de 20 000 €'], 'amount'),
+      horizons: radio(['1 an', '3 ans', '5 ans', '10 ans +'], 'horizon'),
+      exp: radio(['Jamais', 'Un peu', 'Souvent'], 'exp'),
+      ack: s.ack, onAck: function (e) { self.setState({ ack: e.target.checked }); },
+      ctaHref: ready ? 'Herzig.dc.html' : '#',
+      ctaDisabled: ready ? 'false' : 'true',
+      ctaStyle: ready ? 'background: #3DD68C; color: #0B0B0C' : 'background: #27272A; color: #8A8A92; cursor: not-allowed',
+      ctaLabel: ready ? 'Créer mon compte et parler à Herzig' : (nSec ? 'Coche la case pour continuer' : 'Choisis au moins un secteur')
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,13 +1,14 @@
-import {useEffect, useMemo, useRef, useState} from 'react';
-import {ArrowUp, Eye, FileCode2, ImageIcon, Lock, MessageSquare, RotateCcw, Square, X} from 'lucide-react';
+import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {ArrowDown, ArrowUp, Check, ChevronDown, Copy, Folder, Laptop, Lock, Plus, RotateCcw, ScanSearch, Square, X} from 'lucide-react';
 import {ChatError, streamChat} from '../lib/api';
 import {settingsStore} from '../lib/settings';
 import {uid} from '../storage';
+import {Logo} from '../components/Logo';
 import {MessageMarkdown} from '../components/MessageMarkdown';
 import {InfinityLoader} from '../components/InfinityLoader';
-import {IMAGE_TYPES, MAX_IMAGE_BYTES, buildPreview, extractFiles, imageName, isPage, placeholderPage, shrinkImage, splitQuestions,
+import {IMAGE_TYPES, MAX_IMAGE_BYTES, imageName, shrinkImage, splitQuestions,
   type OpenMindAccess, type OpenMindMessage, type OpenMindMode, type ProjectImage, type Question} from '../lib/openmind';
-import {createThread, titleFrom, updateThread, wsStore, type OmThread} from '../lib/openmind-workspace';
+import {createThread, titleFrom, updateThread, wsStore, type OmProject, type OmThread} from '../lib/openmind-workspace';
 import {QuotaNote, almaBlocked} from './openmind/QuotaNote';
 import './openmind.css';
 import {MODEL_NAMES, OPENMIND_MODES} from '../lib/brand/models';
@@ -22,22 +23,17 @@ function QuestionCard({q,active,onPick}:{q:Question,active:boolean,onPick:(text:
     </div>
     {active&&<form className="omw-other" onSubmit={e=>{e.preventDefault();if(other.trim())onPick(other.trim())}}>
       <input value={other} onChange={e=>setOther(e.target.value)} placeholder="Autre…" aria-label="Autre réponse"/>
-      <button type="submit" disabled={!other.trim()} aria-label="Envoyer"><ArrowUp size={15}/></button>
+      <button type="submit" disabled={!other.trim()} aria-label="Envoyer"><ArrowUp size={14}/></button>
     </form>}
   </div>;
 }
-
-const ALMA_STEPS=[
-  ['Dis-moi ce que tu as déjà fait',`${MODEL_NAMES.guided} ne code pas à ta place : il part de là où tu en es, ton sujet, tes fichiers.`],
-  ['Réponds à quelques questions','Le nom du site, tes photos, ce qui bloque. Un clic suffit.'],
-  ['Avance étape par étape','Une étape à la fois : les fichiers, le code à écrire toi-même, puis comment vérifier. L’aperçu à droite montre ce que tu dois obtenir.'],
-];
 
 /** Message envoyé au modèle : le texte, plus le nom des images jointes dans le projet. */
 const modelText=(m:OpenMindMessage)=>m.images?.length?`${m.text}\n\n[Image ajoutée au projet : ${m.images.join(', ')}]`:m.text;
 
 type Props={
-  projectId:string,
+  project:OmProject,
+  projects:OmProject[],
   /** null : nouvelle conversation, créée au premier message. */
   thread:OmThread|null,
   mode:OpenMindMode,
@@ -45,55 +41,54 @@ type Props={
   onRefreshAccess:()=>void,
   onCreated:(threadId:string)=>void,
   onSwitchMode:(mode:OpenMindMode)=>void,
+  onNewProject:()=>void,
   nav:(path:string)=>void,
 };
 
-/** Conversation OpenMind, façon Codex : la demande à gauche, l’aperçu et le code à droite (50/50). */
-export function ThreadView({projectId,thread,mode,access,onRefreshAccess,onCreated,onSwitchMode,nav}:Props){
+/** Conversation OpenMind, façon Cursor / ChatGPT : boîte de saisie sombre au centre, sélecteur de modèle intégré, colonne unique. */
+export function ThreadView({project,projects,thread,mode,access,onRefreshAccess,onCreated,onSwitchMode,onNewProject,nav}:Props){
   const [input,setInput]=useState('');
   const [pending,setPending]=useState<(ProjectImage&{type:string})[]>([]);
   const [notice,setNotice]=useState('');
   const [streaming,setStreaming]=useState<string|null>(null);
-  const [tab,setTab]=useState<'preview'|'code'>('preview');
-  const [pane,setPane]=useState<'chat'|'result'>('chat');
-  const [page,setPage]=useState<string|null>(null);
-  const [codeFile,setCodeFile]=useState<string|null>(null);
+  const [copiedId,setCopiedId]=useState<string|null>(null);
+  const [showJump,setShowJump]=useState(false);
+  const [modeMenu,setModeMenu]=useState(false);
+  const [projMenu,setProjMenu]=useState(false);
   const abortRef=useRef<AbortController|null>(null);
   const listRef=useRef<HTMLDivElement>(null);
+  const stickRef=useRef(true);
   const fileRef=useRef<HTMLInputElement>(null);
+  const textareaRef=useRef<HTMLTextAreaElement>(null);
   const alma=mode==='alma';
   const messages=thread?.messages??[];
   const images=thread?.images??[];
-  // Le serveur décide (offre lue de son côté) : le navigateur ne fait qu’afficher.
   const normalLocked=!alma&&!access.unlocked;
   const quotaBlocked=alma&&almaBlocked(access);
   const locked=normalLocked||quotaBlocked;
+  const ready=(input.trim().length>0||pending.length>0)&&!streaming&&!locked;
 
-  useEffect(()=>{const el=listRef.current;if(el)el.scrollTop=el.scrollHeight},[messages]);
+  const onScroll=()=>{
+    const el=listRef.current;if(!el)return;
+    const atBottom=el.scrollHeight-el.scrollTop-el.clientHeight<48;
+    stickRef.current=atBottom;setShowJump(!atBottom);
+  };
+  const jumpToBottom=()=>{const el=listRef.current;if(el){stickRef.current=true;el.scrollTo({top:el.scrollHeight,behavior:'smooth'})}};
+  useLayoutEffect(()=>{if(stickRef.current&&listRef.current)listRef.current.scrollTop=listRef.current.scrollHeight},[messages,streaming]);
+  useLayoutEffect(()=>{stickRef.current=true;setShowJump(false);if(listRef.current)listRef.current.scrollTop=listRef.current.scrollHeight},[thread?.id]);
   useEffect(()=>()=>abortRef.current?.abort(),[]);
   useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(''),6000);return ()=>clearTimeout(t)},[notice]);
-  // Autre conversation : on repart d’un champ vide et de l’aperçu.
-  useEffect(()=>{setPending([]);setPane('chat');setTab('preview')},[thread?.id]);
-
-  const {files,latest}=useMemo(()=>extractFiles(messages),[messages]);
-  const pages=files.filter(f=>isPage(f.name));
-  // Par défaut : la dernière page écrite, c’est-à-dire ce que la personne doit obtenir après l’étape en cours.
-  const latestPage=latest&&isPage(latest)?latest:pages.at(-1)?.name??null;
-  const shownPage=page&&pages.some(p=>p.name===page)?page:latestPage;
-  const codeNames=[...files.map(f=>f.name),...images.map(i=>i.name)];
-  const shownCode=codeFile&&codeNames.includes(codeFile)?codeFile:latest??codeNames[0]??null;
-  useEffect(()=>{setPage(null);setCodeFile(null)},[latest]);
-  const srcDoc=useMemo(()=>shownPage?buildPreview(shownPage,files,images):placeholderPage(alma?'L’aperçu de la page apparaîtra ici, à comparer avec ton résultat.':'L’aperçu de ton projet apparaîtra ici.'),[shownPage,files,images,alma]);
-
+  useEffect(()=>{setPending([]);setModeMenu(false);setProjMenu(false)},[thread?.id,project.id]);
   useEffect(()=>{
-    const onMessage=(e:MessageEvent)=>{
-      if(e.data?.openmind!=='open'||typeof e.data.file!=='string')return;
-      const target=pages.find(p=>p.name.toLowerCase()===e.data.file.toLowerCase());
-      if(target)setPage(target.name);
-    };
-    window.addEventListener('message',onMessage);
-    return ()=>window.removeEventListener('message',onMessage);
-  },[pages]);
+    if(!modeMenu&&!projMenu)return;
+    const close=()=>{setModeMenu(false);setProjMenu(false)};
+    addEventListener('click',close);
+    return ()=>removeEventListener('click',close);
+  },[modeMenu,projMenu]);
+
+  const copyMsg=useCallback((id:string,text:string)=>{
+    navigator.clipboard.writeText(text).then(()=>{setCopiedId(id);setTimeout(()=>setCopiedId(c=>c===id?null:c),1500)},()=>{});
+  },[]);
 
   async function addImages(list:FileList|null){
     for(const file of Array.from(list??[])){
@@ -110,14 +105,14 @@ export function ThreadView({projectId,thread,mode,access,onRefreshAccess,onCreat
     const attached=pending;
     const text=raw.trim()||(attached.length?(attached.length>1?'Voici mes images.':'Voici mon image.'):'');
     if(!text||streaming||locked)return;
-    // Première demande d’une nouvelle conversation : elle est créée dans le projet, puis ouverte.
     let id=thread?.id;
-    if(!id){id=createThread(projectId,mode).id;onCreated(id)}
+    if(!id){id=createThread(project.id,mode).id;onCreated(id)}
     const current=wsStore.get().threads.find(t=>t.id===id)!;
     const user:OpenMindMessage={id:uid(),role:'user',text,...(attached.length?{images:attached.map(a=>a.name)}:{})};
     const reply:OpenMindMessage={id:uid(),role:'assistant',text:''};
     const history=[...current.messages.filter(m=>!m.error||m.text),user];
     const threadId=id;
+    stickRef.current=true;
     updateThread(threadId,t=>({...t,title:t.title||titleFrom(text),updated:Date.now(),images:[...(t.images??[]),...attached.map(({name,url})=>({name,url}))],messages:[...history,reply]}));
     const patch=(p:Partial<OpenMindMessage>)=>updateThread(threadId,t=>({...t,messages:t.messages.map(m=>m.id===reply.id?{...m,...p}:m)}));
     setInput('');setPending([]);
@@ -129,7 +124,6 @@ export function ThreadView({projectId,thread,mode,access,onRefreshAccess,onCreat
       const s=settingsStore.get();
       for await(const chunk of streamChat({
         conversationId:threadId,
-        // Seul le dernier message transmet ses images au modèle ; les précédents, leur nom.
         messages:history.map((m,i)=>({role:m.role,content:modelText(m),...(i===history.length-1&&attached.length?{attachments:attached.map(a=>({name:a.name,type:a.type,data:a.url.slice(a.url.indexOf(',')+1)}))}:{})})),
         effort:'moyen',model:s.model,
         personalization:{tone:s.tone},
@@ -141,14 +135,11 @@ export function ThreadView({projectId,thread,mode,access,onRefreshAccess,onCreat
       setStreaming(null);
       abortRef.current=null;
       updateThread(threadId,t=>({...t,updated:Date.now()}));
-      // Compteur du jour (et accès au mode Normal) relus sur le serveur, seule source de vérité.
       onRefreshAccess();
     }
   }
 
   const lastAssistant=messages.map(m=>m.role).lastIndexOf('assistant');
-  const codeShownFile=files.find(f=>f.name===shownCode);
-  const codeShownImage=images.find(i=>i.name===shownCode);
   const retry=(i:number)=>{
     const last=messages[i-1];
     if(!thread||!last)return;
@@ -156,89 +147,139 @@ export function ThreadView({projectId,thread,mode,access,onRefreshAccess,onCreat
     setTimeout(()=>send(last.text));
   };
 
-  return <section className={`omw-work show-${pane}`}>
-    <div className="omw-switch" role="tablist" aria-label="Affichage">
-      <button role="tab" aria-selected={pane==='chat'} onClick={()=>setPane('chat')}><MessageSquare size={14}/>Demande</button>
-      <button role="tab" aria-selected={pane==='result'} onClick={()=>setPane('result')}><Eye size={14}/>Résultat{files.length>0&&<span className="omw-count">{files.length}</span>}</button>
-    </div>
-
-    <div className="omw-chat-pane">
-      <div className="omw-messages" ref={listRef}>
-        {!messages.length&&(normalLocked
-          ?<div className="omw-intro">
-            <span className="omw-kicker"><Lock size={13}/>{OPENMIND_MODES.normal}</span>
-            <h2>OpenMind écrit tout le projet pour toi.</h2>
-            <p>En mode {OPENMIND_MODES.normal}, OpenMind construit directement ton site, ton outil ou ton jeu. Il est inclus dès l’offre BASIC ({access.priceLabel} par mois).</p>
-            <div className="omw-intro-actions">
-              <button className="primary" onClick={()=>nav('/abonnement#rat')}>Voir l’offre BASIC</button>
-              <button className="secondary" onClick={()=>onSwitchMode('alma')}>Rester en mode {MODEL_NAMES.guided} (gratuit)</button>
-            </div>
+  const composerBox=<div className="omw-composer-wrap">
+    {notice&&<div className="omw-notice" role="status">{notice}<button aria-label="Fermer" onClick={()=>setNotice('')}><X size={14}/></button></div>}
+    {alma&&quotaBlocked&&<QuotaNote access={access} nav={nav}/>}
+    <form className={`omw-input ${locked?'is-locked':''} ${ready?'is-ready':''}`} onSubmit={e=>{e.preventDefault();send(input)}}>
+      {pending.length>0&&<div className="omw-pending">{pending.map(p=><div key={p.name}><img src={p.url} alt=""/><span>{p.name}</span>
+        <button type="button" aria-label={`Retirer ${p.name}`} onClick={()=>setPending(list=>list.filter(x=>x.name!==p.name))}><X size={13}/></button></div>)}</div>}
+      <textarea ref={textareaRef} value={input} rows={2} aria-label="Message à OpenMind" disabled={locked}
+        placeholder={quotaBlocked?'Limite du jour atteinte':normalLocked?`Mode ${MODEL_NAMES.main} · Normal verrouillé`:alma?(messages.length?`Réponds à ${MODEL_NAMES.guided} ou pose ta question…`:'Décris ton projet, ce que tu as déjà fait, ou colle ton code…'):'Décris ce que tu veux construire…'}
+        onChange={e=>setInput(e.target.value)}
+        onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send(input)}}}/>
+      <div className="omw-input-bar">
+        <button type="button" className="omw-attach" aria-label="Joindre une photo (JPG, PNG ou WebP)" title="Joindre une photo" disabled={locked} onClick={()=>fileRef.current?.click()}><Plus size={15}/></button>
+        <input ref={fileRef} type="file" accept={IMAGE_TYPES.join(',')} multiple hidden onChange={e=>{addImages(e.target.files);e.target.value=''}}/>
+        <div className="omw-bar-right">
+          <div className="omw-mode-picker" onClick={e=>e.stopPropagation()}>
+            <button type="button" className="omw-mode-trigger" aria-haspopup="menu" aria-expanded={modeMenu} onClick={()=>{setProjMenu(false);setModeMenu(v=>!v)}}>
+              <span>{OPENMIND_MODES[mode]}</span>
+              <ChevronDown size={13}/>
+            </button>
+            {modeMenu&&<div className="omw-popover" role="menu" aria-label="Mode OpenMind">
+              {(['alma','normal'] as const).map(m=>{
+                const isLocked=m==='normal'&&!access.unlocked;
+                return <button key={m} type="button" role="menuitemradio" aria-checked={mode===m} className={mode===m?'is-selected':''}
+                  onClick={()=>{setModeMenu(false);onSwitchMode(m)}}>
+                  <div>
+                    <strong>{OPENMIND_MODES[m]}{m==='alma'?<em className="free">Gratuit</em>:isLocked?<em>BASIC</em>:null}</strong>
+                    <small>{m==='alma'?'Te guide pas à pas, une étape à la fois':'Écrit le code complet du projet'}</small>
+                  </div>
+                  {mode===m&&<Check size={14}/>}
+                </button>;
+              })}
+            </div>}
           </div>
-          :alma?<div className="omw-intro">
-            <span className="omw-kicker">{OPENMIND_MODES.alma} · Gratuit</span>
-            <h2>{MODEL_NAMES.guided} te guide pas à pas.</h2>
-            <p>Comme un prof : {MODEL_NAMES.guided} ne fait pas le travail à ta place. Il te demande d’abord ce que tu as déjà fait, puis te dit exactement quoi écrire, une étape à la fois, et attend que tu l’aies faite.</p>
-            <ol className="omw-steps">{ALMA_STEPS.map(([t,d],i)=><li key={t}><span>{i+1}</span><div><strong>{t}</strong><p>{d}</p></div></li>)}</ol>
-          </div>
-          :<div className="omw-intro">
-            <span className="omw-kicker">Mode Normal</span>
-            <h2>Que veux-tu construire ?</h2>
-            <p>Un site, un outil ou un petit jeu. Le code s’affiche à droite, avec un aperçu en direct.</p>
-          </div>)}
-        {messages.map((m,i)=>{
-          if(m.role==='user')return <article key={m.id} className="message user">
-            {m.images?.map(n=>{const img=images.find(x=>x.name===n);return <div className="omw-attached" key={n}>{img&&<img src={img.url} alt=""/>}<span>{n}</span></div>})}
-            <div className="message-text"><p>{m.text}</p></div>
-          </article>;
-          const {text,questions}=splitQuestions(m.text);
-          const live=streaming===m.id;
-          return <article key={m.id} className="message assistant">
-            {live&&!m.text&&<div className="thinking"><InfinityLoader size={32} label="OpenMind prépare sa réponse"/>OpenMind réfléchit…</div>}
-            {text&&<div className="message-text"><MessageMarkdown text={text} streaming={live} plainCode={alma}/></div>}
-            {questions.map((q,j)=><QuestionCard key={j} q={q} active={i===lastAssistant&&!streaming&&!locked&&j===questions.length-1} onPick={send}/>)}
-            {m.error&&<div role="alert" className="error">{m.error}{!locked&&<button onClick={()=>retry(i)}><RotateCcw size={13}/>Réessayer</button>}</div>}
-          </article>;
-        })}
-      </div>
-
-      {notice&&<div className="omw-notice" role="status">{notice}<button aria-label="Fermer" onClick={()=>setNotice('')}><X size={14}/></button></div>}
-      {alma&&<QuotaNote access={access} nav={nav}/>}
-      <form className={`omw-input ${locked?'is-locked':''}`} onSubmit={e=>{e.preventDefault();send(input)}}>
-        {pending.length>0&&<div className="omw-pending">{pending.map(p=><div key={p.name}><img src={p.url} alt=""/><span>{p.name}</span>
-          <button type="button" aria-label={`Retirer ${p.name}`} onClick={()=>setPending(list=>list.filter(x=>x.name!==p.name))}><X size={13}/></button></div>)}</div>}
-        <div className="omw-input-row">
-          <button type="button" className="omw-attach" aria-label="Joindre une photo (JPG, PNG ou WebP)" title="Joindre une photo" disabled={locked} onClick={()=>fileRef.current?.click()}><ImageIcon size={18}/></button>
-          <input ref={fileRef} type="file" accept={IMAGE_TYPES.join(',')} multiple hidden onChange={e=>{addImages(e.target.files);e.target.value=''}}/>
-          <textarea value={input} rows={1} aria-label="Message à OpenMind" disabled={locked}
-            placeholder={quotaBlocked?'Limite du jour atteinte':normalLocked?`Mode ${MODEL_NAMES.main} · Normal verrouillé`:alma?(messages.length?`Réponds à ${MODEL_NAMES.guided} ou pose ta question`:'Qu’as-tu déjà fait, et que veux-tu faire ?'):'Décris ce que tu veux construire'}
-            onChange={e=>setInput(e.target.value)}
-            onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send(input)}}}/>
           {streaming
-            ?<button type="button" className="send" aria-label="Arrêter" onClick={()=>abortRef.current?.abort()}><Square size={13} fill="currentColor"/></button>
-            :<button type="submit" className="send" aria-label="Envoyer" disabled={locked||(!input.trim()&&!pending.length)}><ArrowUp size={17}/></button>}
-        </div>
-      </form>
-    </div>
-
-    <div className="omw-result-pane">
-      <div className="omw-result-head">
-        <strong>Résultat</strong>
-        <div className="omw-tabs" role="tablist" aria-label="Résultat">
-          <button role="tab" aria-selected={tab==='preview'} onClick={()=>setTab('preview')}><Eye size={14}/>Aperçu</button>
-          <button role="tab" aria-selected={tab==='code'} onClick={()=>setTab('code')}><FileCode2 size={14}/>Code</button>
+            ?<button type="button" className="send is-stop" aria-label="Arrêter" onClick={()=>abortRef.current?.abort()}><Square size={11} fill="currentColor"/></button>
+            :<button type="submit" className={`send ${ready?'ready':''}`} aria-label="Envoyer" disabled={!ready}><ArrowUp size={15}/></button>}
         </div>
       </div>
-      {tab==='preview'?<>
-        {pages.length>1&&<div className="omw-files" role="tablist" aria-label="Pages">{pages.map(p=><button key={p.name} role="tab" aria-selected={p.name===shownPage} onClick={()=>setPage(p.name)}>{p.name}</button>)}</div>}
-        <iframe className="omw-frame" title="Aperçu" sandbox="allow-scripts" srcDoc={srcDoc}/>
-      </>:<>
-        {codeNames.length>0&&<div className="omw-files" role="tablist" aria-label="Fichiers">{codeNames.map(n=><button key={n} role="tab" aria-selected={n===shownCode} onClick={()=>setCodeFile(n)}>{n}</button>)}</div>}
-        <div className="omw-code">
-          {codeShownFile?<MessageMarkdown key={codeShownFile.name} text={'```'+codeShownFile.lang+' '+codeShownFile.name+'\n'+codeShownFile.code+'\n```'} plainCode={alma}/>
-            :codeShownImage?<figure className="omw-image"><img src={codeShownImage.url} alt={codeShownImage.name}/><figcaption>{codeShownImage.name}</figcaption></figure>
-            :<p className="omw-code-empty">Le code des fichiers apparaîtra ici.</p>}
+    </form>
+  </div>;
+
+  return <section className={`omw-work ${messages.length?'has-messages':'is-empty'}`}>
+    {!messages.length
+      ?<div className="omw-welcome">
+        <div className="omw-stage">
+          <div className="omw-context" onClick={e=>e.stopPropagation()}>
+            <div className="omw-proj-picker">
+              <button type="button" className="omw-context-btn" aria-haspopup="menu" aria-expanded={projMenu} onClick={()=>{setModeMenu(false);setProjMenu(v=>!v)}}>
+                <span>{project.name}</span>
+                <ChevronDown size={13}/>
+              </button>
+              {projMenu&&<div className="omw-popover is-left" role="menu" aria-label="Choisir un projet">
+                {projects.map(p=><button key={p.id} type="button" role="menuitemradio" aria-checked={p.id===project.id} className={p.id===project.id?'is-selected':''}
+                  onClick={()=>{setProjMenu(false);nav(`/openmind/${p.id}`)}}>
+                  <Folder size={13}/>
+                  <span>{p.name}</span>
+                  {p.id===project.id&&<Check size={14}/>}
+                </button>)}
+                <hr/>
+                <button type="button" role="menuitem" onClick={()=>{setProjMenu(false);onNewProject()}}>
+                  <Plus size={13}/><span>Nouveau projet</span>
+                </button>
+              </div>}
+            </div>
+            <span className="omw-context-env"><Laptop size={13}/>OpenMind</span>
+          </div>
+
+          {normalLocked
+            ?<div className="omw-locked-box">
+              <div>
+                <strong><Lock size={13}/>{OPENMIND_MODES.normal}</strong>
+                <p>En mode {OPENMIND_MODES.normal}, OpenMind construit directement ton site, ton outil ou ton jeu. Inclus dès l’offre BASIC ({access.priceLabel}/mois).</p>
+              </div>
+              <div className="omw-locked-actions">
+                <button className="primary" onClick={()=>nav('/abonnement#rat')}>Voir l’offre BASIC</button>
+                <button className="secondary" onClick={()=>onSwitchMode('alma')}>Passer en {MODEL_NAMES.guided}</button>
+              </div>
+            </div>
+            :<>
+              {composerBox}
+              <div className="omw-pills">
+                <button type="button" onClick={()=>{setInput('Je commence un nouveau site de zéro');textareaRef.current?.focus()}}>Créer un site pas à pas</button>
+                <button type="button" onClick={()=>{setInput('J’ai un problème dans mon code, voici ce que j’ai fait : ');textareaRef.current?.focus()}}>Corriger mon code</button>
+                <button type="button" onClick={()=>nav(`/openmind/${project.id}/revue`)}><ScanSearch size={13}/>Revue de code</button>
+              </div>
+            </>}
+        </div>
+
+        <p className="omw-foot-hint">
+          {access.alma&&access.alma.remaining>0
+            ?<>Il te reste <code>{access.alma.remaining}/{access.alma.limit}</code> requête{access.alma.remaining>1?'s':''} aujourd’hui — utilise <code>Revue de code</code> pour faire relire un fichier entier</>
+            :<>OpenMind t’accompagne sur tes projets web — utilise <code>Revue de code</code> pour vérifier un fichier ligne par ligne</>}
+        </p>
+      </div>
+      :<>
+        <div className="omw-messages" ref={listRef} onScroll={onScroll} onWheel={e=>{if(e.deltaY<0&&streaming)stickRef.current=false}}>
+          <div className="omw-thread">
+            {messages.map((m,i)=>{
+              if(m.role==='user')return <article key={m.id} className="message user">
+                {m.images?.map(n=>{const img=images.find(x=>x.name===n);return <div className="omw-attached" key={n}>{img&&<img src={img.url} alt=""/>}<span>{n}</span></div>})}
+                <div className="message-text"><p>{m.text}</p></div>
+                {!streaming&&<div className="message-actions">
+                  <button aria-label="Copier le message" title="Copier" onClick={()=>copyMsg(m.id,m.text)}>{copiedId===m.id?<Check size={14}/>:<Copy size={14}/>}</button>
+                </div>}
+              </article>;
+              const {text,questions}=splitQuestions(m.text);
+              const live=streaming===m.id;
+              const waiting=live&&!m.text;
+              return <article key={m.id} className={`message assistant ${live?'is-streaming':''} ${waiting?'is-thinking':''} ${i===lastAssistant?'is-last':''}`}>
+                <div className="message-author">
+                  <span className="author-avatar">
+                    {!waiting&&<Logo symbol/>}
+                    {waiting&&<InfinityLoader label="OpenMind prépare sa réponse"/>}
+                  </span>
+                  {waiting
+                    ?<span className="thinking-label">OpenMind réfléchit…</span>
+                    :<><strong>{alma?MODEL_NAMES.guided:'OpenMind'}</strong>{live&&<span className="green-dot pulse" aria-hidden="true"/>}</>}
+                </div>
+                {text&&<div className="message-text"><MessageMarkdown text={text} streaming={live} plainCode={alma}/></div>}
+                {questions.map((q,j)=><QuestionCard key={j} q={q} active={i===lastAssistant&&!streaming&&!locked&&j===questions.length-1} onPick={send}/>)}
+                {m.error&&<div role="alert" className="error">{m.error}{!locked&&<button onClick={()=>retry(i)}><RotateCcw size={13}/>Réessayer</button>}</div>}
+                {!live&&text&&<div className="message-actions">
+                  <button aria-label="Copier la réponse" title="Copier" onClick={()=>copyMsg(m.id,text)}>{copiedId===m.id?<Check size={15}/>:<Copy size={15}/>}</button>
+                  {i===lastAssistant&&!locked&&<button aria-label="Régénérer la réponse" title="Régénérer" onClick={()=>retry(i)}><RotateCcw size={15}/></button>}
+                </div>}
+              </article>;
+            })}
+          </div>
+        </div>
+        <div className="omw-bottom">
+          {showJump&&<button className="jump-bottom" aria-label="Revenir en bas" onClick={jumpToBottom}><ArrowDown size={17}/></button>}
+          {composerBox}
         </div>
       </>}
-    </div>
   </section>;
 }

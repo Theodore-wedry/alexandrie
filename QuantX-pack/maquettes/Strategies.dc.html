@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>QuantX — Stratégies</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0B0C}
+a{color:#F4F4F5;text-decoration:none}a:hover{color:#FFFFFF}
+</style>
+</helmet>
+<div style="min-height: 1240px; background: #0B0B0C; color: #F4F4F5; font-family: 'Geist', system-ui, sans-serif; font-variant-numeric: tabular-nums">
+
+<header style="border-bottom: 1px solid rgba(255,255,255,0.06)">
+<div style="max-width: 1200px; margin: 0 auto; padding: 18px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 24px">
+<div style="display: flex; align-items: center; gap: 10px; flex: 1 1 200px">
+<span style="font-size: 20px; font-weight: 700; letter-spacing: -0.02em">QuantX<span style="color: #3DD68C">.</span></span>
+<span style="font-size: 12px; font-weight: 500; color: #A1A1AA; border: 1px solid rgba(255,255,255,0.14); padding: 3px 9px; border-radius: 999px">Version test</span>
+</div>
+<nav aria-label="Sections QuantX" style="display: flex; flex-wrap: wrap; gap: 4px; background: #161618; padding: 4px; border-radius: 999px">
+<a href="Accueil.dc.html" style="padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; color: #A1A1AA">Accueil</a>
+<a href="Portefeuille.dc.html" style="padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; color: #A1A1AA">Portefeuille</a>
+<a href="Graphique.dc.html" style="padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; color: #A1A1AA">Graphiques</a>
+<a href="Strategies.dc.html" style="padding: 10px 18px; border-radius: 999px; background: #F4F4F5; color: #0B0B0C; font-size: 14px; font-weight: 600">Stratégies</a>
+<a href="Herzig.dc.html" style="padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; color: #A1A1AA">Herzig<span style="color: #3DD68C">.</span></a>
+</nav>
+<div style="flex: 1 1 200px"></div>
+</div>
+</header>
+
+<main style="max-width: 1200px; margin: 0 auto; padding: 48px 32px 64px">
+
+<h1 style="margin: 0; font-size: 40px; font-weight: 600; letter-spacing: -0.03em">Stratégies</h1>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; margin-top: 32px; align-items: flex-start">
+
+<section aria-label="Mes stratégies" style="flex: 1 1 400px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<h2 style="margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em">Mes stratégies</h2>
+<span style="font-size: 14px; color: #A1A1AA">{{count}}</span>
+</div>
+<sc-for list="{{mine}}" as="s" hint-placeholder-count="3">
+<div style="background: #161618; border-radius: 22px; padding: 22px">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: flex-start">
+<div style="min-width: 0">
+<div style="font-size: 17px; font-weight: 600">{{s.name}}</div>
+<div style="font-size: 14px; color: #A1A1AA; margin-top: 4px">{{s.status}}</div>
+</div>
+<div style="text-align: right; flex: none">
+<div style="font-size: 17px; font-weight: 600; {{s.perfStyle}}">{{s.perf}}</div>
+<div style="font-size: 13px; color: #A1A1AA; margin-top: 4px">{{s.perfLabel}}</div>
+</div>
+</div>
+<p style="margin: 12px 0 0; font-size: 14px; line-height: 1.5; color: #C4C4CA">{{s.desc}}</p>
+<div style="display: flex; justify-content: space-between; align-items: center; margin-top: 16px">
+<div style="display: flex">
+<sc-for list="{{s.logos}}" as="l" hint-placeholder-count="3">
+<img src="{{l}}" alt="" width="28" height="28" style="border-radius: 999px; border: 2px solid #161618; margin-right: -8px">
+</sc-for>
+</div>
+<a href="Herzig.dc.html" style="height: 36px; padding: 0 14px; border-radius: 999px; background: #1E1E21; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center">{{s.cta}}</a>
+</div>
+</div>
+</sc-for>
+</section>
+
+<section aria-label="Créer une stratégie" style="flex: 999 1 520px; min-width: 0; background: #161618; border-radius: 24px; padding: 24px; display: flex; flex-direction: column; min-height: 720px">
+<h2 style="margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em">Créer une stratégie</h2>
+<p style="margin: 6px 0 0; font-size: 14px; color: #A1A1AA">Explique ton idée, même floue. On la précise ensemble, puis on la teste.</p>
+
+<div style="flex: 1; display: flex; flex-direction: column; gap: 16px; margin-top: 22px">
+<sc-for list="{{msgs}}" as="m" hint-placeholder-count="3">
+<div style="{{m.wrap}}">
+<div style="max-width: 86%; font-size: 15px; line-height: 1.55; white-space: pre-line; {{m.bubble}}">{{m.text}}</div>
+</div>
+</sc-for>
+
+<sc-if value="{{built}}" hint-placeholder-val="{{ false }}">
+<div style="border: 1px solid rgba(255,255,255,0.08); border-radius: 20px; padding: 20px">
+<div style="font-size: 16px; font-weight: 600">Rebond tech, version prudente</div>
+<div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px">
+<sc-for list="{{rules}}" as="r" hint-placeholder-count="4">
+<div style="display: flex; gap: 14px">
+<span style="width: 92px; flex: none; font-size: 13px; color: #A1A1AA; padding-top: 2px">{{r.label}}</span>
+<span style="font-size: 15px; line-height: 1.45">{{r.text}}</span>
+</div>
+</sc-for>
+</div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 20px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.06)">
+<div><div style="font-size: 12px; color: #A1A1AA">Test 6 mois</div><div style="font-size: 20px; font-weight: 600; color: #3DD68C; margin-top: 4px">+9,8 %</div></div>
+<div><div style="font-size: 12px; color: #A1A1AA">vs Nasdaq</div><div style="font-size: 20px; font-weight: 600; margin-top: 4px">+0,5 pt</div></div>
+<div><div style="font-size: 12px; color: #A1A1AA">Pire baisse</div><div style="font-size: 20px; font-weight: 600; color: #FF7A7A; margin-top: 4px">−3,9 %</div></div>
+<div><div style="font-size: 12px; color: #A1A1AA">Trades</div><div style="font-size: 20px; font-weight: 600; margin-top: 4px">11</div></div>
+</div>
+<div style="display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap">
+<button type="button" onClick="{{save}}" style="height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: #F4F4F5; color: #0B0B0C; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{saveLabel}}</button>
+<a href="Graphique.dc.html" style="height: 44px; padding: 0 20px; border-radius: 999px; background: #1E1E21; font-size: 14px; font-weight: 600; display: inline-flex; align-items: center">Voir les signaux sur le graphique</a>
+</div>
+</div>
+</sc-if>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px">
+<sc-for list="{{sugg}}" as="s" hint-placeholder-count="3">
+<button type="button" onClick="{{s.send}}" style="height: 32px; padding: 0 12px; border: 1px solid rgba(255,255,255,0.1); border-radius: 999px; background: transparent; color: #C4C4CA; font: inherit; font-size: 13px; cursor: pointer">{{s.label}}</button>
+</sc-for>
+</div>
+<form onSubmit="{{submit}}" style="display: flex; gap: 8px; margin-top: 12px">
+<label for="idea" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Ton idée de stratégie</label>
+<input id="idea" value="{{draft}}" onChange="{{onDraft}}" placeholder="Décris ton idée…" style="flex: 1; min-width: 0; height: 48px; padding: 0 18px; border: 0; border-radius: 999px; background: #1E1E21; color: #F4F4F5; font: inherit; font-size: 15px; outline: none">
+<button type="submit" aria-label="Envoyer" style="width: 48px; height: 48px; border: 0; border-radius: 999px; background: #F4F4F5; color: #0B0B0C; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
+</form>
+</section>
+</div>
+
+<p style="margin: 48px 0 0; text-align: center; font-size: 13px; color: #8A8A92">Les performances passées ne préjugent pas des performances futures · version test</p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = {
+      draft: '', step: 1, saved: false,
+      msgs: [
+        { me: false, text: 'Quelle idée veux-tu tester ? Dis-le simplement : quels actifs, quand acheter, quand sortir.' },
+        { me: true, text: 'Je veux acheter les grosses boîtes tech quand elles chutent trop, mais sans prendre de gros risques.' },
+        { me: false, text: 'Compris. Deux précisions :\n1. « Chuter trop », je le mesure avec le RSI sous 30, d’accord ?\n2. « Sans gros risque » : un stop-loss à −4 % et 10 % du capital par position, ça te va ?' }
+      ]
+    };
+  }
+  renderVals() {
+    var self = this;
+    var L = {
+      nvda: '../logos/nvda.svg', aapl: '../logos/aapl.svg', msft: '../logos/msft.svg',
+      btc: '../logos/btc.svg', eth: '../logos/eth.svg', sol: '../logos/sol.svg',
+      air: '../logos/air.svg', su: '../logos/su.svg'
+    };
+    var mine = [
+      { name: 'Rebond tech US', status: 'En marche avec l’agent', perf: '+6,1 %', perfLabel: 'depuis le 2 oct.', perfStyle: 'color: #3DD68C', desc: 'RSI sous 30 et cours au-dessus de la MM200. Sortie à RSI 70 ou −5 %.', logos: [L.nvda, L.aapl, L.msft], cta: 'Voir l’agent' },
+      { name: 'Momentum crypto', status: 'En pause', perf: '+14,2 %', perfLabel: 'test 6 mois', perfStyle: 'color: #3DD68C', desc: 'Achète quand le prix casse son plus haut 20 jours avec du volume. Stop large à −8 %.', logos: [L.btc, L.eth, L.sol], cta: 'Lancer' },
+      { name: 'Industrie européenne', status: 'Brouillon', perf: '−1,3 %', perfLabel: 'test 6 mois', perfStyle: 'color: #FF7A7A', desc: 'Croisement MM50 au-dessus de MM200 sur les industrielles du CAC 40.', logos: [L.air, L.su], cta: 'Modifier' }
+    ];
+    if (this.state.saved) mine = [{ name: 'Rebond tech, version prudente', status: 'Nouvelle · pas encore lancée', perf: '+9,8 %', perfLabel: 'test 6 mois', perfStyle: 'color: #3DD68C', desc: 'RSI sous 30, cours au-dessus de la MM200. Stop −4 %, 10 % par position.', logos: [L.nvda, L.aapl, L.msft], cta: 'Lancer' }].concat(mine);
+    return {
+      mine: mine, count: mine.length + ' stratégies',
+      msgs: this.state.msgs.map(function (m) {
+        return { text: m.text, wrap: m.me ? 'display: flex; justify-content: flex-end' : 'display: flex', bubble: m.me ? 'background: #F4F4F5; color: #0B0B0C; padding: 12px 16px; border-radius: 20px 20px 4px 20px' : 'color: #E4E4E7' };
+      }),
+      built: this.state.step >= 2,
+      rules: [
+        { label: 'Actifs', text: 'Nvidia, Apple, Microsoft' },
+        { label: 'Achète si', text: 'RSI 14 sous 30 ET cours au-dessus de la MM200' },
+        { label: 'Revend si', text: 'RSI au-dessus de 70, ou perte de −4 %' },
+        { label: 'Mise', text: '10 % du capital par position, 3 maximum' }
+      ],
+      saveLabel: this.state.saved ? 'Enregistrée' : 'Enregistrer',
+      save: function () { self.setState({ saved: true }); },
+      sugg: (this.state.step >= 2 ? ['Teste aussi sur Amazon', 'Stop à −6 % plutôt', 'Compare au S&P 500'] : ['Oui, c’est bon', 'Plutôt RSI sous 25', 'Stop à −5 %']).map(function (l) { return { label: l, send: function () { self.send(l); } }; }),
+      draft: this.state.draft,
+      onDraft: function (e) { self.setState({ draft: e.target.value }); },
+      submit: function (e) { e.preventDefault(); if (self.state.draft.trim()) self.send(self.state.draft.trim()); }
+    };
+  }
+  send(text) {
+    var reply = this.state.step < 2
+      ? 'Parfait. Voici ta stratégie traduite en règles, testée sur les 6 derniers mois. Vérifie chaque ligne avant de l’enregistrer.'
+      : 'Noté. Je relance le test avec ce changement et je mets à jour les résultats.';
+    this.setState({ draft: '', step: 2, msgs: this.state.msgs.concat([{ me: true, text: text }, { me: false, text: reply }]) });
+  }
+}
+</script>
+</body>
+</html>

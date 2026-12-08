@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>QuantX — Herzig</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0B0C}
+a{color:#F4F4F5;text-decoration:none}a:hover{color:#FFFFFF}
+</style>
+</helmet>
+<div style="min-height: 1400px; background: #0B0B0C; color: #F4F4F5; font-family: 'Geist', system-ui, sans-serif; font-variant-numeric: tabular-nums">
+
+<header style="border-bottom: 1px solid rgba(255,255,255,0.06)">
+<div style="max-width: 1280px; margin: 0 auto; padding: 16px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 20px">
+<div style="display: flex; align-items: center; gap: 10px; flex: 1 1 160px">
+<span style="font-size: 20px; font-weight: 700; letter-spacing: -0.02em">QuantX<span style="color: #3DD68C">.</span></span>
+<span style="font-size: 12px; font-weight: 500; color: #A1A1AA; border: 1px solid rgba(255,255,255,0.14); padding: 3px 9px; border-radius: 999px">Version test</span>
+</div>
+<nav aria-label="Sections QuantX" style="display: flex; flex-wrap: wrap; gap: 4px; background: #161618; padding: 4px; border-radius: 999px">
+<a href="Accueil.dc.html" style="padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; color: #A1A1AA">Accueil</a>
+<a href="Portefeuille.dc.html" style="padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; color: #A1A1AA">Portefeuille</a>
+<a href="Graphique.dc.html" style="padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; color: #A1A1AA">Graphiques</a>
+<a href="Strategies.dc.html" style="padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; color: #A1A1AA">Stratégies</a>
+<a href="Herzig.dc.html" style="padding: 10px 18px; border-radius: 999px; background: #3DD68C; color: #0B0B0C; font-size: 14px; font-weight: 600">Herzig.</a>
+</nav>
+<div style="flex: 1 1 160px; display: flex; justify-content: flex-end">
+<a href="Portefeuille.dc.html" aria-label="Mon portefeuille : 10 482,36 euros, plus 4,82 %" style="height: 44px; padding: 0 16px; border-radius: 999px; background: #161618; display: inline-flex; align-items: center; gap: 10px; white-space: nowrap">
+<span style="font-size: 14px; font-weight: 600">10 482,36 €</span>
+<span style="font-size: 13px; font-weight: 500; color: #3DD68C">+4,82 %</span>
+</a>
+</div>
+</div>
+</header>
+
+<main style="max-width: 1280px; margin: 0 auto; padding: 32px 32px 64px">
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+
+<section aria-label="Conversation avec Herzig" style="flex: 999 1 620px; min-width: 0; background: #161618; border-radius: 28px; padding: 28px; display: flex; flex-direction: column; min-height: 1000px">
+<div style="display: flex; align-items: center; gap: 14px">
+<span aria-hidden="true" style="width: 52px; height: 52px; border-radius: 999px; background: #F4F4F5; color: #0B0B0C; display: grid; place-items: center; font-size: 24px; font-weight: 700; letter-spacing: -0.03em">H<span style="color: #3DD68C">.</span></span>
+<div>
+<h1 style="margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.02em">Herzig<span style="color: #3DD68C">.</span></h1>
+<div style="font-size: 14px; color: #A1A1AA; margin-top: 2px">Ton trader. Il comprend ta situation, construit ton plan et prend les positions pour toi.</div>
+</div>
+</div>
+
+<div style="flex: 1; display: flex; flex-direction: column; gap: 18px; margin-top: 28px">
+<sc-for list="{{msgs}}" as="m" hint-placeholder-count="2">
+<div style="{{m.wrap}}">
+<div style="max-width: 80%; font-size: 15px; line-height: 1.6; white-space: pre-line; {{m.bubble}}">{{m.text}}</div>
+</div>
+</sc-for>
+
+<sc-if value="{{showConnect}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<button type="button" onClick="{{goApp}}" style="display: flex; align-items: center; gap: 20px; width: 100%; padding: 26px 28px; border: 1px solid rgba(61,214,140,0.5); border-radius: 24px; background: rgba(61,214,140,0.07); color: #F4F4F5; font: inherit; text-align: left; cursor: pointer">
+<span aria-hidden="true" style="width: 60px; height: 60px; flex: none; border-radius: 18px; background: #0B0B0C; display: grid; place-items: center; font-size: 18px; font-weight: 700; letter-spacing: -0.02em">QX<span style="color: #3DD68C">.</span></span>
+<span style="flex: 1; min-width: 0">
+<span style="display: block; font-size: 21px; font-weight: 600; letter-spacing: -0.015em">Passer par QuantX</span>
+<span style="display: block; font-size: 15px; color: #C4C4CA; margin-top: 4px; line-height: 1.45">Ton compte est prêt en une minute, avec 10 000 € pour tester. Herzig investit directement depuis l’app.</span>
+</span>
+<span style="flex: none; height: 48px; padding: 0 22px; border-radius: 999px; background: #3DD68C; color: #0B0B0C; font-size: 15px; font-weight: 600; display: inline-flex; align-items: center">Commencer</span>
+</button>
+<div style="border: 1px solid rgba(255,255,255,0.08); border-radius: 22px; padding: 18px 20px">
+<div style="font-size: 14px; font-weight: 600; color: #C4C4CA">Ou connecte tes comptes</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin-top: 12px">
+<sc-for list="{{apps}}" as="a" hint-placeholder-count="6">
+<button type="button" onClick="{{a.toggle}}" aria-pressed="{{a.pressed}}" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 14px; font: inherit; text-align: left; cursor: pointer; color: #F4F4F5; {{a.style}}">
+<img src="{{a.logo}}" alt="" width="28" height="28" style="flex: none; border-radius: 999px">
+<span style="flex: 1; min-width: 0; font-size: 14px; font-weight: 500">{{a.name}}</span>
+<span style="font-size: 12px; font-weight: 600; {{a.stateStyle}}">{{a.state}}</span>
+</button>
+</sc-for>
+</div>
+<button type="button" onClick="{{goConnected}}" disabled="{{noneConnected}}" style="margin-top: 14px; height: 40px; padding: 0 18px; border: 0; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; {{continueStyle}}">{{continueLabel}}</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{showPlan}}" hint-placeholder-val="{{ false }}">
+<div style="border: 1px solid rgba(61,214,140,0.35); border-radius: 22px; padding: 24px; background: rgba(61,214,140,0.04)">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: baseline">
+<div>
+<div style="font-size: 13px; color: #3DD68C; font-weight: 600">Plan d’Herzig · profil dynamique</div>
+<div style="font-size: 22px; font-weight: 600; letter-spacing: -0.02em; margin-top: 6px">5 000 € maintenant + 300 € par mois</div>
+</div>
+<div style="text-align: right">
+<div style="font-size: 13px; color: #A1A1AA">Estimation à 5 ans</div>
+<div style="font-size: 20px; font-weight: 600; margin-top: 4px">24 000 – 31 000 €</div>
+</div>
+</div>
+<div aria-hidden="true" style="display: flex; height: 12px; border-radius: 999px; overflow: hidden; gap: 3px; margin-top: 22px">
+<span style="width: 40%; background: #3DD68C"></span><span style="width: 30%; background: #F4F4F5"></span><span style="width: 15%; background: #F7931A"></span><span style="width: 15%; background: #52525B"></span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-top: 18px">
+<sc-for list="{{alloc}}" as="a" hint-placeholder-count="4">
+<div style="display: flex; gap: 10px; align-items: flex-start">
+<span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 3px; margin-top: 5px; flex: none; {{a.dot}}"></span>
+<div><div style="font-size: 15px; font-weight: 600">{{a.pct}} · {{a.name}}</div><div style="font-size: 13px; color: #A1A1AA; margin-top: 2px; line-height: 1.4">{{a.what}}</div></div>
+</div>
+</sc-for>
+</div>
+<div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: #C4C4CA">
+<span>Versement : 300 € le 5 de chaque mois, depuis {{source}}</span>
+<span>Garde-fou : au-delà de −15 %, Herzig te prévient avant toute nouvelle opération</span>
+<span>Compte rendu : chaque lundi matin, plus une alerte à chaque position prise</span>
+</div>
+<div style="display: flex; gap: 10px; margin-top: 22px; flex-wrap: wrap">
+<button type="button" onClick="{{program}}" style="height: 48px; padding: 0 24px; border: 0; border-radius: 999px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; {{programStyle}}">{{programLabel}}</button>
+<button type="button" onClick="{{adjust}}" style="height: 48px; padding: 0 24px; border: 0; border-radius: 999px; background: #1E1E21; color: #F4F4F5; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Ajuster le plan</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{showTaken}}" hint-placeholder-val="{{ false }}">
+<div style="border: 1px solid rgba(255,255,255,0.1); border-radius: 22px; padding: 22px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<div style="font-size: 16px; font-weight: 600">Positions prises par Herzig</div>
+<span style="font-size: 12px; font-weight: 600; color: #A1A1AA; border: 1px solid rgba(255,255,255,0.14); padding: 3px 9px; border-radius: 999px">Démo</span>
+</div>
+<sc-for list="{{taken}}" as="t" hint-placeholder-count="5">
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid rgba(255,255,255,0.05); margin-top: 10px">
+<img src="{{t.logo}}" alt="" width="36" height="36" style="flex: none; border-radius: 999px">
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 15px; font-weight: 500">Achat · {{t.name}}</div>
+<div style="font-size: 13px; color: #A1A1AA; margin-top: 2px">{{t.why}}</div>
+</div>
+<span style="font-size: 15px; font-weight: 600">{{t.amount}}</span>
+</div>
+</sc-for>
+</div>
+</sc-if>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px">
+<sc-for list="{{quick}}" as="q" hint-placeholder-count="3">
+<button type="button" onClick="{{q.send}}" style="height: 36px; padding: 0 14px; border: 1px solid rgba(255,255,255,0.12); border-radius: 999px; background: transparent; color: #E4E4E7; font: inherit; font-size: 14px; cursor: pointer">{{q.label}}</button>
+</sc-for>
+</div>
+<form onSubmit="{{submit}}" style="display: flex; gap: 10px; margin-top: 14px">
+<label for="msg" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Message à Herzig</label>
+<input id="msg" value="{{draft}}" onChange="{{onDraft}}" placeholder="Écris à Herzig…" style="flex: 1; min-width: 0; height: 54px; padding: 0 22px; border: 0; border-radius: 999px; background: #1E1E21; color: #F4F4F5; font: inherit; font-size: 15px; outline: none">
+<button type="submit" aria-label="Envoyer" style="width: 54px; height: 54px; border: 0; border-radius: 999px; background: #3DD68C; color: #0B0B0C; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
+</form>
+</section>
+
+<aside style="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+
+<section aria-label="Comptes connectés" style="background: #161618; border-radius: 24px; padding: 24px">
+<div style="display: flex; justify-content: space-between; align-items: baseline">
+<h2 style="margin: 0; font-size: 18px; font-weight: 600">Comptes</h2>
+<span style="font-size: 13px; color: #A1A1AA">{{connCount}}</span>
+</div>
+<sc-if value="{{noAccounts}}" hint-placeholder-val="{{ true }}">
+<p style="margin: 14px 0 0; font-size: 14px; line-height: 1.5; color: #A1A1AA">Aucun compte pour l’instant. Herzig te le propose dès le début de la conversation.</p>
+</sc-if>
+<sc-for list="{{linked}}" as="c" hint-placeholder-count="0">
+<div style="display: flex; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid rgba(255,255,255,0.05); margin-top: 10px">
+<img src="{{c.logo}}" alt="" width="36" height="36" style="flex: none; border-radius: 999px">
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 15px; font-weight: 500">{{c.name}}</div>
+<div style="font-size: 13px; color: #A1A1AA; margin-top: 2px">{{c.sub}}</div>
+</div>
+<span style="font-size: 13px; font-weight: 600; color: #3DD68C">Connecté</span>
+</div>
+</sc-for>
+</section>
+
+<section aria-label="Plans programmés" style="background: #161618; border-radius: 24px; padding: 24px">
+<h2 style="margin: 0; font-size: 18px; font-weight: 600">Plans programmés</h2>
+<sc-if value="{{noPlan}}" hint-placeholder-val="{{ true }}">
+<p style="margin: 14px 0 0; font-size: 14px; line-height: 1.5; color: #A1A1AA">Ton plan apparaîtra ici une fois validé avec Herzig.</p>
+</sc-if>
+<sc-if value="{{programmed}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 14px 0 0; border-top: 1px solid rgba(255,255,255,0.05); margin-top: 12px">
+<div style="display: flex; justify-content: space-between; gap: 10px">
+<span style="font-size: 15px; font-weight: 500">Plan 5 ans dynamique</span>
+<span style="font-size: 13px; font-weight: 600; color: #3DD68C">Actif</span>
+</div>
+<div style="font-size: 13px; color: #A1A1AA; margin-top: 4px">5 positions ouvertes · prochain versement le 5 nov.</div>
+</div>
+</sc-if>
+</section>
+
+<section aria-label="Comptes rendus" style="background: #161618; border-radius: 24px; padding: 24px">
+<div style="display: flex; justify-content: space-between; align-items: center">
+<h2 style="margin: 0; font-size: 18px; font-weight: 600">Comptes rendus</h2>
+<span style="font-size: 13px; color: #A1A1AA">Chaque lundi</span>
+</div>
+<sc-for list="{{reports}}" as="r" hint-placeholder-count="2">
+<div style="padding: 14px 0; border-top: 1px solid rgba(255,255,255,0.05); margin-top: 10px">
+<div style="display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: #A1A1AA">
+<span>{{r.when}}</span><span style="font-weight: 600; {{r.perfStyle}}">{{r.perf}}</span>
+</div>
+<p style="margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: #E4E4E7">{{r.text}}</p>
+</div>
+</sc-for>
+</section>
+</aside>
+</div>
+
+<p style="margin: 40px 0 0; text-align: center; font-size: 13px; color: #8A8A92">Version test : Herzig prend les positions en démo · ses propositions ne constituent pas un conseil en investissement</p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1400}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = {
+      step: 0, viaApp: false, programmed: false, draft: '',
+      linked: { tr: false, n26: false, rv: false, ib: false, cb: false, bn: false },
+      msgs: [{ me: false, text: 'Salut, moi c’est Herzig, ton trader.\nPour commencer, connecte les applis où tu as ton argent : je regarde tout et je te fais un plan sur mesure. Tu peux aussi passer directement par l’app QuantX.' }]
+    };
+    this.APPS = [
+      { k: 'tr', name: 'Trade Republic', kind: 'Actions et ETF', logo: '../logos/traderepublic.svg', sub: 'Actions et ETF · 4 210 €' },
+      { k: 'n26', name: 'N26', kind: 'Compte courant', logo: '../logos/n26.svg', sub: 'Compte courant · 2 640 €' },
+      { k: 'rv', name: 'Revolut', kind: 'Compte et actions', logo: '../logos/revolut.svg', sub: 'Compte · 1 860 €' },
+      { k: 'ib', name: 'Interactive Brokers', kind: 'Actions US', logo: '../logos/ibkr.svg', sub: 'Actions US · 3 980 €' },
+      { k: 'cb', name: 'Coinbase', kind: 'Crypto', logo: '../logos/coinbase.svg', sub: 'Crypto · 2 290 €' },
+      { k: 'bn', name: 'Binance', kind: 'Crypto', logo: '../logos/binance.svg', sub: 'Crypto · 640 €' }
+    ];
+  }
+  push(user, reply, patch) {
+    var add = [{ me: true, text: user }];
+    if (reply) add.push({ me: false, text: reply });
+    this.setState(Object.assign({ draft: '', msgs: this.state.msgs.concat(add) }, patch || {}));
+  }
+  start(viaApp) {
+    var self = this;
+    var on = this.APPS.filter(function (a) { return self.state.linked[a.k]; });
+    if (viaApp) {
+      this.push('Je passe par QuantX', 'Parfait, je t’ouvre un compte QuantX avec 10 000 € de démo pour commencer.\nCombien tu veux investir pour de vrai, et c’est pour quand ?', { step: 1, viaApp: true });
+    } else {
+      var names = on.map(function (a) { return a.name; }).join(', ');
+      var detail = on.map(function (a) { return a.name + ' : ' + a.sub.split('· ')[1]; }).join(' · ');
+      this.push('J’ai connecté ' + names, 'Merci. Je vois : ' + detail + '.\nCombien tu veux investir, et c’est pour quand ?', { step: 1 });
+    }
+  }
+  answer(text) {
+    var t = text.toLowerCase(), s = this.state;
+    if (s.step === 0) { this.start(true); return; }
+    if (s.step === 1) {
+      this.push(text, 'Compris. Dernière question : si ton portefeuille baisse de 15 % en un mois, tu fais quoi ?', { step: 2 });
+    } else if (s.step === 2) {
+      var r = /vend/.test(t) ? 'Noté, tu préfères la sécurité : je réduis un peu la tech et la crypto.' : /rach|ach[eè]te/.test(t) ? 'Tu es à l’aise avec les baisses, c’est un vrai profil dynamique.' : 'Tu gardes ton calme, c’est le bon réflexe sur 5 ans.';
+      this.push(text, r + '\nVoici mon plan. Je ne prends aucune position tant que tu n’as pas validé.', { step: 3 });
+    } else if (/ajust|moins|plus|crypto|risque/.test(t)) {
+      this.push(text, 'D’accord. Dis-moi ce que tu veux changer : la part de crypto, le montant mensuel ou le niveau de risque, et je recalcule.');
+    } else if (/pourquoi|explique/.test(t)) {
+      this.push(text, 'Nvidia et Microsoft : la demande en IA reste forte et leur tendance est haussière. L’ETF Monde, c’est la base stable. Le Bitcoin donne du potentiel, mais je le limite à 15 % parce qu’il bouge beaucoup.');
+    } else {
+      this.push(text, 'Je regarde ça et je te réponds avec des chiffres précis.');
+    }
+  }
+  renderVals() {
+    var self = this, s = this.state;
+    var on = this.APPS.filter(function (a) { return s.linked[a.k]; });
+    var none = on.length === 0;
+    var sourceAcc = s.viaApp ? 'ton compte QuantX' : (s.linked.n26 ? 'ton compte N26' : s.linked.rv ? 'ton compte Revolut' : on.length ? 'ton compte ' + on[0].name : 'ton compte QuantX');
+    var quick = s.step === 0 ? [] : s.step === 1 ? ['5 000 € + 300 €/mois, sur 5 ans', '1 000 € pour essayer', '20 000 €, pour ma retraite'] : s.step === 2 ? ['J’attends que ça remonte', 'J’en rachète', 'Je vends tout'] : ['Pourquoi ces actions ?', 'Moins de crypto', 'Ajuster le plan'];
+    var L = { nvda: '../logos/nvda.svg', msft: '../logos/msft.svg', btc: '../logos/btc.svg', eth: '../logos/eth.svg', aapl: '../logos/aapl.svg' };
+    return {
+      msgs: s.msgs.map(function (m) {
+        return { text: m.text, wrap: m.me ? 'display: flex; justify-content: flex-end' : 'display: flex', bubble: m.me ? 'background: #F4F4F5; color: #0B0B0C; padding: 12px 18px; border-radius: 22px 22px 6px 22px' : 'color: #E4E4E7' };
+      }),
+      showConnect: s.step === 0,
+      apps: this.APPS.map(function (a) {
+        var c = !!s.linked[a.k];
+        return {
+          name: a.name, kind: a.kind, logo: a.logo, pressed: c ? 'true' : 'false',
+          state: c ? 'Connecté' : 'Connecter', stateStyle: c ? 'color: #3DD68C' : 'color: #A1A1AA',
+          style: c ? 'border: 1px solid rgba(61,214,140,0.5); background: rgba(61,214,140,0.06)' : 'border: 1px solid rgba(255,255,255,0.08); background: #1E1E21',
+          toggle: function () { var l = Object.assign({}, self.state.linked); l[a.k] = !l[a.k]; self.setState({ linked: l }); }
+        };
+      }),
+      noneConnected: none,
+      continueLabel: none ? 'Continuer' : 'Continuer avec ' + on.length + (on.length > 1 ? ' comptes' : ' compte'),
+      continueStyle: none ? 'background: #27272A; color: #8A8A92; cursor: not-allowed' : 'background: #F4F4F5; color: #0B0B0C',
+      goConnected: function () { if (on.length) self.start(false); },
+      goApp: function () { self.start(true); },
+      showPlan: s.step >= 3,
+      source: sourceAcc,
+      alloc: [
+        { pct: '40 %', name: 'Tech US', what: 'Nvidia, Microsoft, Apple', dot: 'background: #3DD68C' },
+        { pct: '30 %', name: 'ETF Monde', what: 'La base stable du portefeuille', dot: 'background: #F4F4F5' },
+        { pct: '15 %', name: 'Crypto', what: 'Bitcoin et Ethereum', dot: 'background: #F7931A' },
+        { pct: '15 %', name: 'Réserve', what: 'Pour racheter quand ça baisse', dot: 'background: #52525B' }
+      ],
+      programLabel: s.programmed ? 'Plan lancé' : 'Valider et lancer',
+      programStyle: s.programmed ? 'background: #1E1E21; color: #3DD68C' : 'background: #3DD68C; color: #0B0B0C',
+      program: function () {
+        if (self.state.programmed) return;
+        self.setState({ programmed: true, msgs: self.state.msgs.concat([{ me: false, text: 'C’est parti. J’ai pris tes premières positions en démo, détaillées juste en dessous. Je te fais un compte rendu chaque lundi.' }]) });
+      },
+      adjust: function () { self.answer('Ajuster le plan'); },
+      showTaken: s.programmed,
+      taken: [
+        { logo: L.nvda, name: '6 Nvidia', why: 'Tech US · tendance haussière, demande IA forte', amount: '1 027 €' },
+        { logo: L.msft, name: '1 Microsoft', why: 'Tech US · résultats solides, peu volatil', amount: '371 €' },
+        { logo: L.aapl, name: '3 Apple', why: 'Tech US · acheté après une baisse de 6 %', amount: '566 €' },
+        { logo: L.btc, name: '0,005 BTC', why: 'Crypto · part limitée à 15 %', amount: '461 €' },
+        { logo: L.eth, name: '0,08 ETH', why: 'Crypto · complète le Bitcoin', amount: '267 €' }
+      ],
+      linked: on.map(function (a) { return { logo: a.logo, name: a.name, sub: a.sub }; }),
+      noAccounts: none && !s.viaApp,
+      connCount: s.viaApp && none ? 'Compte QuantX' : on.length + ' connecté' + (on.length > 1 ? 's' : ''),
+      programmed: s.programmed, noPlan: !s.programmed,
+      reports: s.programmed ? [{ when: 'Lundi 26 oct.', perf: 'À venir', perfStyle: 'color: #A1A1AA', text: 'Premier compte rendu : ce que j’ai acheté, pourquoi, et comment ça a bougé dans la semaine.' }] : [{ when: 'Exemple', perf: '+1,8 %', perfStyle: 'color: #3DD68C', text: 'Bonne semaine portée par Nvidia. J’ai vendu 2 Microsoft après le rebond (+4,8 %) et gardé 15 % en réserve.' }],
+      quick: quick.map(function (l) { return { label: l, send: function () { self.answer(l); } }; }),
+      draft: s.draft,
+      onDraft: function (e) { self.setState({ draft: e.target.value }); },
+      submit: function (e) { e.preventDefault(); if (self.state.draft.trim()) self.answer(self.state.draft.trim()); }
+    };
+  }
+}
+</script>
+</body>
+</html>
